@@ -9,6 +9,21 @@
   var $ = function (id) { return document.getElementById(id); };
   var CONEXION = 'caja-conexion';
   var conexion = JSON.parse(localStorage.getItem(CONEXION) || 'null'); // { token, clave }
+  // Copia de la conexión en una cookie: en iPhone, al poner el icono en la pantalla de inicio,
+  // Safari le pasa las cookies (no el resto de datos), así el icono nace ya conectado.
+  function guardarCookie() {
+    try {
+      document.cookie = 'caja-c=' + (conexion ? conexion.token + '~' + conexion.clave : '') +
+        '; path=/m/; max-age=' + (conexion ? 31536000 : 0) + '; SameSite=Lax';
+    } catch (e) {}
+  }
+  if (!conexion) {
+    var mc = /(?:^|;\s*)caja-c=([^;]+)/.exec(document.cookie || '');
+    if (mc && mc[1].indexOf('~') > 0) {
+      conexion = { token: mc[1].split('~')[0], clave: mc[1].split('~')[1] };
+      try { localStorage.setItem(CONEXION, JSON.stringify(conexion)); } catch (e) {}
+    }
+  }
   var modo = localStorage.getItem('caja-modo') || 'manual'; // 'manual' o 'ia' (lo decide el ordenador)
   function ponerModo(m) { if (m) { modo = m; localStorage.setItem('caja-modo', m); } }
   var actual = { paginas: [], pdf: null, tipo: null, proyecto: null };
@@ -58,6 +73,7 @@
   // La conexión también va en la dirección (#c=…): así el icono de la pantalla de inicio
   // la conserva (en iPhone, el icono no comparte datos con Safari).
   function guardarEnDireccion() {
+    guardarCookie();
     if (conexion) history.replaceState(null, '', location.pathname + '#c=' + conexion.token + '~' + conexion.clave);
   }
   (function leerDeDireccion() {
@@ -353,6 +369,7 @@
     localStorage.removeItem(CONEXION);
     history.replaceState(null, '', location.pathname);
     conexion = null;
+    guardarCookie();
     $('error-conectar').textContent = 'Este móvil se ha desconectado del ordenador. Vuelve a escanear el código QR. Lo que estaba pendiente no se pierde.';
     mostrar('sin-conectar');
   }
