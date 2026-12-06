@@ -1,0 +1,393 @@
+'use strict';
+/*
+ * Dos pequeños servidores dentro de la app de escritorio:
+ *
+ * 1) "Panel" (solo este ordenador, 127.0.0.1): la ventana de la app.
+ *    Necesita una llave aleatoria que se crea en cada arranque.
+ * 2) "Buzón del móvil" (la wifi de casa): solo deja emparejar un móvil con
+ *    un código de un solo uso y recibir documentos YA CIFRADOS en el móvil.
+ *    Nunca entrega documentos ni datos.
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const crypto = require('crypto');
+const QRCode = require('qrcode');
+const { Vault } = require('./vault');
+const { crearExcel, NOMBRE: NOMBRE_EXCEL } = require('./excel');
+const Formato = require('../public/shared/caja-formato.js');
+
+const PUBLICO = path.join(__dirname, '..', 'public');
+const NACL = require.resolve('tweetnacl/nacl-fast.min.js');
+const MAX_SUBIDA = 60 * 1024 * 1024;
+const TIPOS_MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png'
+};
+const MIME_PERMITIDOS = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic'];
+
+function ipDeCasa() {
+  const candidatas = [];
+  for (const [nombre, lista] of Object.entries(os.networkInterfaces())) {
+    for (const i of lista || []) {
+      if (i.family !== 'IPv4' || i.internal) continue;
+      let puntos = 0;
+      if (/^192\.168\./.test(i.address)) puntos += 3;
+      else if (/^10\./.test(i.address)) puntos += 2;
+      else if (/^172\.(1[6-9]|2\d|3[01])\./.test(i.address)) puntos += 1;
+      if (/^(wl|wi-?fi|en|eth)/i.test(nombre)) puntos += 1;
+      if (/(vbox|vmnet|docker|veth|virtual|hyper-v|vethernet)/i.test(nombre)) puntos -= 5;
+      candidatas.push({ ip: i.address, puntos });
+    }
+  }
+  candidatas.sort((a, b) => b.puntos - a.puntos);
+  return candidatas.length ? candidatas[0].ip : '127.0.0.1';
+}
+
+function responder(res, estado, cuerpo, cabeceras = {}) {
+  const esBuffer = Buffer.isBuffer(cuerpo) || cuerpo instanceof Uint8Array;
+  const datos = esBuffer ? Buffer.from(cuerpo) : Buffer.from(JSON.stringify(cuerpo ?? {}));
+  res.writeHead(estado, {
+    'Content-Type': esBuffer ? 'application/octet-stream' : 'application/json; charset=utf-8',
+    'Content-Length': datos.length,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    ...cabeceras
+  });
+  res.end(datos);
+}
+
+function leerCuerpo(req, max = MAX_SUBIDA) {
+  return new Promise((ok, mal) => {
+    const trozos = [];
+    let total = 0;
+    req.on('data', (t) => {
+      total += t.length;
+      if (total > max) { mal(Object.assign(new Error('Demasiado grande'), { estado: 413 })); req.destroy(); return; }
+      trozos.push(t);
+    });
+    req.on('end', () => ok(Buffer.concat(trozos)));
+    req.on('error', mal);
+  });
+}
+
+async function leerJSON(req) {
+  try { return JSON.parse((await leerCuerpo(req, 64 * 1024)).toString('utf8') || '{}'); }
+  catch { throw Object.assign(new Error('Petición no válida'), { estado: 400 }); }
+}
+
+function servirEstatico(res, raiz, relativo) {
+  const destino = path.normalize(path.join(raiz, relativo));
+  if (!destino.startsWith(raiz + path.sep) && destino !== raiz) return responder(res, 404, { error: 'No existe' });
+  let archivo = destino;
+  if (fs.existsSync(archivo) && fs.statSync(archivo).isDirectory()) archivo = path.join(archivo, 'index.html');
+  if (!fs.existsSync(archivo)) return responder(res, 404, { error: 'No existe' });
+  const contenido = fs.readFileSync(archivo);
+  res.writeHead(200, {
+    'Content-Type': TIPOS_MIME[path.extname(archivo)] || 'application/octet-stream',
+    'Content-Length': contenido.length,
+    'Cache-Control': 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; object-src 'none'; frame-ancestors 'none'"
+  });
+  res.end(contenido);
+}
+
+function fechaHoy() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function limpiarDatos(d, origen) {
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(d.fecha) ? d.fecha : fechaHoy();
+  return {
+    nombre: String(d.nombre || 'Documento').slice(0, 120),
+    tipo: Formato.TIPOS[d.tipo] ? d.tipo : 'otro',
+    fecha,
+    mime: MIME_PERMITIDOS.includes(d.mime) ? d.mime : 'application/octet-stream',
+    paginas: Number.isInteger(d.paginas) ? d.paginas : undefined,
+    origen,
+    anadido: new Date().toISOString()
+  };
+}
+
+async function crearServidores(opciones) {
+  const carpeta = opciones.carpetaDocumentos;
+  fs.mkdirSync(carpeta, { recursive: true });
+  const vault = new Vault(carpeta);
+  const llavePanel = crypto.randomBytes(32).toString('base64url');
+  let codigoEmparejar = null; // { codigo, caduca }
+  const cacheDatos = new Map(); // ruta -> { mtime, datos }
+  let ultimoCambio = Date.now();
+  let temporizadorExcel = null;
+  let excel = { actualizado: null, error: null };
+
+  function marcarCambio() {
+    ultimoCambio = Date.now();
+    programarExcel(800);
+  }
+
+  // El Excel se rehace poco después de cada cambio (solo con la caja abierta).
+  function programarExcel(espera) {
+    clearTimeout(temporizadorExcel);
+    temporizadorExcel = setTimeout(() => {
+      if (!vault.abierta) return;
+      crearExcel(documentos(), carpeta).then(() => {
+        excel = { actualizado: new Date().toISOString(), error: null };
+      }).catch((e) => {
+        excel = { actualizado: excel.actualizado, error: 'No se ha podido actualizar el Excel. Si lo tienes abierto, ciérralo.' };
+        if (!['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) console.error(e);
+        programarExcel(30000);
+      });
+    }, espera);
+    if (temporizadorExcel.unref) temporizadorExcel.unref();
+  }
+
+  const rutaDe = (id) => {
+    if (!/^[a-f0-9]{16,40}$/.test(id)) return null;
+    for (const r of listarArchivos()) if (path.basename(r, '.caja') === id) return r;
+    return null;
+  };
+
+  function listarArchivos() {
+    const salida = [];
+    if (!fs.existsSync(carpeta)) return salida;
+    for (const anio of fs.readdirSync(carpeta)) {
+      if (!/^\d{4}$/.test(anio)) continue;
+      for (const tri of fs.readdirSync(path.join(carpeta, anio))) {
+        if (!/^T[1-4]$/.test(tri)) continue;
+        for (const f of fs.readdirSync(path.join(carpeta, anio, tri))) {
+          if (f.endsWith('.caja')) salida.push(path.join(carpeta, anio, tri, f));
+        }
+      }
+    }
+    return salida;
+  }
+
+  function guardarCaja(bytes, carpetaRel, id) {
+    const dir = path.join(carpeta, ...carpetaRel.split('/'));
+    fs.mkdirSync(dir, { recursive: true });
+    const destino = path.join(dir, id + '.caja');
+    if (fs.existsSync(destino)) return destino; // ya estaba (el móvil reintentó)
+    const tmp = destino + '.tmp';
+    fs.writeFileSync(tmp, bytes);
+    fs.renameSync(tmp, destino);
+    marcarCambio();
+    return destino;
+  }
+
+  function documentos() {
+    const lista = [];
+    for (const ruta of listarArchivos()) {
+      const st = fs.statSync(ruta);
+      let entrada = cacheDatos.get(ruta);
+      if (!entrada || entrada.mtime !== st.mtimeMs) {
+        let datos;
+        try { datos = Formato.leerDatos(new Uint8Array(fs.readFileSync(ruta)), vault.claveSecreta); }
+        catch { datos = { nombre: 'Documento dañado', tipo: 'otro', fecha: '', danado: true }; }
+        entrada = { mtime: st.mtimeMs, datos };
+        cacheDatos.set(ruta, entrada);
+      }
+      const partes = path.relative(carpeta, ruta).split(path.sep);
+      lista.push({ id: path.basename(ruta, '.caja'), anio: partes[0], trimestre: partes[1], tamano: st.size, ...entrada.datos });
+    }
+    lista.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || (b.anadido || '').localeCompare(a.anadido || ''));
+    return lista;
+  }
+
+  // -------------------------- Panel (solo este ordenador) --------------------------
+  async function panel(req, res) {
+    const url = new URL(req.url, 'http://x');
+    const ruta = url.pathname;
+    if (req.method === 'GET' && (ruta === '/' || ruta === '/app')) return responder(res, 302, {}, { Location: '/app/' });
+    if (req.method === 'GET' && ruta.startsWith('/app/')) return servirEstatico(res, path.join(PUBLICO, 'app'), ruta.slice(5));
+    if (req.method === 'GET' && ruta.startsWith('/shared/')) return servirEstatico(res, path.join(PUBLICO, 'shared'), ruta.slice(8));
+    if (!ruta.startsWith('/api/')) return responder(res, 404, { error: 'No existe' });
+
+    // Ver un documento: se permite la llave en la dirección para abrirlo en una ventana.
+    const llave = req.headers['x-caja-llave'] || (req.method === 'GET' ? url.searchParams.get('llave') : null);
+    if (!llave || llave.length !== llavePanel.length ||
+        !crypto.timingSafeEqual(Buffer.from(llave), Buffer.from(llavePanel))) {
+      return responder(res, 403, { error: 'Sin permiso' });
+    }
+
+    if (req.method === 'GET' && ruta === '/api/estado') {
+      return responder(res, 200, {
+        creada: vault.creada, abierta: vault.abierta, carpeta,
+        moviles: vault.creada ? vault.datos.moviles.map(({ id, nombre, desde }) => ({ id, nombre, desde })) : [],
+        ultimoCambio,
+        excel: { ...excel, puedeAbrir: !!opciones.abrirArchivo }
+      });
+    }
+    if (req.method === 'POST' && ruta === '/api/crear') {
+      const { contrasena } = await leerJSON(req);
+      const rescate = vault.crear(contrasena);
+      programarExcel(0);
+      return responder(res, 200, { rescate });
+    }
+    if (req.method === 'POST' && ruta === '/api/abrir') {
+      const { contrasena } = await leerJSON(req);
+      const ok = vault.abrir(contrasena);
+      if (ok) programarExcel(0);
+      return ok ? responder(res, 200, { ok: true })
+        : responder(res, 401, { error: 'La contraseña no es correcta' });
+    }
+    if (req.method === 'POST' && ruta === '/api/rescatar') {
+      const { codigo, contrasena } = await leerJSON(req);
+      cacheDatos.clear();
+      const ok = vault.rescatar(codigo, contrasena);
+      if (ok) programarExcel(0);
+      return ok ? responder(res, 200, { ok: true })
+        : responder(res, 401, { error: 'El código de rescate no es correcto' });
+    }
+
+    if (!vault.abierta) return responder(res, 423, { error: 'La caja está cerrada' });
+
+    if (req.method === 'POST' && ruta === '/api/bloquear') {
+      vault.bloquear(); cacheDatos.clear(); codigoEmparejar = null;
+      return responder(res, 200, { ok: true });
+    }
+    if (req.method === 'GET' && ruta === '/api/documentos') {
+      return responder(res, 200, { documentos: documentos(), ultimoCambio });
+    }
+    let m;
+    if (req.method === 'GET' && (m = /^\/api\/documento\/([a-f0-9]+)$/.exec(ruta))) {
+      const r = rutaDe(m[1]);
+      if (!r) return responder(res, 404, { error: 'No existe' });
+      const caja = new Uint8Array(fs.readFileSync(r));
+      const datos = Formato.leerDatos(caja, vault.claveSecreta);
+      const contenido = Formato.leerContenido(caja, vault.claveSecreta);
+      const nombre = encodeURIComponent(datos.nombre || 'documento');
+      return responder(res, 200, contenido, {
+        'Content-Type': MIME_PERMITIDOS.includes(datos.mime) ? datos.mime : 'application/octet-stream',
+        'Content-Disposition': `inline; filename*=UTF-8''${nombre}`
+      });
+    }
+    if (req.method === 'POST' && (m = /^\/api\/documento\/([a-f0-9]+)\/tipo$/.exec(ruta))) {
+      const r = rutaDe(m[1]);
+      if (!r) return responder(res, 404, { error: 'No existe' });
+      const { tipo } = await leerJSON(req);
+      if (!Formato.TIPOS[tipo]) return responder(res, 400, { error: 'Tipo no válido' });
+      const caja = new Uint8Array(fs.readFileSync(r));
+      const datos = { ...Formato.leerDatos(caja, vault.claveSecreta), tipo };
+      fs.writeFileSync(r + '.tmp', Formato.cambiarDatos(caja, datos, vault.clavePublica));
+      fs.renameSync(r + '.tmp', r);
+      marcarCambio();
+      return responder(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && (m = /^\/api\/documento\/([a-f0-9]+)\/papelera$/.exec(ruta))) {
+      // No se borra nada: se mueve a la carpeta "Papelera".
+      const r = rutaDe(m[1]);
+      if (!r) return responder(res, 404, { error: 'No existe' });
+      const papelera = path.join(carpeta, 'Papelera');
+      fs.mkdirSync(papelera, { recursive: true });
+      fs.renameSync(r, path.join(papelera, path.basename(r)));
+      marcarCambio();
+      return responder(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && ruta === '/api/anadir') {
+      const contenido = await leerCuerpo(req);
+      let datos;
+      try { datos = JSON.parse(decodeURIComponent(req.headers['x-caja-datos'] || '{}')); }
+      catch { return responder(res, 400, { error: 'Datos no válidos' }); }
+      datos = limpiarDatos(datos, 'ordenador');
+      const id = crypto.randomBytes(12).toString('hex');
+      guardarCaja(Formato.crearCaja(datos, new Uint8Array(contenido), vault.clavePublica), Formato.carpetaDe(datos.fecha), id);
+      return responder(res, 200, { id });
+    }
+    if (req.method === 'POST' && ruta === '/api/abrir-excel') {
+      const destino = path.join(carpeta, NOMBRE_EXCEL);
+      if (!opciones.abrirArchivo) return responder(res, 501, { error: 'No disponible' });
+      if (!fs.existsSync(destino)) await crearExcel(documentos(), carpeta);
+      const fallo = await opciones.abrirArchivo(destino);
+      return fallo ? responder(res, 500, { error: 'No se ha podido abrir el Excel. ¿Tienes Excel, LibreOffice o Numbers instalado?' }) : responder(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && ruta === '/api/emparejar') {
+      codigoEmparejar = { codigo: crypto.randomBytes(16).toString('base64url'), caduca: Date.now() + 10 * 60 * 1000 };
+      const direccion = `http://${ipDeCasa()}:${puertoMovil}/m/#e=${codigoEmparejar.codigo}&k=${Formato.aBase64Url(vault.clavePublica)}`;
+      const qr = await QRCode.toDataURL(direccion, { margin: 2, width: 420, errorCorrectionLevel: 'M' });
+      return responder(res, 200, { direccion, qr, caduca: codigoEmparejar.caduca });
+    }
+    if (req.method === 'POST' && (m = /^\/api\/movil\/([a-f0-9]+)\/quitar$/.exec(ruta))) {
+      vault.quitarMovil(m[1]);
+      return responder(res, 200, { ok: true });
+    }
+    return responder(res, 404, { error: 'No existe' });
+  }
+
+  // -------------------------- Buzón del móvil (wifi de casa) --------------------------
+  async function buzon(req, res) {
+    const url = new URL(req.url, 'http://x');
+    const ruta = url.pathname;
+    if (req.method === 'GET' && (ruta === '/' || ruta === '/m')) return responder(res, 302, {}, { Location: '/m/' });
+    if (req.method === 'GET' && ruta.startsWith('/m/')) return servirEstatico(res, path.join(PUBLICO, 'm'), ruta.slice(3));
+    if (req.method === 'GET' && ruta.startsWith('/shared/')) return servirEstatico(res, path.join(PUBLICO, 'shared'), ruta.slice(8));
+    if (req.method === 'GET' && ruta === '/vendor/nacl.js') {
+      const c = fs.readFileSync(NACL);
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Length': c.length, 'Cache-Control': 'no-cache' });
+      return res.end(c);
+    }
+    if (req.method === 'POST' && ruta === '/api/emparejar') {
+      const { codigo, nombre } = await leerJSON(req);
+      if (!vault.creada || !codigoEmparejar || Date.now() > codigoEmparejar.caduca || typeof codigo !== 'string' ||
+          codigo.length !== codigoEmparejar.codigo.length ||
+          !crypto.timingSafeEqual(Buffer.from(codigo), Buffer.from(codigoEmparejar.codigo))) {
+        return responder(res, 403, { error: 'El código QR ha caducado. Pide uno nuevo en el ordenador.' });
+      }
+      codigoEmparejar = null; // un solo uso
+      const { movil, token } = vault.anadirMovil(nombre);
+      marcarCambio();
+      return responder(res, 200, { token, id: movil.id });
+    }
+    const movil = vault.movilDeToken(req.headers['x-caja-token']);
+    if (req.method === 'GET' && ruta === '/api/hola') {
+      return movil ? responder(res, 200, { ok: true }) : responder(res, 401, { error: 'Este móvil ya no está conectado' });
+    }
+    if (req.method === 'POST' && ruta === '/api/subir') {
+      if (!movil) return responder(res, 401, { error: 'Este móvil ya no está conectado' });
+      const id = String(req.headers['x-caja-id'] || '');
+      const carpetaRel = String(req.headers['x-caja-carpeta'] || '');
+      if (!/^[a-f0-9]{24,40}$/.test(id) || !/^\d{4}\/T[1-4]$/.test(carpetaRel)) return responder(res, 400, { error: 'Petición no válida' });
+      const bytes = await leerCuerpo(req);
+      if (!Formato.esCaja(new Uint8Array(bytes))) return responder(res, 400, { error: 'No es un documento cifrado' });
+      guardarCaja(bytes, carpetaRel, id);
+      return responder(res, 200, { ok: true });
+    }
+    return responder(res, 404, { error: 'No existe' });
+  }
+
+  const envolver = (fn) => (req, res) => fn(req, res).catch((e) => {
+    if (!res.headersSent) responder(res, e.estado || (e.paraUsuario ? 400 : 500), { error: e.paraUsuario || e.estado ? e.message : 'Algo ha fallado' });
+    if (!e.estado && !e.paraUsuario) console.error(e);
+  });
+
+  const servidorPanel = http.createServer(envolver(panel));
+  const servidorBuzon = http.createServer(envolver(buzon));
+  await new Promise((ok) => servidorPanel.listen(opciones.puertoPanel || 0, '127.0.0.1', ok));
+  const puertoPanel = servidorPanel.address().port;
+  let puertoMovil = await new Promise((ok, mal) => {
+    servidorBuzon.once('error', (e) => {
+      if (e.code !== 'EADDRINUSE') return mal(e);
+      servidorBuzon.listen(0, opciones.host || '0.0.0.0', () => ok(servidorBuzon.address().port));
+    });
+    servidorBuzon.listen(opciones.puertoMovil ?? 47800, opciones.host || '0.0.0.0', () => ok(servidorBuzon.address().port));
+  });
+
+  return {
+    vault,
+    direccionPanel: `http://127.0.0.1:${puertoPanel}/app/#llave=${llavePanel}`,
+    origenPanel: `http://127.0.0.1:${puertoPanel}`,
+    puertoMovil,
+    cerrar() {
+      clearTimeout(temporizadorExcel);
+      vault.bloquear();
+      return Promise.all([new Promise((ok) => servidorPanel.close(ok)), new Promise((ok) => servidorBuzon.close(ok))]);
+    }
+  };
+}
+
+module.exports = { crearServidores };

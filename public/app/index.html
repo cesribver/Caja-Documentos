@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Caja Documentos</title>
+  <link rel="stylesheet" href="estilo.css">
+  <script src="/shared/caja-formato.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main id="pantalla-cargando" class="pantalla centro">
+    <p class="grande">Abriendo…</p>
+  </main>
+
+  <!-- Primera vez -->
+  <main id="pantalla-bienvenida" class="pantalla centro" hidden>
+    <div class="tarjeta estrecha">
+      <div class="logo" aria-hidden="true">🗂️</div>
+      <h1>Bienvenido a Caja Documentos</h1>
+      <p>Aquí guardarás tus facturas y tickets. Todo queda <strong>cerrado con candado</strong> en este ordenador y solo se abre con tu contraseña.</p>
+      <form id="form-crear">
+        <label>Elige una contraseña <small>(mínimo 8 letras o números)</small>
+          <input type="password" id="crear-1" autocomplete="new-password" required minlength="8">
+        </label>
+        <label>Escríbela otra vez
+          <input type="password" id="crear-2" autocomplete="new-password" required minlength="8">
+        </label>
+        <p class="error" id="crear-error" role="alert"></p>
+        <button class="boton principal" type="submit">Crear mi caja</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- Hoja de rescate -->
+  <main id="pantalla-rescate" class="pantalla centro" hidden>
+    <div class="tarjeta">
+      <h1>Tu hoja de rescate</h1>
+      <p>Si algún día olvidas la contraseña, <strong>solo este código</strong> te devolverá tus documentos. Nadie más puede recuperarlos, ni siquiera nosotros.</p>
+      <p class="codigo-rescate" id="codigo-rescate"></p>
+      <div class="fila">
+        <button class="boton principal" id="imprimir-rescate" type="button">🖨️ Imprimir la hoja</button>
+      </div>
+      <p class="aviso">Imprímela o apunta el código en un papel y guárdalo en un sitio seguro, como donde guardas las escrituras o el libro de familia.</p>
+      <label class="casilla"><input type="checkbox" id="rescate-ok"> Ya lo he impreso o apuntado</label>
+      <button class="boton principal" id="rescate-continuar" type="button" disabled>Continuar</button>
+    </div>
+  </main>
+
+  <!-- Caja cerrada -->
+  <main id="pantalla-cerrada" class="pantalla centro" hidden>
+    <div class="tarjeta estrecha">
+      <div class="logo" aria-hidden="true">🔒</div>
+      <h1>Tu caja está cerrada</h1>
+      <form id="form-abrir">
+        <label>Contraseña
+          <input type="password" id="abrir-contrasena" autocomplete="current-password" required>
+        </label>
+        <p class="error" id="abrir-error" role="alert"></p>
+        <button class="boton principal" type="submit">Abrir</button>
+      </form>
+      <button class="enlace" id="ir-rescatar" type="button">He olvidado mi contraseña</button>
+    </div>
+  </main>
+
+  <!-- Recuperar con la hoja de rescate -->
+  <main id="pantalla-rescatar" class="pantalla centro" hidden>
+    <div class="tarjeta estrecha">
+      <h1>Recuperar el acceso</h1>
+      <p>Escribe el código de tu hoja de rescate y elige una contraseña nueva.</p>
+      <form id="form-rescatar">
+        <label>Código de la hoja de rescate
+          <input type="text" id="rescatar-codigo" autocomplete="off" spellcheck="false" required placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX">
+        </label>
+        <label>Contraseña nueva <small>(mínimo 8)</small>
+          <input type="password" id="rescatar-1" autocomplete="new-password" required minlength="8">
+        </label>
+        <label>Escríbela otra vez
+          <input type="password" id="rescatar-2" autocomplete="new-password" required minlength="8">
+        </label>
+        <p class="error" id="rescatar-error" role="alert"></p>
+        <button class="boton principal" type="submit">Recuperar</button>
+      </form>
+      <button class="enlace" id="volver-abrir" type="button">Volver</button>
+    </div>
+  </main>
+
+  <!-- Pantalla principal -->
+  <div id="pantalla-principal" class="pantalla" hidden>
+    <header class="cabecera">
+      <h1>🗂️ Caja Documentos</h1>
+      <div class="acciones">
+        <button class="boton principal" id="boton-movil" type="button">📱 Conectar el móvil</button>
+        <button class="boton" id="boton-anadir" type="button">➕ Añadir desde el ordenador</button>
+        <button class="boton" id="boton-excel" type="button" hidden>📊 Abrir el Excel</button>
+        <button class="boton suave" id="boton-cerrar" type="button">🔒 Cerrar</button>
+      </div>
+    </header>
+    <section class="contenido">
+      <div class="barra">
+        <label>Año <select id="filtro-anio"></select></label>
+        <label>Tipo <select id="filtro-tipo"><option value="">Todos</option></select></label>
+        <span class="total" id="total"></span>
+      </div>
+      <div id="lista"></div>
+      <div id="vacio" class="vacio" hidden>
+        <p class="grande">Todavía no hay documentos.</p>
+        <p>Pulsa <strong>📱 Conectar el móvil</strong> para hacer fotos de tus facturas y tickets, o <strong>➕ Añadir desde el ordenador</strong> si ya los tienes aquí.</p>
+      </div>
+      <p class="error" id="excel-error" role="status"></p>
+      <p class="pie">Tus documentos están cifrados en: <span id="carpeta"></span><br>
+        La lista se guarda también en el Excel «Resumen de documentos.xlsx» de esa carpeta, que se actualiza solo.</p>
+    </section>
+    <input type="file" id="selector-archivos" accept="application/pdf,image/*" multiple hidden>
+  </div>
+
+  <!-- Ventana: conectar móvil -->
+  <dialog id="dialogo-movil">
+    <h2>Conectar el móvil</h2>
+    <div class="qr-zona">
+      <img id="qr" alt="Código QR para conectar el móvil">
+      <ol class="pasos">
+        <li>Conecta el móvil a la <strong>misma wifi</strong> que este ordenador.</li>
+        <li>Abre la <strong>cámara</strong> del móvil y apunta a este código.</li>
+        <li>Toca el enlace que aparece en la pantalla del móvil.</li>
+        <li>En el móvil, elige <strong>«Añadir a pantalla de inicio»</strong> para tenerlo siempre a mano.</li>
+      </ol>
+    </div>
+    <p class="exito" id="movil-conectado" hidden>✅ ¡Móvil conectado! Ya puedes hacer fotos.</p>
+    <p class="aviso">El código sirve una sola vez y caduca en 10 minutos.</p>
+    <h3>Móviles conectados</h3>
+    <ul id="lista-moviles" class="moviles"></ul>
+    <div class="fila derecha"><button class="boton" id="cerrar-dialogo-movil" type="button">Cerrar</button></div>
+  </dialog>
+
+  <!-- Ventana: añadir archivos -->
+  <dialog id="dialogo-anadir">
+    <h2>Añadir documentos</h2>
+    <p id="anadir-resumen"></p>
+    <p>¿Qué son?</p>
+    <div class="tipos" id="anadir-tipos"></div>
+    <label>Fecha del documento <input type="date" id="anadir-fecha"></label>
+    <p class="error" id="anadir-error" role="alert"></p>
+    <div class="fila derecha">
+      <button class="boton suave" id="anadir-cancelar" type="button">Cancelar</button>
+      <button class="boton principal" id="anadir-guardar" type="button">Guardar</button>
+    </div>
+  </dialog>
+
+  <!-- Solo para imprimir -->
+  <section id="hoja-imprimir" class="solo-imprimir">
+    <h1>Hoja de rescate · Caja Documentos</h1>
+    <p>Fecha: <span id="imprimir-fecha"></span></p>
+    <p>Este código abre tus documentos si olvidas la contraseña. Guárdalo en un lugar seguro y no lo compartas con nadie.</p>
+    <p class="codigo-rescate" id="imprimir-codigo"></p>
+    <p>Para usarlo: abre Caja Documentos, pulsa «He olvidado mi contraseña» y escribe este código.</p>
+  </section>
+</body>
+</html>

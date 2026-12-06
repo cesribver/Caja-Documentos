@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f7a4d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Caja Docs">
+  <title>Caja Documentos</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icono.svg">
+  <link rel="apple-touch-icon" href="icono.png">
+  <link rel="stylesheet" href="estilo.css">
+  <script src="/vendor/nacl.js" defer></script>
+  <script src="/shared/caja-formato.js" defer></script>
+  <script src="pdf.js" defer></script>
+  <script src="movil.js" defer></script>
+</head>
+<body>
+  <!-- Sin conectar -->
+  <main id="vista-sin-conectar" class="vista centro" hidden>
+    <div class="logo" aria-hidden="true">🗂️</div>
+    <h1>Caja Documentos</h1>
+    <p class="grande">Este móvil todavía no está conectado a tu ordenador.</p>
+    <p>En el ordenador, abre <strong>Caja Documentos</strong>, pulsa <strong>«📱 Conectar el móvil»</strong> y escanea el código con la cámara.</p>
+    <p class="error" id="error-conectar" role="alert"></p>
+  </main>
+
+  <!-- Inicio -->
+  <main id="vista-inicio" class="vista" hidden>
+    <header class="cabecera"><span>🗂️ Caja Documentos</span></header>
+    <p class="exito" id="recien-conectado" hidden>✅ ¡Conectado con tu ordenador!</p>
+    <button class="boton-foto" id="hacer-foto" type="button">
+      <span class="icono" aria-hidden="true">📷</span>
+      Hacer foto
+    </button>
+    <button class="boton secundario" id="elegir-archivo" type="button">🖼️ Elegir una foto o un PDF del móvil</button>
+    <p class="error" id="error-inicio" role="alert"></p>
+    <h2>Últimos documentos</h2>
+    <ul class="envios" id="envios"></ul>
+    <p class="vacio" id="sin-envios">Aquí verás lo que vayas guardando.</p>
+    <details class="ayuda">
+      <summary>Ayuda</summary>
+      <p><strong>⏳ Pendiente</strong>: el documento está guardado en este móvil, cerrado con candado, esperando a tu ordenador. Se enviará solo cuando el ordenador esté encendido, con Caja Documentos abierto y en la misma wifi.</p>
+      <p><strong>✅ Guardado en tu ordenador</strong>: ya está en tu caja.</p>
+      <p>Para tener esta página a mano, en el menú del navegador elige <strong>«Añadir a pantalla de inicio»</strong>.</p>
+    </details>
+  </main>
+
+  <!-- Revisar y elegir tipo -->
+  <main id="vista-revisar" class="vista" hidden>
+    <header class="cabecera"><button class="volver" id="cancelar" type="button">✕ Cancelar</button></header>
+    <div class="paginas" id="paginas"></div>
+    <button class="boton secundario" id="otra-pagina" type="button">➕ Añadir otra página</button>
+    <h2>¿Qué es?</h2>
+    <div class="tipos" id="tipos"></div>
+    <label class="fecha">Fecha del documento <input type="date" id="fecha"></label>
+    <p class="error" id="error-revisar" role="alert"></p>
+    <button class="boton-guardar" id="guardar" type="button" disabled>Guardar</button>
+  </main>
+
+  <input type="file" id="entrada-camara" accept="image/*" capture="environment" hidden>
+  <input type="file" id="entrada-archivo" accept="image/*,application/pdf" hidden>
+</body>
+</html>

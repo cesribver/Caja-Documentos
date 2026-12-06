@@ -1,0 +1,14 @@
+{
+  "name": "Caja Documentos",
+  "short_name": "Caja Docs",
+  "start_url": "/m/",
+  "scope": "/m/",
+  "display": "standalone",
+  "background_color": "#f6f4ef",
+  "theme_color": "#1f7a4d",
+  "lang": "es",
+  "icons": [
+    { "src": "icono.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icono.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

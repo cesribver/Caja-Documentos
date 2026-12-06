@@ -1,0 +1,265 @@
+'use strict';
+/*
+ * Web del móvil: foto → PDF → candado (con la clave pública del ordenador)
+ * → cola "Pendiente" en el móvil → envío al ordenador → "Guardado".
+ * El documento se cifra ANTES de guardarse en la cola o de salir del móvil.
+ */
+(function () {
+  var F = CajaFormato;
+  var $ = function (id) { return document.getElementById(id); };
+  var CONEXION = 'caja-conexion';
+  var conexion = JSON.parse(localStorage.getItem(CONEXION) || 'null'); // { token, clave }
+  var actual = { paginas: [], pdf: null, tipo: null };
+
+  function mostrar(nombre) {
+    document.querySelectorAll('.vista').forEach(function (v) { v.hidden = v.id !== 'vista-' + nombre; });
+    window.scrollTo(0, 0);
+  }
+
+  // ------------------------- Cola guardada en el móvil (IndexedDB) -------------------------
+  var bd = new Promise(function (ok, mal) {
+    var p = indexedDB.open('caja-documentos', 1);
+    p.onupgradeneeded = function () { p.result.createObjectStore('envios', { keyPath: 'id' }); };
+    p.onsuccess = function () { ok(p.result); };
+    p.onerror = function () { mal(p.error); };
+  });
+  function tx(modo, fn) {
+    return bd.then(function (db) {
+      return new Promise(function (ok, mal) {
+        var t = db.transaction('envios', modo), almacen = t.objectStore('envios'), r = fn(almacen);
+        t.oncomplete = function () { ok(r && r.result); };
+        t.onerror = function () { mal(t.error); };
+      });
+    });
+  }
+  var todos = function () { return tx('readonly', function (s) { return s.getAll(); }); };
+  var guardarEnvio = function (e) { return tx('readwrite', function (s) { return s.put(e); }); };
+
+  // ------------------------- Conectar (emparejar) -------------------------
+  function nombreMovil() {
+    var ua = navigator.userAgent;
+    if (/iPhone/.test(ua)) return 'iPhone';
+    if (/iPad/.test(ua)) return 'iPad';
+    var m = /Android[^;]*;\s*([^;)]+?)(?:\sBuild|\))/.exec(ua);
+    if (m && m[1] && !/^K$/.test(m[1])) return 'Android ' + m[1].trim();
+    return /Android/.test(ua) ? 'Android' : 'Móvil';
+  }
+
+  function emparejarSiHaceFalta() {
+    var p = new URLSearchParams(location.hash.slice(1));
+    if (!p.get('e') || !p.get('k')) return Promise.resolve(false);
+    history.replaceState(null, '', location.pathname);
+    return fetch('/api/emparejar', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ codigo: p.get('e'), nombre: nombreMovil() })
+    }).then(function (r) {
+      return r.json().then(function (d) {
+        if (!r.ok) throw new Error(d.error || 'No se ha podido conectar');
+        // La clave pública viene del QR (no del servidor): así el candado es el de TU ordenador.
+        conexion = { token: d.token, clave: p.get('k') };
+        localStorage.setItem(CONEXION, JSON.stringify(conexion));
+        return true;
+      });
+    });
+  }
+
+  // ------------------------- Fotos -------------------------
+  function fotoAJpeg(archivo) {
+    return new Promise(function (ok, mal) {
+      var url = URL.createObjectURL(archivo), img = new Image();
+      img.onload = function () {
+        var max = 2200, escala = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * escala);
+        c.height = Math.round(img.naturalHeight * escala);
+        var ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (blob) {
+          if (!blob) return mal(new Error('No se ha podido leer la foto'));
+          blob.arrayBuffer().then(function (buf) {
+            ok({ bytes: new Uint8Array(buf), ancho: c.width, alto: c.height, vista: URL.createObjectURL(blob) });
+          });
+        }, 'image/jpeg', 0.82);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); mal(new Error('No se ha podido leer la foto')); };
+      img.src = url;
+    });
+  }
+
+  function hoy() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function empezar() {
+    actual = { paginas: [], pdf: null, tipo: null };
+    $('fecha').value = hoy();
+    $('error-revisar').textContent = '';
+    pintarTipos();
+  }
+
+  function recibirArchivo(archivo) {
+    if (!archivo) return;
+    $('error-inicio').textContent = '';
+    if (archivo.type === 'application/pdf') {
+      empezar();
+      return archivo.arrayBuffer().then(function (b) {
+        actual.pdf = { bytes: new Uint8Array(b), nombre: archivo.name.replace(/\.pdf$/i, '') };
+        pintarPaginas(); mostrar('revisar');
+      });
+    }
+    if ($('vista-revisar').hidden) empezar();
+    return fotoAJpeg(archivo).then(function (p) {
+      actual.paginas.push(p); pintarPaginas(); mostrar('revisar');
+    }).catch(function (e) { $('error-inicio').textContent = e.message; $('error-revisar').textContent = e.message; });
+  }
+
+  function pintarPaginas() {
+    var cont = $('paginas'); cont.textContent = '';
+    if (actual.pdf) {
+      var d = document.createElement('div'); d.className = 'pdf'; d.textContent = '📄 ' + actual.pdf.nombre + '.pdf';
+      cont.appendChild(d);
+    }
+    actual.paginas.forEach(function (p, i) {
+      var fig = document.createElement('figure');
+      var img = document.createElement('img'); img.src = p.vista; img.alt = 'Página ' + (i + 1);
+      var cap = document.createElement('figcaption'); cap.textContent = 'Página ' + (i + 1) + ' ';
+      var q = document.createElement('button'); q.type = 'button'; q.textContent = 'Quitar'; q.className = 'quitar';
+      q.addEventListener('click', function () {
+        actual.paginas.splice(i, 1);
+        if (!actual.paginas.length && !actual.pdf) return mostrar('inicio');
+        pintarPaginas();
+      });
+      cap.appendChild(q); fig.appendChild(img); fig.appendChild(cap); cont.appendChild(fig);
+    });
+    $('otra-pagina').hidden = !!actual.pdf;
+  }
+
+  function pintarTipos() {
+    var cont = $('tipos'); cont.textContent = '';
+    Object.keys(F.TIPOS).forEach(function (t) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'tipo'; b.textContent = F.TIPOS[t];
+      b.setAttribute('aria-pressed', String(actual.tipo === t));
+      b.addEventListener('click', function () { actual.tipo = t; pintarTipos(); });
+      cont.appendChild(b);
+    });
+    $('guardar').disabled = !actual.tipo;
+    $('guardar').textContent = actual.tipo ? 'Guardar' : 'Elige qué es para guardar';
+  }
+
+  function idAleatorio() {
+    var b = new Uint8Array(16); crypto.getRandomValues(b);
+    return Array.from(b, function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+  }
+
+  function guardar() {
+    var boton = $('guardar'); boton.disabled = true; boton.textContent = 'Guardando…';
+    try {
+      var fecha = /^\d{4}-\d{2}-\d{2}$/.test($('fecha').value) ? $('fecha').value : hoy();
+      var etiqueta = F.TIPOS[actual.tipo] + ' ' + fecha.split('-').reverse().join('/');
+      var contenido = actual.pdf ? actual.pdf.bytes : fotosAPdf(actual.paginas);
+      var datos = {
+        nombre: actual.pdf ? actual.pdf.nombre : etiqueta,
+        tipo: actual.tipo, fecha: fecha, mime: 'application/pdf',
+        paginas: actual.pdf ? undefined : actual.paginas.length, origen: 'movil'
+      };
+      var caja = F.crearCaja(datos, contenido, F.deBase64Url(conexion.clave));
+      var envio = { id: idAleatorio(), carpeta: F.carpetaDe(fecha), caja: caja, etiqueta: etiqueta, creado: Date.now(), estado: 'pendiente' };
+    } catch (e) {
+      $('error-revisar').textContent = 'No se ha podido preparar el documento: ' + e.message;
+      boton.disabled = false; boton.textContent = 'Guardar';
+      return;
+    }
+    actual.paginas.forEach(function (p) { URL.revokeObjectURL(p.vista); });
+    guardarEnvio(envio).then(function () {
+      mostrar('inicio');
+      return pintarEnvios();
+    }).then(enviarPendientes).catch(function (e) {
+      $('error-revisar').textContent = 'No se ha podido guardar en el móvil: ' + e.message;
+      boton.disabled = false; boton.textContent = 'Guardar';
+    });
+  }
+
+  // ------------------------- Envío al ordenador -------------------------
+  var enviando = false;
+  function enviarPendientes() {
+    if (enviando || !conexion) return Promise.resolve();
+    enviando = true;
+    return todos().then(function (lista) {
+      var pendientes = lista.filter(function (e) { return e.estado === 'pendiente'; }).sort(function (a, b) { return a.creado - b.creado; });
+      return pendientes.reduce(function (p, e) {
+        return p.then(function () {
+          return fetch('/api/subir', {
+            method: 'POST',
+            headers: { 'X-Caja-Token': conexion.token, 'X-Caja-Id': e.id, 'X-Caja-Carpeta': e.carpeta, 'Content-Type': 'application/octet-stream' },
+            body: e.caja
+          }).then(function (r) {
+            if (r.status === 401) { desconectado(); throw new Error('sin-conexion'); }
+            if (!r.ok) throw new Error('fallo');
+            // Ya está en el ordenador: borramos la copia del móvil y dejamos solo el aviso.
+            e.estado = 'guardado'; e.caja = null; e.guardado = Date.now();
+            return guardarEnvio(e).then(pintarEnvios);
+          });
+        });
+      }, Promise.resolve());
+    }).catch(function () { /* se reintentará solo */ })
+      .then(function () { enviando = false; return pintarEnvios(); });
+  }
+
+  function desconectado() {
+    localStorage.removeItem(CONEXION);
+    conexion = null;
+    $('error-conectar').textContent = 'Este móvil se ha desconectado del ordenador. Vuelve a escanear el código QR. Lo que estaba pendiente no se pierde.';
+    mostrar('sin-conectar');
+  }
+
+  function pintarEnvios() {
+    return todos().then(function (lista) {
+      lista.sort(function (a, b) { return b.creado - a.creado; });
+      // Guardamos el aviso de los 30 últimos ya enviados.
+      lista.filter(function (e) { return e.estado === 'guardado'; }).slice(30).forEach(function (e) {
+        tx('readwrite', function (s) { return s.delete(e.id); });
+      });
+      var ul = $('envios'); ul.textContent = '';
+      lista.slice(0, 30).forEach(function (e) {
+        var li = document.createElement('li');
+        li.className = e.estado;
+        var n = document.createElement('span'); n.className = 'etiqueta'; n.textContent = e.etiqueta;
+        var s = document.createElement('span'); s.className = 'estado';
+        s.textContent = e.estado === 'guardado' ? '✅ Guardado en tu ordenador' : '⏳ Pendiente';
+        li.appendChild(n); li.appendChild(s); ul.appendChild(li);
+      });
+      $('sin-envios').hidden = lista.length > 0;
+    });
+  }
+
+  // ------------------------- Botones -------------------------
+  $('hacer-foto').addEventListener('click', function () { $('entrada-camara').click(); });
+  $('otra-pagina').addEventListener('click', function () { $('entrada-camara').click(); });
+  $('elegir-archivo').addEventListener('click', function () { $('entrada-archivo').click(); });
+  $('entrada-camara').addEventListener('change', function () { var f = this.files[0]; this.value = ''; recibirArchivo(f); });
+  $('entrada-archivo').addEventListener('change', function () {
+    var f = this.files[0]; this.value = '';
+    if (f && !$('vista-revisar').hidden && f.type !== 'application/pdf') return recibirArchivo(f);
+    empezar(); recibirArchivo(f);
+  });
+  $('cancelar').addEventListener('click', function () { mostrar('inicio'); });
+  $('guardar').addEventListener('click', guardar);
+
+  setInterval(enviarPendientes, 15000);
+  window.addEventListener('online', enviarPendientes);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) enviarPendientes(); });
+
+  emparejarSiHaceFalta().then(function (recien) {
+    if (!conexion) return mostrar('sin-conectar');
+    $('recien-conectado').hidden = !recien;
+    mostrar('inicio');
+    pintarEnvios().then(enviarPendientes);
+  }).catch(function (e) {
+    $('error-conectar').textContent = e.message;
+    mostrar(conexion ? 'inicio' : 'sin-conectar');
+  });
+})();
