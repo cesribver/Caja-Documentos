@@ -22,7 +22,22 @@ Mientras no haya página de descargas: en la pestaña **Actions** de este reposi
 El programa no está firmado (cuesta dinero y el proyecto es gratuito), así que el ordenador avisará:
 
 - **Windows:** «Windows protegió su PC» → pulsa **Más información** → **Ejecutar de todas formas**. Después, si pregunta por la red, pulsa **Permitir** (es para que el móvil pueda enviar los documentos).
-- **Mac:** abre el programa con **clic derecho → Abrir → Abrir**. Si no deja, ve a **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente**.
+- **Mac:**
+  1. Abre el archivo `.dmg` y arrastra **Caja Documentos** a la carpeta **Aplicaciones**.
+  2. Abre **Caja Documentos** desde Aplicaciones. Saldrá un aviso de que no se puede comprobar el programa: pulsa **Aceptar** (o **Hecho**).
+  3. Abre el menú  → **Ajustes del Sistema** → **Privacidad y seguridad**. Baja hasta el final y, junto a «Se ha bloqueado Caja Documentos», pulsa **Abrir igualmente**. Escribe la contraseña del Mac si la pide.
+  4. Vuelve a abrir Caja Documentos y pulsa **Abrir**. Solo hay que hacerlo la primera vez.
+  5. Si pregunta si quieres permitir conexiones de red, pulsa **Permitir** (es para el móvil).
+
+  ¿Te dice que **«está dañado y no se puede abrir»**? Pasa con versiones antiguas del instalador. Descarga la más reciente; si sigue saliendo, abre la app **Terminal** (está en Aplicaciones → Utilidades), copia esta línea, pégala y pulsa Intro:
+
+  ```
+  xattr -cr "/Applications/Caja Documentos.app"
+  ```
+
+  Después vuelve al paso 2.
+
+  ¿Qué versión descargar? Menú  → **Acerca de este Mac**: si pone «Apple M1/M2/M3/M4…», usa el archivo **arm64**; si pone «Intel», usa el **x64**.
 
 ## Seguridad, en pocas palabras
 

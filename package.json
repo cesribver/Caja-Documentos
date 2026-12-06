@@ -41,9 +41,11 @@
     },
     "mac": {
       "target": "dmg",
-      "identity": null,
+      "identity": "-",
       "category": "public.app-category.productivity",
-      "artifactName": "Caja-Documentos-Mac-${arch}.${ext}"
+      "artifactName": "Caja-Documentos-Mac-${arch}.${ext}",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
     },
     "linux": {
       "target": "AppImage",
