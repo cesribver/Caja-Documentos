@@ -47,3 +47,9 @@ h2 { font-size: 1.15rem; margin: 1.4rem 0 .6rem; }
 .campos input { display: block; width: 100%; margin-top: .25rem; padding: .7rem; font-size: 1.05rem; border: 2px solid var(--borde); border-radius: 12px; background: #fff; }
 .importes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .5rem; }
 .importes label { margin: .3rem 0; }
+
+.guia-icono { background: #fff8e1; border: 2px solid #e8c95a; border-radius: 18px; padding: 1rem 1.1rem; margin-bottom: 1rem; }
+.guia-icono h2 { margin: 0 0 .4rem; }
+.guia-icono ol { padding-left: 1.3rem; font-size: 1.05rem; }
+.guia-icono li { margin: .5rem 0; }
+.guia-icono .boton { margin-bottom: 0; }

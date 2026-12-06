@@ -67,6 +67,21 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await movil.goto(direccion);
     await movil.waitForSelector('#vista-inicio:not([hidden])');
     assert.ok(await movil.isVisible('#recien-conectado'));
+    // Guía del icono (Android) y la conexión guardada en la dirección
+    assert.ok(await movil.isVisible('#guia-icono'));
+    assert.ok(await movil.isVisible('#pasos-android'));
+    assert.ok(await movil.isHidden('#pasos-iphone'));
+    const direccionIcono = movil.url();
+    assert.match(direccionIcono, /#c=[^~]+~.+/);
+    // Como un icono de iPhone: otra "app" sin datos guardados, solo con la dirección
+    const icono = await (await navegador.newContext({ viewport: { width: 390, height: 844 }, isMobile: true,
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' })).newPage();
+    await icono.goto(direccionIcono);
+    await icono.waitForSelector('#vista-inicio:not([hidden])');
+    assert.ok(await icono.isVisible('#pasos-iphone'));
+    await icono.click('#guia-hecho');
+    assert.ok(await icono.isHidden('#guia-icono'));
+    await icono.context().close();
     // El QR es de un solo uso
     const r = await fetch(new URL('/api/emparejar', direccion), { method: 'POST', body: JSON.stringify({ codigo: new URLSearchParams(new URL(direccion).hash.slice(1)).get('e') }) });
     assert.strictEqual(r.status, 403);

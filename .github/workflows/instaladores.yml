@@ -29,6 +29,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      - name: Probar la lectura rápida con el lector de texto del sistema
+        run: node test/ocr-sistema.js
       - name: Crear instalador (sin firmar)
         run: npx electron-builder --publish never ${{ matrix.os == 'macos-latest' && '--mac --x64 --arm64' || '--win' }}
         env:

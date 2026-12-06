@@ -25,7 +25,8 @@ const numeroOVacio = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : n
 function datosDe(d) {
   if (d.leyendo) return 'Leyendo con IA…';
   if (d.revisado) return 'Revisado a mano';
-  if (d.ia && d.ia.estado === 'leido') return 'Leído con IA';
+  if (d.ia && d.ia.estado === 'leido' && d.ia.faltan && d.ia.faltan.length) return 'Falta: ' + d.ia.faltan.join(', ');
+  if (d.ia && d.ia.estado === 'leido') return d.ia.quien === 'rapida' ? 'Lectura rápida' : 'Leído con IA';
   if (d.ia && d.ia.estado === 'error') return 'IA: no se pudo leer';
   return d.campos ? 'Escrito a mano' : 'Sin rellenar';
 }
@@ -55,7 +56,7 @@ async function crearExcel(documentos, carpeta) {
     { header: 'Base imponible', key: 'base', width: 15, style: { numFmt: EUROS } },
     { header: 'IVA', key: 'iva', width: 12, style: { numFmt: EUROS } },
     { header: 'Total', key: 'total', width: 13, style: { numFmt: EUROS } },
-    { header: 'Datos', key: 'datosDe', width: 16 },
+    { header: 'Datos', key: 'datosDe', width: 22 },
     { header: 'Nombre', key: 'nombre', width: 30 },
     { header: 'Páginas', key: 'paginas', width: 9 },
     { header: 'Llegó desde', key: 'origen', width: 13 },

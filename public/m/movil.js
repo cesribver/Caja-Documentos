@@ -47,6 +47,19 @@
     return /Android/.test(ua) ? 'Android' : 'Móvil';
   }
 
+  // La conexión también va en la dirección (#c=…): así el icono de la pantalla de inicio
+  // la conserva (en iPhone, el icono no comparte datos con Safari).
+  function guardarEnDireccion() {
+    if (conexion) history.replaceState(null, '', location.pathname + '#c=' + conexion.token + '~' + conexion.clave);
+  }
+  (function leerDeDireccion() {
+    var c = new URLSearchParams(location.hash.slice(1)).get('c');
+    if (!c || c.indexOf('~') < 0) return;
+    var partes = c.split('~');
+    conexion = { token: partes[0], clave: partes[1] };
+    localStorage.setItem(CONEXION, JSON.stringify(conexion));
+  })();
+
   function emparejarSiHaceFalta() {
     var p = new URLSearchParams(location.hash.slice(1));
     if (!p.get('e') || !p.get('k')) return Promise.resolve(false);
@@ -240,6 +253,7 @@
 
   function desconectado() {
     localStorage.removeItem(CONEXION);
+    history.replaceState(null, '', location.pathname);
     conexion = null;
     $('error-conectar').textContent = 'Este móvil se ha desconectado del ordenador. Vuelve a escanear el código QR. Lo que estaba pendiente no se pierde.';
     mostrar('sin-conectar');
@@ -291,8 +305,24 @@
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && $('vista-revisar').hidden) preguntarModo(); });
 
+  // Guía para poner el icono en la pantalla de inicio
+  var esIphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var esAndroid = /Android/.test(navigator.userAgent);
+  var yaEsApp = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  function mostrarGuia(forzar) {
+    var ver = forzar || (!yaEsApp && !localStorage.getItem('caja-guia-ok'));
+    $('guia-icono').hidden = !ver;
+    $('pasos-iphone').hidden = !(esIphone || (!esIphone && !esAndroid));
+    $('pasos-android').hidden = !(esAndroid || (!esIphone && !esAndroid));
+    if (forzar) $('guia-icono').scrollIntoView({ behavior: 'smooth' });
+  }
+  $('guia-hecho').addEventListener('click', function () { localStorage.setItem('caja-guia-ok', '1'); $('guia-icono').hidden = true; });
+  $('ver-guia').addEventListener('click', function () { mostrarGuia(true); });
+
   emparejarSiHaceFalta().then(function (recien) {
     if (!conexion) return mostrar('sin-conectar');
+    guardarEnDireccion();
+    mostrarGuia(false);
     preguntarModo();
     $('recien-conectado').hidden = !recien;
     mostrar('inicio');

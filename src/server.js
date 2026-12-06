@@ -112,6 +112,9 @@ function limpiarDatos(d, origen) {
     mime: MIME_PERMITIDOS.includes(d.mime) ? d.mime : 'application/octet-stream',
     paginas: Number.isInteger(d.paginas) ? d.paginas : undefined,
     campos: d.campos ? limpiarCamposManual(d.campos) : undefined,
+    tipoPorIA: d.tipoPorIA === true || undefined,
+    fechaPorIA: d.fechaPorIA === true || undefined,
+    nombreAutomatico: typeof d.nombreAutomatico === 'string' ? d.nombreAutomatico.slice(0, 120) : undefined,
     origen,
     anadido: new Date().toISOString()
   };
@@ -267,8 +270,14 @@ async function crearServidores(opciones) {
       const rutaActual = rutaDe(id);
       if (!rutaActual || !vault.abierta) return null;
       const ia = { estado: error ? 'error' : 'leido', mensaje: error || undefined, quien: config.proveedor, cuando: new Date().toISOString() };
-      if (error) return guardarDatos(rutaActual, { ia });
-      const cambios = { ia, campos: { proveedor: leido.proveedor, nif: leido.nif, numero: leido.numero, base: leido.base, iva: leido.iva, total: leido.total } };
+      if (error) return guardarDatos(rutaActual, { ia, revisado: false });
+      // Lo que no se ha podido leer: la app lo marcará para rellenarlo a mano.
+      ia.faltan = ['fecha', 'proveedor', 'nif', 'base', 'iva', 'total'].filter((k) => {
+        if (k === 'fecha') return !leido.fecha;
+        if (k === 'proveedor' || k === 'nif') return !leido[k];
+        return typeof leido[k] !== 'number';
+      });
+      const cambios = { ia, revisado: false, campos: { proveedor: leido.proveedor, nif: leido.nif, numero: leido.numero, base: leido.base, iva: leido.iva, total: leido.total } };
       if (datos.tipoPorIA && leido.tipo) { cambios.tipo = leido.tipo; cambios.tipoPorIA = false; }
       if (datos.fechaPorIA && leido.fecha) { cambios.fecha = leido.fecha; cambios.fechaPorIA = false; }
       if (leido.proveedor && datos.nombre === datos.nombreAutomatico) cambios.nombre = leido.proveedor;
@@ -408,7 +417,7 @@ async function crearServidores(opciones) {
         if (typeof b.clave === 'string' && b.clave.trim()) {
           claveSellada = Buffer.from(Formato.crearCaja({ que: 'clave' }, new TextEncoder().encode(b.clave.trim()), vault.clavePublica)).toString('base64');
         }
-        if (b.proveedor !== 'local' && !claveSellada) return responder(res, 400, { error: 'Falta la clave de acceso' });
+        if (!['local', 'rapida'].includes(b.proveedor) && !claveSellada) return responder(res, 400, { error: 'Falta la clave de acceso' });
         ia = { proveedor: b.proveedor, modelo: String(b.modelo || '').trim().slice(0, 80) || IA.PROVEEDORES[b.proveedor].modelo, claveSellada };
       }
       guardarAjustes({ modo, ia, nifPropio: String(b.nifPropio || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20) });
@@ -421,7 +430,7 @@ async function crearServidores(opciones) {
       if (!IA.PROVEEDORES[b.proveedor]) return responder(res, 400, { error: 'Elige una IA' });
       const guardada = configIA();
       const clave = (typeof b.clave === 'string' && b.clave.trim()) || (guardada && guardada.proveedor === b.proveedor ? guardada.clave : '');
-      if (b.proveedor !== 'local' && !clave) return responder(res, 400, { error: 'Pega primero la clave de acceso' });
+      if (!['local', 'rapida'].includes(b.proveedor) && !clave) return responder(res, 400, { error: 'Pega primero la clave de acceso' });
       await IA.probar({ proveedor: b.proveedor, modelo: String(b.modelo || '').trim() || IA.PROVEEDORES[b.proveedor].modelo, clave });
       return responder(res, 200, { ok: true });
     }

@@ -167,7 +167,7 @@
     <div class="fila entre">
       <div class="fila">
         <button class="boton" id="datos-ver" type="button">👁️ Ver el documento</button>
-        <button class="boton" id="datos-leer" type="button" hidden>🤖 Leer con IA</button>
+        <button class="boton" id="datos-leer" type="button" hidden>⚡ Leer automáticamente</button>
       </div>
       <div class="fila">
         <button class="boton suave" id="datos-cancelar" type="button">Cancelar</button>
@@ -185,6 +185,10 @@
         <strong>✍️ Yo, a mano</strong>
         <span>Los escribes en el móvil o aquí. Gratis, y nada sale de tu ordenador.</span>
       </button>
+      <button type="button" class="opcion" data-opcion="rapida">
+        <strong>⚡ Lectura rápida <em class="recomendada">Recomendada</em></strong>
+        <span>El ordenador lee la foto solo, sin instalar nada. Gratis, y nada sale de tu ordenador. Lo que no consiga leer te lo marcará para que lo rellenes tú.</span>
+      </button>
       <button type="button" class="opcion" data-opcion="local">
         <strong>🖥️ Con IA en este ordenador</strong>
         <span>La IA los lee sola. Gratis y privado. Necesita un ordenador potente (16 GB de memoria) y descargar unos GB una vez.</span>
@@ -194,6 +198,12 @@
         <span>La que mejor lee y va en cualquier ordenador. Cuesta céntimos por factura, que pagas a la empresa de la IA. Tus documentos se le envían para leerlos.</span>
       </button>
     </div>
+
+    <section id="panel-rapida" class="panel" hidden>
+      <h3>Lectura rápida</h3>
+      <p>Usa el lector de texto que ya trae tu ordenador (Windows o Mac). Lee mejor las fotos nítidas, bien iluminadas y rectas.</p>
+      <p>Pulsa <strong>«Probar»</strong> para comprobar que funciona en este ordenador.</p>
+    </section>
 
     <section id="panel-local" class="panel" hidden>
       <h3>IA en este ordenador</h3>

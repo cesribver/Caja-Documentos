@@ -7,8 +7,13 @@
  * Con las de internet, el documento se envía a esa empresa para leerlo.
  */
 const Anthropic = require('@anthropic-ai/sdk');
+const fs = require('fs');
+const path = require('path');
+const OCR = require('./ocr');
+const Reglas = require('./reglas');
 
 const PROVEEDORES = {
+  rapida: { nombre: 'Lectura rápida', modelo: '' },
   local: { nombre: 'IA en este ordenador (Ollama)', modelo: 'gemma4' },
   claude: { nombre: 'Claude (Anthropic)', modelo: 'claude-opus-5-5', claves: 'https://platform.claude.com/settings/keys' },
   openai: { nombre: 'ChatGPT (OpenAI)', modelo: 'gpt-6.2-astra', claves: 'https://platform.openai.com/api-keys' },
@@ -167,6 +172,17 @@ async function leerDocumento(config, doc) {
     return limpiarCampos(sacarJSON(partes.map((p) => p.text || '').join('')));
   }
 
+  if (proveedor === 'rapida') {
+    const imagenes = esPdf ? jpegsDePdf(doc.bytes).map((b) => Buffer.from(b, 'base64'))
+      : (doc.mime === 'image/jpeg' || doc.mime === 'image/png' ? [Buffer.from(doc.bytes)] : []);
+    if (!imagenes.length) throw paraUsuario('La lectura rápida solo puede leer fotos, no este PDF. Rellena los datos a mano.');
+    const textos = [];
+    for (const img of imagenes.slice(0, 4)) textos.push(await OCR.leerImagen(img));
+    const texto = textos.join('\n');
+    if (!texto.trim()) throw paraUsuario('No se ve texto en la foto. ¿Está borrosa? Rellena los datos a mano.');
+    return limpiarCampos(Reglas.extraer(texto, config.nifPropio));
+  }
+
   if (proveedor === 'local') {
     const imagenes = esPdf ? jpegsDePdf(doc.bytes) : (doc.mime === 'image/jpeg' || doc.mime === 'image/png' ? [b64] : []);
     if (!imagenes.length) throw paraUsuario('La IA de este ordenador solo puede leer fotos, no este PDF. Rellena los datos a mano.');
@@ -186,6 +202,12 @@ async function leerDocumento(config, doc) {
 
 /** Botón "Probar": una petición pequeñita para comprobar que la clave funciona. */
 async function probar(config) {
+  if (config.proveedor === 'rapida') {
+    if (!OCR.disponible()) throw paraUsuario('La lectura rápida solo funciona en Windows y en Mac.');
+    const texto = await OCR.leerImagen(fs.readFileSync(path.join(__dirname, 'muestra-ocr.png')));
+    if (!/total/i.test(texto)) throw paraUsuario('El ordenador no ha podido leer el texto de prueba.');
+    return true;
+  }
   if (config.proveedor === 'local') return estadoLocal(config.modelo).then((e) => {
     if (!e.instalada) throw paraUsuario('No encuentro Ollama en este ordenador. Instálalo y ábrelo.');
     if (!e.modeloListo) throw paraUsuario('Falta descargar el modelo. Pulsa «Preparar la IA».');

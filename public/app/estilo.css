@@ -97,7 +97,7 @@ dialog.ancho { max-width: 860px; }
 .rejilla label { margin: .5rem 0; }
 .rejilla .doble { grid-column: 1 / -1; }
 .fila.entre { justify-content: space-between; }
-.opciones-ia { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem; }
+.opciones-ia { display: grid; grid-template-columns: repeat(2, 1fr); gap: .8rem; }
 .opcion { text-align: left; border: 3px solid var(--borde); background: #fff; border-radius: 14px; padding: 1rem; cursor: pointer; font-size: .95rem; display: flex; flex-direction: column; gap: .4rem; color: inherit; }
 .opcion strong { font-size: 1.1rem; }
 .opcion span { color: var(--suave); }
@@ -114,3 +114,7 @@ progress { width: 100%; height: 1.2rem; margin-top: .8rem; }
   .doc { grid-template-columns: 6rem 1fr 6rem; }
   .doc select.tipo { grid-column: 1 / 2; }
 }
+
+.recomendada { font-style: normal; font-size: .75rem; background: var(--verde); color: #fff; border-radius: 99px; padding: .1rem .5rem; margin-left: .3rem; vertical-align: middle; }
+.rejilla input.falta { border-color: #d93025; background: #fff5f4; }
+#datos-ia-error.aviso-faltan { color: #9a2a1f; background: #fff5f4; border: 1px solid #f2c4bf; border-radius: 10px; padding: .6rem .8rem; }

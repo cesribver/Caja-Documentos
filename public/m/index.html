@@ -30,6 +30,22 @@
   <main id="vista-inicio" class="vista" hidden>
     <header class="cabecera"><span>🗂️ Caja Documentos</span></header>
     <p class="exito" id="recien-conectado" hidden>✅ ¡Conectado con tu ordenador!</p>
+    <section class="guia-icono" id="guia-icono" hidden>
+      <h2>📲 Pon el icono en tu pantalla de inicio</h2>
+      <p>Así abrirás Caja Documentos con un toque, como cualquier app.</p>
+      <ol id="pasos-iphone" hidden>
+        <li>Toca el botón <strong>Compartir</strong> <span class="simbolo" aria-hidden="true">⬆️</span> (el cuadrado con una flecha hacia arriba, abajo o arriba de la pantalla).</li>
+        <li>Baja y toca <strong>«Añadir a pantalla de inicio»</strong>.</li>
+        <li>Toca <strong>«Añadir»</strong>, arriba a la derecha.</li>
+      </ol>
+      <ol id="pasos-android" hidden>
+        <li>Toca el menú <strong>⋮</strong> (los tres puntos, arriba a la derecha).</li>
+        <li>Toca <strong>«Añadir a pantalla de inicio»</strong> (o «Instalar aplicación»).</li>
+        <li>Toca <strong>«Añadir»</strong>.</li>
+      </ol>
+      <p class="nota">Aparecerá un icono verde llamado «Caja Docs». Ábrelo siempre desde ahí.</p>
+      <button class="boton" id="guia-hecho" type="button">✅ Ya lo he hecho</button>
+    </section>
     <button class="boton-foto" id="hacer-foto" type="button">
       <span class="icono" aria-hidden="true">📷</span>
       Hacer foto
@@ -43,7 +59,7 @@
       <summary>Ayuda</summary>
       <p><strong>⏳ Pendiente</strong>: el documento está guardado en este móvil, cerrado con candado, esperando a tu ordenador. Se enviará solo cuando el ordenador esté encendido, con Caja Documentos abierto y en la misma wifi.</p>
       <p><strong>✅ Guardado en tu ordenador</strong>: ya está en tu caja.</p>
-      <p>Para tener esta página a mano, en el menú del navegador elige <strong>«Añadir a pantalla de inicio»</strong>.</p>
+      <p><button class="boton" id="ver-guia" type="button">📲 Cómo poner el icono en la pantalla de inicio</button></p>
     </details>
   </main>
 

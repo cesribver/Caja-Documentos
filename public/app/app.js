@@ -145,15 +145,22 @@
     return typeof n === 'number' ? n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) : '';
   }
 
+  var NOMBRES_CAMPO = { fecha: 'fecha', proveedor: 'proveedor', nif: 'NIF', base: 'base', iva: 'IVA', total: 'total' };
+  function faltanDe(d) {
+    return d.ia && d.ia.estado === 'leido' && !d.revisado && Array.isArray(d.ia.faltan) ? d.ia.faltan : [];
+  }
+
   function detalleDe(d) {
     var c = d.campos || {};
-    if (d.leyendo) return { texto: '🤖 Leyendo con IA…' };
-    if (d.ia && d.ia.estado === 'error') return { texto: '⚠️ La IA no pudo leerlo: pulsa Datos', alerta: true };
+    if (d.leyendo) return { texto: '⚡ Leyendo…' };
+    if (d.ia && d.ia.estado === 'error' && !d.revisado) return { texto: '⚠️ No se pudo leer: pulsa ✏️ Datos y rellénalo', alerta: true };
+    var faltan = faltanDe(d);
+    if (faltan.length) return { texto: '⚠️ Falta: ' + faltan.map(function (k) { return NOMBRES_CAMPO[k]; }).join(', ') + ' — pulsa ✏️ Datos', alerta: true };
     var partes = [];
     if (c.nif) partes.push(c.nif);
     if (c.numero) partes.push('Nº ' + c.numero);
     if (!d.campos) return { texto: 'Sin datos todavía', alerta: true };
-    if (d.ia && d.ia.estado === 'leido' && !d.revisado) partes.push('🤖 leído con IA');
+    if (d.ia && d.ia.estado === 'leido' && !d.revisado) partes.push(d.ia.quien === 'rapida' ? '⚡ leído solo: revísalo' : '🤖 leído con IA: revísalo');
     return { texto: partes.join(' · ') };
   }
 
@@ -231,7 +238,13 @@
     $('d-total').value = aTexto(c.total);
     $('d-nombre').value = d.nombre || '';
     $('datos-error').textContent = '';
-    $('datos-ia-error').textContent = d.ia && d.ia.estado === 'error' ? '⚠️ ' + d.ia.mensaje : '';
+    var faltan = faltanDe(d);
+    ['fecha', 'proveedor', 'nif', 'base', 'iva', 'total'].forEach(function (k) { $('d-' + k).classList.toggle('falta', faltan.indexOf(k) >= 0); });
+    var aviso = '';
+    if (d.ia && d.ia.estado === 'error' && !d.revisado) aviso = '⚠️ ' + d.ia.mensaje;
+    else if (faltan.length) aviso = '⚠️ No se ha podido leer: ' + faltan.map(function (k) { return NOMBRES_CAMPO[k]; }).join(', ') + '. Rellénalo a mano mirando el documento (botón 👁️ Ver).';
+    $('datos-ia-error').textContent = aviso;
+    $('datos-ia-error').className = aviso ? 'aviso-faltan' : '';
     $('datos-leer').hidden = !(estado.ajustes && estado.ajustes.proveedor);
     $('dialogo-datos').showModal();
   }
@@ -254,13 +267,13 @@
   });
   $('datos-leer').addEventListener('click', function () {
     var boton = this, id = docAbierto.id;
-    boton.disabled = true; boton.textContent = '🤖 Leyendo…';
+    boton.disabled = true; boton.textContent = '⚡ Leyendo…';
     $('datos-error').textContent = '';
     api('/api/documento/' + id + '/leer', { metodo: 'POST' }).then(cargarDocumentos).then(function () {
       var d = estado.documentos.filter(function (x) { return x.id === id; })[0];
       if (d) abrirDatos(d);
     }).catch(function (e) { $('datos-error').textContent = e.message; })
-      .then(function () { boton.disabled = false; boton.textContent = '🤖 Leer con IA'; });
+      .then(function () { boton.disabled = false; boton.textContent = '⚡ Leer automáticamente'; });
   });
 
   // ---------- Ajustes: ¿a mano o con IA? ----------
@@ -269,12 +282,12 @@
   function abrirAjustes(primeraVez) {
     var a = estado.ajustes || {};
     aj.primeraVez = !!primeraVez;
-    aj.opcion = a.modo === 'ia' ? (a.proveedor === 'local' ? 'local' : 'internet') : (a.modo === 'manual' ? 'manual' : null);
-    aj.proveedor = a.proveedor && a.proveedor !== 'local' ? a.proveedor : null;
+    aj.opcion = a.modo === 'ia' ? (a.proveedor === 'local' || a.proveedor === 'rapida' ? a.proveedor : 'internet') : (a.modo === 'manual' ? 'manual' : null);
+    aj.proveedor = a.proveedor && a.proveedor !== 'local' && a.proveedor !== 'rapida' ? a.proveedor : null;
     aj.probado = a.modo === 'ia';
     $('nif-propio').value = a.nifPropio || '';
     $('clave-ia').value = '';
-    $('modelo-ia').value = a.proveedor && a.proveedor !== 'local' ? (a.modelo || '') : '';
+    $('modelo-ia').value = aj.proveedor ? (a.modelo || '') : '';
     $('ajustes-cancelar').hidden = aj.primeraVez;
     $('ajustes-error').textContent = '';
     $('probar-ok').hidden = true;
@@ -309,19 +322,20 @@
     $('proveedores').appendChild(b);
   });
 
-  function proveedorElegido() { return aj.opcion === 'local' ? 'local' : aj.proveedor; }
+  function proveedorElegido() { return aj.opcion === 'local' || aj.opcion === 'rapida' ? aj.opcion : aj.proveedor; }
 
   function pintarAjustes() {
     document.querySelectorAll('#opciones-ia .opcion').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.opcion === aj.opcion)); });
     document.querySelectorAll('#proveedores .tipo-boton').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.proveedor === aj.proveedor)); });
     $('panel-local').hidden = aj.opcion !== 'local';
+    $('panel-rapida').hidden = aj.opcion !== 'rapida';
     $('panel-internet').hidden = aj.opcion !== 'internet';
     $('internet-pasos').hidden = !aj.proveedor;
     $('zona-nif').hidden = aj.opcion === 'manual' || !aj.opcion;
     var a = estado.ajustes || {};
     $('clave-guardada').hidden = !(a.tieneClave && a.proveedor === aj.proveedor);
     if (aj.proveedor && estado.proveedores) $('modelo-ia').placeholder = estado.proveedores[aj.proveedor].modelo;
-    $('probar-ia').hidden = !(aj.opcion === 'local' || (aj.opcion === 'internet' && aj.proveedor));
+    $('probar-ia').hidden = !(aj.opcion === 'local' || aj.opcion === 'rapida' || (aj.opcion === 'internet' && aj.proveedor));
     $('ajustes-guardar').disabled = !(aj.opcion === 'manual' || aj.probado);
     $('ajustes-guardar').textContent = aj.opcion && aj.opcion !== 'manual' && !aj.probado ? 'Pulsa «Probar» antes de guardar' : 'Guardar';
   }
@@ -455,7 +469,7 @@
   Object.keys(TIPOS).forEach(function (t) {
     var b = document.createElement('button');
     b.type = 'button'; b.className = 'tipo-boton'; b.dataset.tipo = t; b.textContent = TIPOS[t];
-    b.addEventListener('click', function () { elegirTipo(t); });
+    b.addEventListener('click', function () { estado.tipoTocado = true; elegirTipo(t); });
     $('anadir-tipos').appendChild(b);
   });
   function elegirTipo(t) {
@@ -472,17 +486,23 @@
     if (!estado.archivos.length) return;
     $('anadir-resumen').textContent = estado.archivos.length === 1 ? estado.archivos[0].name : estado.archivos.length + ' archivos';
     $('anadir-fecha').value = hoy();
+    $('anadir-fecha').dataset.tocada = '';
+    estado.tipoTocado = false;
     $('anadir-error').textContent = '';
     elegirTipo(estado.tipoAnadir);
     $('dialogo-anadir').showModal();
   });
+  $('anadir-fecha').addEventListener('change', function () { this.dataset.tocada = '1'; });
   $('anadir-cancelar').addEventListener('click', function () { $('dialogo-anadir').close(); });
   $('anadir-guardar').addEventListener('click', function () {
     var boton = this; boton.disabled = true; boton.textContent = 'Guardando…';
     var fecha = $('anadir-fecha').value || hoy();
     estado.archivos.reduce(function (p, archivo) {
       return p.then(function () {
-        var datos = { nombre: archivo.name.replace(/\.[^.]+$/, ''), tipo: estado.tipoAnadir, fecha: fecha, mime: archivo.type };
+        var auto = estado.ajustes && estado.ajustes.modo === 'ia';
+        var nombre = archivo.name.replace(/\.[^.]+$/, '');
+        var datos = { nombre: nombre, nombreAutomatico: nombre, tipo: estado.tipoAnadir, fecha: fecha, mime: archivo.type,
+          tipoPorIA: auto && !estado.tipoTocado, fechaPorIA: auto && !$('anadir-fecha').dataset.tocada };
         return api('/api/anadir', { cuerpo: archivo, cabeceras: { 'X-Caja-Datos': encodeURIComponent(JSON.stringify(datos)), 'Content-Type': 'application/octet-stream' } });
       });
     }, Promise.resolve()).then(function () {
