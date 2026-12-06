@@ -136,3 +136,25 @@ textarea { display: block; width: 100%; margin-top: .35rem; padding: .6rem .8rem
 .fila.nuevo .boton { white-space: nowrap; }
 dialog h3 { margin: 1.2rem 0 .2rem; }
 .doc .proyecto { display: inline-block; font-size: .75rem; font-weight: 700; color: var(--verde-oscuro); background: #e7f4ec; border-radius: 99px; padding: 0 .5rem; margin-right: .4rem; }
+
+/* Mis proyectos */
+.titulo-seccion { margin: .4rem 0 1rem; }
+.proyectos-tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1rem; }
+.tarjeta-proyecto { text-align: left; background: #fff; border: 2px solid var(--borde); border-radius: 16px; padding: 1.2rem 1.3rem; cursor: pointer; font: inherit; color: inherit; display: flex; flex-direction: column; gap: .3rem; min-height: 8.5rem; }
+.tarjeta-proyecto:hover, .tarjeta-proyecto:focus-visible { border-color: var(--verde); background: #f3faf6; }
+.tarjeta-proyecto .icono { font-size: 1.8rem; line-height: 1; }
+.tarjeta-proyecto strong { font-size: 1.2rem; }
+.tarjeta-proyecto .cifras { color: var(--suave); }
+.tarjeta-proyecto .aviso-falta { color: #9a5b00; font-weight: 600; font-size: .9rem; }
+.tarjeta-proyecto.todos { background: #faf9f6; border-style: dashed; }
+.tarjeta-proyecto.nuevo { align-items: center; justify-content: center; color: var(--verde-oscuro); font-weight: 700; border-style: dashed; }
+.cabecera-proyecto { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: .8rem; }
+.cabecera-proyecto h2 { margin: 0; font-size: 1.5rem; flex: 1; }
+/* Otros documentos */
+.adjuntos { margin-top: 1rem; padding: .8rem 1rem; background: #faf9f6; border: 1px solid var(--borde); border-radius: 14px; }
+.adjuntos h3 { margin: 0 0 .2rem; }
+.adjuntos .boton { margin-top: .4rem; }
+.lista-adjuntos { list-style: none; padding: 0; margin: .4rem 0; }
+.lista-adjuntos li { display: flex; align-items: center; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid #ece9e2; }
+.lista-adjuntos li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc .clip { color: var(--suave); font-size: .85rem; font-weight: 600; margin-left: .4rem; }

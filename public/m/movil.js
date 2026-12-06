@@ -120,7 +120,8 @@
 
   function empezar() {
     var ultimo = localStorage.getItem('caja-ultimo-proyecto');
-    actual = { paginas: [], pdf: null, tipo: null, proyecto: null };
+    actual = { paginas: [], pdf: null, tipo: null, proyecto: null, extra: [] };
+    pintarExtra();
     if (org.proyectos.length === 1) actual.proyecto = org.proyectos[0].id;
     else if (org.proyectos.some(function (p) { return p.id === ultimo; })) actual.proyecto = ultimo;
     $('fecha').value = hoy();
@@ -207,6 +208,32 @@
     $('otra-pagina').hidden = !!actual.pdf;
   }
 
+  // Otros documentos del mismo gasto (contrato, presupuesto…)
+  function pintarExtra() {
+    var ul = $('lista-extra'); ul.textContent = '';
+    actual.extra.forEach(function (x, i) {
+      var li = document.createElement('li');
+      var n = document.createElement('span'); n.textContent = '📄 ' + x.nombre;
+      var q = document.createElement('button'); q.type = 'button'; q.className = 'quitar'; q.textContent = 'Quitar';
+      q.addEventListener('click', function () { actual.extra.splice(i, 1); pintarExtra(); });
+      li.appendChild(n); li.appendChild(q); ul.appendChild(li);
+    });
+  }
+  function recibirExtra(archivos) {
+    return archivos.reduce(function (p, archivo) {
+      return p.then(function () {
+        if (archivo.type === 'application/pdf') {
+          return archivo.arrayBuffer().then(function (b) { actual.extra.push({ nombre: archivo.name, mime: 'application/pdf', bytes: new Uint8Array(b) }); });
+        }
+        return fotoAJpeg(archivo).then(function (f) {
+          URL.revokeObjectURL(f.vista);
+          var nombre = (archivo.name && !/^image\.\w+$/i.test(archivo.name) ? archivo.name.replace(/\.[^.]+$/, '') : 'Foto ' + (actual.extra.length + 1)) + '.jpg';
+          actual.extra.push({ nombre: nombre, mime: 'image/jpeg', bytes: f.bytes });
+        });
+      });
+    }, Promise.resolve()).then(pintarExtra).catch(function (e) { $('error-revisar').textContent = e.message; });
+  }
+
   function pintarTipos() {
     var zona = $('proyectos'); zona.textContent = '';
     org.proyectos.forEach(function (p) {
@@ -258,7 +285,12 @@
       if (actual.proyecto) localStorage.setItem('caja-ultimo-proyecto', actual.proyecto);
       var proyecto = org.proyectos.filter(function (p) { return p.id === actual.proyecto; })[0];
       if (proyecto && org.proyectos.length > 1) etiqueta = proyecto.nombre + ' · ' + etiqueta;
-      var envio = { id: idAleatorio(), carpeta: F.carpetaDe(fecha), proyecto: actual.proyecto || '', caja: caja, etiqueta: etiqueta, creado: Date.now(), estado: 'pendiente' };
+      var clave = F.deBase64Url(conexion.clave);
+      var adjuntos = actual.extra.map(function (x) {
+        return { id: idAleatorio(), caja: F.crearCaja({ nombre: x.nombre, mime: x.mime, origen: 'movil', anadido: new Date().toISOString() }, x.bytes, clave) };
+      });
+      if (adjuntos.length) etiqueta += ' · 📎 ' + (adjuntos.length + 1);
+      var envio = { id: idAleatorio(), carpeta: F.carpetaDe(fecha), proyecto: actual.proyecto || '', caja: caja, adjuntos: adjuntos, etiqueta: etiqueta, creado: Date.now(), estado: 'pendiente' };
     } catch (e) {
       $('error-revisar').textContent = 'No se ha podido preparar el documento: ' + e.message;
       boton.disabled = false; boton.textContent = 'Guardar';
@@ -283,16 +315,33 @@
       var pendientes = lista.filter(function (e) { return e.estado === 'pendiente'; }).sort(function (a, b) { return a.creado - b.creado; });
       return pendientes.reduce(function (p, e) {
         return p.then(function () {
-          return fetch('/api/subir', {
+          var subirPrincipal = e.caja ? fetch('/api/subir', {
             method: 'POST',
             headers: { 'X-Caja-Token': conexion.token, 'X-Caja-Id': e.id, 'X-Caja-Carpeta': e.carpeta, 'X-Caja-Proyecto': e.proyecto || '', 'Content-Type': 'application/octet-stream' },
             body: e.caja
           }).then(function (r) {
             if (r.status === 401) { desconectado(); throw new Error('sin-conexion'); }
             if (!r.ok) throw new Error('fallo');
-            // Ya está en el ordenador: borramos la copia del móvil y dejamos solo el aviso.
-            e.estado = 'guardado'; e.caja = null; e.guardado = Date.now();
-            return guardarEnvio(e).then(pintarEnvios);
+            e.caja = null; // ya está en el ordenador: borramos la copia del móvil
+            return guardarEnvio(e);
+          }) : Promise.resolve();
+          // Después, los otros documentos del mismo gasto, uno a uno.
+          return subirPrincipal.then(function siguiente() {
+            if (!e.adjuntos || !e.adjuntos.length) {
+              e.estado = 'guardado'; e.guardado = Date.now();
+              return guardarEnvio(e).then(pintarEnvios);
+            }
+            var a = e.adjuntos[0];
+            return fetch('/api/subir-adjunto', {
+              method: 'POST',
+              headers: { 'X-Caja-Token': conexion.token, 'X-Caja-De': e.id, 'X-Caja-Id': a.id, 'Content-Type': 'application/octet-stream' },
+              body: a.caja
+            }).then(function (r) {
+              if (r.status === 401) { desconectado(); throw new Error('sin-conexion'); }
+              if (!r.ok) throw new Error('fallo');
+              e.adjuntos.shift();
+              return guardarEnvio(e).then(siguiente);
+            });
           });
         });
       }, Promise.resolve());
@@ -339,6 +388,8 @@
     empezar(); recibirArchivo(f);
   });
   $('cancelar').addEventListener('click', function () { mostrar('inicio'); });
+  $('anadir-extra').addEventListener('click', function () { $('entrada-extra').click(); });
+  $('entrada-extra').addEventListener('change', function () { var f = Array.from(this.files); this.value = ''; recibirExtra(f); });
   $('guardar').addEventListener('click', guardar);
 
   setInterval(enviarPendientes, 15000);

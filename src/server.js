@@ -208,6 +208,43 @@ async function crearServidores(opciones) {
     return destino;
   }
 
+  // Otros documentos de un mismo gasto (contrato, datos del proveedor…): van en la
+  // carpeta "<id>.adjuntos", junto al documento principal, cada uno con su candado.
+  const dirAdjuntos = (ruta) => ruta.replace(/\.caja$/, '.adjuntos');
+  function adjuntosDe(ruta) {
+    const dir = dirAdjuntos(ruta);
+    if (!fs.existsSync(dir)) return [];
+    const salida = [];
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.endsWith('.caja')) continue;
+      const r = path.join(dir, f), st = fs.statSync(r);
+      let entrada = cacheDatos.get(r);
+      if (!entrada || entrada.mtime !== st.mtimeMs) {
+        let datos;
+        try { datos = Formato.leerDatos(new Uint8Array(fs.readFileSync(r)), vault.claveSecreta); }
+        catch { datos = { nombre: 'Documento dañado', danado: true }; }
+        entrada = { mtime: st.mtimeMs, datos };
+        cacheDatos.set(r, entrada);
+      }
+      const d = entrada.datos;
+      salida.push({ id: path.basename(f, '.caja'), nombre: d.nombre, mime: d.mime, anadido: d.anadido, origen: d.origen, danado: d.danado });
+    }
+    return salida.sort((a, b) => (a.anadido || '').localeCompare(b.anadido || ''));
+  }
+  function moverAdjuntos(desde, hasta) {
+    if (desde === hasta || !fs.existsSync(dirAdjuntos(desde))) return;
+    fs.renameSync(dirAdjuntos(desde), dirAdjuntos(hasta));
+  }
+  function guardarAdjunto(rutaDoc, id, bytes) {
+    const dir = dirAdjuntos(rutaDoc);
+    fs.mkdirSync(dir, { recursive: true });
+    const destino = path.join(dir, id + '.caja');
+    if (fs.existsSync(destino)) return; // ya estaba (el móvil reintentó)
+    fs.writeFileSync(destino + '.tmp', bytes);
+    fs.renameSync(destino + '.tmp', destino);
+    marcarCambio();
+  }
+
   function documentos() {
     const lista = [];
     for (const { ruta, proyecto, anio, trimestre } of listarConProyecto()) {
@@ -221,7 +258,7 @@ async function crearServidores(opciones) {
         entrada = { mtime: st.mtimeMs, datos };
         cacheDatos.set(ruta, entrada);
       }
-      lista.push({ ...entrada.datos, id: path.basename(ruta, '.caja'), anio, trimestre, proyecto, tamano: st.size });
+      lista.push({ ...entrada.datos, id: path.basename(ruta, '.caja'), anio, trimestre, proyecto, tamano: st.size, adjuntos: adjuntosDe(ruta) });
     }
     lista.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || (b.anadido || '').localeCompare(a.anadido || ''));
     for (const d of lista) if (leyendo.has(d.id)) d.leyendo = true;
@@ -241,7 +278,7 @@ async function crearServidores(opciones) {
     const destino = path.join(destinoDir, path.basename(ruta));
     fs.writeFileSync(destino + '.tmp', nueva);
     fs.renameSync(destino + '.tmp', destino);
-    if (destino !== ruta) fs.unlinkSync(ruta);
+    if (destino !== ruta) { fs.unlinkSync(ruta); moverAdjuntos(ruta, destino); }
     cacheDatos.delete(ruta); cacheDatos.delete(destino);
     marcarCambio();
     return datos;
@@ -468,6 +505,40 @@ async function crearServidores(opciones) {
         'Content-Disposition': `inline; filename*=UTF-8''${nombre}`
       });
     }
+    if (req.method === 'GET' && (m = /^\/api\/documento\/([a-f0-9]+)\/adjunto\/([a-f0-9]+)$/.exec(ruta))) {
+      const r = rutaDe(m[1]);
+      const ra = r && path.join(dirAdjuntos(r), m[2] + '.caja');
+      if (!ra || !fs.existsSync(ra)) return responder(res, 404, { error: 'No existe' });
+      const caja = new Uint8Array(fs.readFileSync(ra));
+      const datos = Formato.leerDatos(caja, vault.claveSecreta);
+      const verAqui = MIME_PERMITIDOS.includes(datos.mime);
+      return responder(res, 200, Formato.leerContenido(caja, vault.claveSecreta), {
+        'Content-Type': verAqui ? datos.mime : 'application/octet-stream',
+        'Content-Disposition': `${verAqui ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(datos.nombre || 'documento')}`
+      });
+    }
+    if (req.method === 'POST' && (m = /^\/api\/documento\/([a-f0-9]+)\/adjuntos$/.exec(ruta))) {
+      const r = rutaDe(m[1]);
+      if (!r) return responder(res, 404, { error: 'No existe' });
+      const contenido = await leerCuerpo(req);
+      let d;
+      try { d = JSON.parse(decodeURIComponent(req.headers['x-caja-datos'] || '{}')); }
+      catch { return responder(res, 400, { error: 'Datos no válidos' }); }
+      const datos = { nombre: String(d.nombre || 'Documento').slice(0, 160), mime: /^[\w.+-]+\/[\w.+-]+$/.test(d.mime || '') ? d.mime : 'application/octet-stream', origen: 'ordenador', anadido: new Date().toISOString() };
+      const id = crypto.randomBytes(12).toString('hex');
+      guardarAdjunto(r, id, Formato.crearCaja(datos, new Uint8Array(contenido), vault.clavePublica));
+      return responder(res, 200, { id });
+    }
+    if (req.method === 'POST' && (m = /^\/api\/documento\/([a-f0-9]+)\/adjunto\/([a-f0-9]+)\/papelera$/.exec(ruta))) {
+      const r = rutaDe(m[1]);
+      const ra = r && path.join(dirAdjuntos(r), m[2] + '.caja');
+      if (!ra || !fs.existsSync(ra)) return responder(res, 404, { error: 'No existe' });
+      const papelera = path.join(carpeta, 'Papelera');
+      fs.mkdirSync(papelera, { recursive: true });
+      fs.renameSync(ra, path.join(papelera, m[1] + '-' + m[2] + '.caja'));
+      marcarCambio();
+      return responder(res, 200, { ok: true });
+    }
     if (req.method === 'POST' && (m = /^\/api\/documento\/([a-f0-9]+)\/tipo$/.exec(ruta))) {
       const r = rutaDe(m[1]);
       if (!r) return responder(res, 404, { error: 'No existe' });
@@ -483,6 +554,7 @@ async function crearServidores(opciones) {
       const papelera = path.join(carpeta, 'Papelera');
       fs.mkdirSync(papelera, { recursive: true });
       fs.renameSync(r, path.join(papelera, path.basename(r)));
+      moverAdjuntos(r, path.join(papelera, path.basename(r)));
       marcarCambio();
       return responder(res, 200, { ok: true });
     }
@@ -697,6 +769,17 @@ async function crearServidores(opciones) {
       const bytes = await leerCuerpo(req);
       if (!Formato.esCaja(new Uint8Array(bytes))) return responder(res, 400, { error: 'No es un documento cifrado' });
       guardarCaja(bytes, String(req.headers['x-caja-proyecto'] || ''), carpetaRel, id);
+      return responder(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && ruta === '/api/subir-adjunto') {
+      if (!movil) return responder(res, 401, { error: 'Este móvil ya no está conectado' });
+      const de = String(req.headers['x-caja-de'] || ''), id = String(req.headers['x-caja-id'] || '');
+      if (!/^[a-f0-9]{24,40}$/.test(de) || !/^[a-f0-9]{24,40}$/.test(id)) return responder(res, 400, { error: 'Petición no válida' });
+      const bytes = await leerCuerpo(req);
+      if (!Formato.esCaja(new Uint8Array(bytes))) return responder(res, 400, { error: 'No es un documento cifrado' });
+      const r = rutaDe(de);
+      if (!r) return responder(res, 409, { error: 'Todavía no ha llegado el documento principal' }); // el móvil lo reintenta
+      guardarAdjunto(r, id, bytes);
       return responder(res, 200, { ok: true });
     }
     return responder(res, 404, { error: 'No existe' });

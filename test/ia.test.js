@@ -117,6 +117,7 @@ test('IA en internet (Claude): asistente, probar y lectura automática', { skip:
     await movil.waitForSelector('.envios li.guardado', { timeout: 10000 });
 
     // El ordenador lo lee solo: proveedor, importes, tipo y fecha (cambia de trimestre)
+    await pc.click('.tarjeta-proyecto:has-text("General")');
     await pc.selectOption('#filtro-anio', '2026');
     await pc.waitForFunction(() => /Papelería Sol/.test(document.getElementById('lista').textContent), null, { timeout: 15000 });
     const texto = await pc.textContent('#lista');

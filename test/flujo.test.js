@@ -12,7 +12,7 @@ let chromium;
 try { ({ chromium } = require('playwright')); } catch { /* sin navegador: se salta */ }
 
 function buscarCajas(dir) {
-  return fs.readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith('.caja')).map((f) => path.join(dir, String(f)));
+  return fs.readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith('.caja') && !String(f).includes('.adjuntos')).map((f) => path.join(dir, String(f)));
 }
 
 test('formato: cifra y descifra', () => {
@@ -138,6 +138,10 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await movil.selectOption('#c-categoria', { label: 'Material' });
     await movil.selectOption('#c-pago', { label: 'Visa BBVA' });
     await movil.fill('#c-importe', '121,00');
+    // Otro documento del mismo gasto (un contrato en PDF)
+    const contrato = Buffer.from('%PDF-1.4\n% contrato de obra\n%%EOF');
+    await movil.setInputFiles('#entrada-extra', { name: 'contrato.pdf', mimeType: 'application/pdf', buffer: contrato });
+    await movil.waitForSelector('#lista-extra li:has-text("contrato.pdf")');
     await movil.click('#guardar');
     await movil.waitForSelector('.envios li.guardado', { timeout: 10000 });
     assert.match(await movil.textContent('.envios li'), /Guardado en tu ordenador/);
@@ -148,10 +152,22 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     assert.ok(cajas[0].includes(path.join('Reformas', '2026', 'T2')), cajas[0]);
     const bytes = fs.readFileSync(cajas[0]);
     assert.ok(!bytes.includes('%PDF') && !bytes.includes('Factura'), 'el archivo no debe verse sin cifrar');
+    const dirExtra = cajas[0].replace(/\.caja$/, '.adjuntos');
+    const extras = fs.readdirSync(dirExtra);
+    assert.strictEqual(extras.length, 1);
+    assert.ok(!fs.readFileSync(path.join(dirExtra, extras[0])).includes('contrato'), 'el contrato también va cifrado');
 
     // ---- Ordenador: aparece en la lista y se puede ver ----
-    await pc.selectOption('#filtro-anio', '2026');
+    // Mis proyectos: cada uno con su apartado
+    await pc.waitForFunction(() => /1 documento · 121,00/.test(document.getElementById('tarjetas-proyectos').textContent), null, { timeout: 8000 });
+    await pc.click('.tarjeta-proyecto:has-text("Bar Pepe")');
+    await pc.waitForSelector('#vista-documentos:not([hidden])');
+    assert.strictEqual(await pc.textContent('#titulo-proyecto'), 'Bar Pepe');
+    assert.ok(await pc.isVisible('#vacio'), 'Bar Pepe todavía está vacío');
+    await pc.click('#volver-proyectos');
+    await pc.click('.tarjeta-proyecto:has-text("Todos los documentos")');
     await pc.waitForSelector('.doc', { timeout: 8000 });
+    assert.match(await pc.textContent('.doc'), /📎 2/);
     assert.match(await pc.textContent('.trimestre h2'), /2\.º trimestre/);
     assert.match(await pc.textContent('.doc'), /Ferretería López/);
     assert.match(await pc.textContent('.doc'), /121,00/);
@@ -162,6 +178,17 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     const reformas = estadoPc.organizacion.proyectos[1].id;
     const borrar = await fetch(`${s.origenPanel}/api/proyectos/${reformas}/borrar`, { method: 'POST', headers: { 'X-Caja-Llave': llave } });
     assert.strictEqual(borrar.status, 400);
+    // Los otros documentos del gasto: verlos y añadir uno más desde el ordenador
+    await pc.click('.doc:has-text("Ferretería") button:has-text("Datos")');
+    await pc.waitForSelector('#dialogo-datos[open]');
+    assert.match(await pc.textContent('#lista-adjuntos'), /contrato\.pdf/);
+    const idExtra = path.basename(extras[0], '.caja');
+    const verExtra = await fetch(`${s.origenPanel}/api/documento/${id}/adjunto/${idExtra}?llave=${llave}`);
+    assert.strictEqual(verExtra.headers.get('content-type'), 'application/pdf');
+    assert.deepStrictEqual(Buffer.from(await verExtra.arrayBuffer()), contrato);
+    await pc.setInputFiles('#selector-adjuntos', { name: 'datos-proveedor.txt', mimeType: 'text/plain', buffer: Buffer.from('Ferretería López, B12345678') });
+    await pc.waitForFunction(() => document.querySelectorAll('#lista-adjuntos li').length === 2);
+    await pc.click('#datos-cancelar');
     const doc = await fetch(`${s.origenPanel}/api/documento/${id}?llave=${llave}`);
     assert.strictEqual(doc.headers.get('content-type'), 'application/pdf');
     const pdf = Buffer.from(await doc.arrayBuffer());
@@ -196,7 +223,12 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await pc.waitForFunction(() => document.querySelectorAll('.doc').length === 2);
 
     // ---- Añadir desde el ordenador ----
-    await pc.setInputFiles('#selector-archivos', { name: 'luz-noviembre.pdf', mimeType: 'application/pdf', buffer: pdf });
+    await pc.setInputFiles('#selector-archivos', [
+      { name: 'luz-noviembre.pdf', mimeType: 'application/pdf', buffer: pdf },
+      { name: 'contrato-luz.pdf', mimeType: 'application/pdf', buffer: contrato }
+    ]);
+    await pc.click('#anadir-juntos .tipo-boton[data-juntos="si"]');
+    assert.match(await pc.textContent('#nota-juntos'), /luz-noviembre\.pdf/);
     await pc.click('#anadir-tipos .tipo-boton:has-text("Ticket")');
     await pc.click('#anadir-guardar');
     assert.match(await pc.textContent('#anadir-error'), /proyecto/);
@@ -213,8 +245,13 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await pc.fill('#c-ivaPct', '21');
     await pc.fill('#c-notas', 'Recibo de la luz');
     await pc.fill('#d-fecha', '2026-08-03');
+    assert.match(await pc.textContent('#lista-adjuntos'), /contrato-luz\.pdf/);
     await pc.click('#datos-guardar');
     await pc.waitForFunction(() => /3\.er trimestre/.test(document.getElementById('lista').textContent));
+    // Al cambiar de trimestre, sus otros documentos se mueven con él
+    const luzCaja = buscarCajas(path.join(carpeta, 'Bar Pepe')).filter((f) => !f.includes('.adjuntos'));
+    assert.ok(luzCaja.length === 1 && luzCaja[0].includes(path.join('2026', 'T3')), luzCaja.join());
+    assert.strictEqual(fs.readdirSync(luzCaja[0].replace(/\.caja$/, '.adjuntos')).length, 1);
     assert.match(await pc.textContent('#lista'), /Eléctrica del Sur/);
 
     // ---- Excel: una hoja por proyecto y un resumen ----
@@ -234,9 +271,9 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     const cabeceras = libro.getWorksheet('Reformas').getRow(1).values.slice(1);
     assert.deepStrictEqual(cabeceras.slice(4, 14), ['Proveedor', 'Concepto', 'Descripción', 'Categoría', 'Nº de factura', 'Método de pago', 'Importe sin IVA', 'IVA (%)', 'Importe total', 'Notas']);
     const luz = libro.getWorksheet('Bar Pepe').getRow(2).values;
-    assert.deepStrictEqual([luz[5], luz[11], luz[12], luz[13], luz[14]], ['Eléctrica del Sur', 45.79, 21, 55.4, 'Recibo de la luz']);
+    assert.deepStrictEqual([luz[5], luz[11], luz[12], luz[13], luz[14], luz[16]], ['Eléctrica del Sur', 45.79, 21, 55.4, 'Recibo de la luz', 1]);
     const ferreteria = libro.getWorksheet('Reformas').getRow(2).values;
-    assert.deepStrictEqual([ferreteria[5], ferreteria[6], ferreteria[8], ferreteria[10], ferreteria[13]], ['Ferretería López', 'Material de obra', 'Material', 'Visa BBVA ····1234', 121]);
+    assert.deepStrictEqual([ferreteria[5], ferreteria[6], ferreteria[8], ferreteria[10], ferreteria[13], ferreteria[16]], ['Ferretería López', 'Material de obra', 'Material', 'Visa BBVA ····1234', 121, 2]);
     assert.strictEqual(libro.getWorksheet('Reformas').rowCount, 3, 'la ferretería y el ticket enviado con la caja cerrada');
     const textoResumen = [];
     libro.getWorksheet('Resumen').eachRow((f) => textoResumen.push(f.values.slice(1).join('|')));

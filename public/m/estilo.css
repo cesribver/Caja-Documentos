@@ -55,3 +55,9 @@ h2 { font-size: 1.15rem; margin: 1.4rem 0 .6rem; }
 .guia-icono .boton { margin-bottom: 0; }
 .campos select, .campos textarea { display: block; width: 100%; margin-top: .25rem; padding: .7rem; font-size: 1.05rem; border: 2px solid var(--borde); border-radius: 12px; background: #fff; color: inherit; font-family: inherit; }
 #zona-proyecto .tipo { font-size: 1.05rem; }
+.extra { margin-top: 1rem; }
+.extra h2 .opcional { font-weight: 400; color: var(--suave); font-size: .95rem; }
+.lista-extra { list-style: none; padding: 0; margin: .3rem 0; }
+.lista-extra li { display: flex; justify-content: space-between; align-items: center; gap: .5rem; background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: .6rem .8rem; margin: .4rem 0; }
+.lista-extra li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.extra .boton { margin-top: .4rem; }

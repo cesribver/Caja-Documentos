@@ -123,20 +123,66 @@
     pr.textContent = '';
     pr.appendChild(new Option('Todos', ''));
     org().proyectos.forEach(function (p) { pr.appendChild(new Option(p.nombre, p.id)); });
-    pr.value = org().proyectos.some(function (p) { return p.id === prActual; }) ? prActual : '';
-    pr.parentNode.hidden = org().proyectos.length < 2;
+    pr.value = org().proyectos.some(function (p) { return p.id === estado.vista; }) ? estado.vista : '';
     var tipo = $('filtro-tipo');
     if (tipo.options.length === 1) Object.keys(TIPOS).forEach(function (t) { tipo.appendChild(new Option(TIPOS[t], t)); });
   }
 
   var NOMBRES_T = { T1: '1.er trimestre (enero a marzo)', T2: '2.º trimestre (abril a junio)', T3: '3.er trimestre (julio a septiembre)', T4: '4.º trimestre (octubre a diciembre)' };
 
+  // ---------- Mis proyectos: un apartado para cada uno ----------
+  function pintarProyectos() {
+    var cont = $('tarjetas-proyectos');
+    cont.textContent = '';
+    var tarjeta = function (clase, icono, titulo, docs, alPulsar) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'tarjeta-proyecto ' + clase;
+      var i = document.createElement('span'); i.className = 'icono'; i.textContent = icono;
+      var t = document.createElement('strong'); t.textContent = titulo;
+      b.appendChild(i); b.appendChild(t);
+      if (docs) {
+        var total = docs.reduce(function (a, d) { return a + (d.campos && typeof d.campos.importe === 'number' ? d.campos.importe : 0); }, 0);
+        var c = document.createElement('span'); c.className = 'cifras';
+        c.textContent = (docs.length === 1 ? '1 documento' : docs.length + ' documentos') + (total ? ' · ' + euros(Math.round(total * 100) / 100) : '');
+        b.appendChild(c);
+        var revisar = docs.filter(function (d) { return faltanDe(d).length || (d.ia && d.ia.estado === 'error' && !d.revisado); }).length;
+        if (revisar) { var f = document.createElement('span'); f.className = 'aviso-falta'; f.textContent = '⚠️ ' + revisar + ' por completar'; b.appendChild(f); }
+      }
+      b.addEventListener('click', alPulsar);
+      cont.appendChild(b);
+    };
+    org().proyectos.forEach(function (p) {
+      tarjeta('', '🗂️', p.nombre, estado.documentos.filter(function (d) { return d.proyecto === p.id; }), function () { entrar(p.id); });
+    });
+    if (org().proyectos.length > 1) tarjeta('todos', '📚', 'Todos los documentos', estado.documentos, function () { entrar('todos'); });
+    tarjeta('nuevo', '➕', 'Nuevo proyecto', null, function () { $('boton-organizar').click(); setTimeout(function () { $('nuevo-proyecto').focus(); }, 50); });
+  }
+
+  function entrar(vista) {
+    estado.vista = vista;
+    $('filtro-proyecto').value = vista && vista !== 'todos' ? vista : '';
+    $('titulo-proyecto').textContent = vista === 'todos' ? 'Todos los documentos' : nombreProyecto(vista);
+    $('filtro-anio').value = '';
+    pintarLista();
+    window.scrollTo(0, 0);
+  }
+  $('volver-proyectos').addEventListener('click', function () { estado.vista = null; pintarLista(); });
+  $('anadir-aqui').addEventListener('click', function () {
+    if (estado.vista && estado.vista !== 'todos') estado.proyectoAnadir = estado.vista;
+    $('selector-archivos').click();
+  });
+
   function pintarLista() {
+    if (estado.vista && estado.vista !== 'todos' && !nombreProyecto(estado.vista)) estado.vista = null; // proyecto borrado
+    $('vista-proyectos').hidden = !!estado.vista;
+    $('vista-documentos').hidden = !estado.vista;
+    if (!estado.vista) return pintarProyectos();
+    $('titulo-proyecto').textContent = estado.vista === 'todos' ? 'Todos los documentos' : nombreProyecto(estado.vista);
     var anio = $('filtro-anio').value, tipo = $('filtro-tipo').value, proyecto = $('filtro-proyecto').value;
     var docs = estado.documentos.filter(function (d) { return (!anio || d.anio === anio) && (!tipo || d.tipo === tipo) && (!proyecto || d.proyecto === proyecto); });
     var lista = $('lista');
     lista.textContent = '';
-    $('vacio').hidden = estado.documentos.length > 0;
+    $('vacio').hidden = docs.length > 0;
     $('total').textContent = docs.length === 1 ? '1 documento' : docs.length + ' documentos';
     var grupos = {};
     docs.forEach(function (d) { var k = d.anio + ' ' + d.trimestre; (grupos[k] = grupos[k] || []).push(d); });
@@ -203,13 +249,19 @@
     info.className = 'info';
     var nombre = document.createElement('span');
     nombre.className = 'nombre';
-    if (org().proyectos.length > 1) {
+    if (org().proyectos.length > 1 && estado.vista === 'todos') {
       var etiqueta = document.createElement('span');
       etiqueta.className = 'proyecto';
       etiqueta.textContent = nombreProyecto(d.proyecto);
       nombre.appendChild(etiqueta);
     }
     nombre.appendChild(document.createTextNode((c.proveedor || c.concepto || d.nombre) + (d.origen === 'movil' ? '  📱' : '')));
+    if (d.adjuntos && d.adjuntos.length) {
+      var clip = document.createElement('span'); clip.className = 'clip';
+      clip.textContent = '📎 ' + (d.adjuntos.length + 1);
+      clip.title = (d.adjuntos.length + 1) + ' documentos en este gasto';
+      nombre.appendChild(clip);
+    }
     var det = detalleDe(d);
     var detalle = document.createElement('span');
     detalle.className = 'detalle' + (det.alerta ? ' alerta' : '');
@@ -312,8 +364,59 @@
     $('datos-ia-error').textContent = aviso;
     $('datos-ia-error').className = aviso ? 'aviso-faltan' : '';
     $('datos-leer').hidden = !(estado.ajustes && estado.ajustes.proveedor);
-    $('dialogo-datos').showModal();
+    pintarAdjuntos(d);
+    if (!$('dialogo-datos').open) $('dialogo-datos').showModal();
   }
+
+  // ---------- Otros documentos del mismo gasto ----------
+  function pintarAdjuntos(d) {
+    var ul = $('lista-adjuntos');
+    ul.textContent = '';
+    (d.adjuntos || []).forEach(function (a) {
+      var li = document.createElement('li');
+      var n = document.createElement('span'); n.textContent = '📄 ' + a.nombre + (a.origen === 'movil' ? '  📱' : '');
+      var ver = document.createElement('button');
+      ver.type = 'button'; ver.className = 'boton pequeno'; ver.textContent = 'Ver';
+      ver.disabled = !!a.danado;
+      ver.addEventListener('click', function () {
+        window.open('/api/documento/' + d.id + '/adjunto/' + a.id + '?llave=' + encodeURIComponent(llave), '_blank');
+      });
+      var quitar = document.createElement('button');
+      quitar.type = 'button'; quitar.className = 'boton pequeno suave'; quitar.textContent = 'Quitar';
+      quitar.addEventListener('click', function () {
+        if (!confirm('¿Quitar «' + a.nombre + '»? Se moverá a la carpeta Papelera.')) return;
+        api('/api/documento/' + d.id + '/adjunto/' + a.id + '/papelera', { metodo: 'POST' }).then(refrescarDatos);
+      });
+      li.appendChild(n); li.appendChild(ver); li.appendChild(quitar);
+      ul.appendChild(li);
+    });
+  }
+  function refrescarDatos() {
+    var id = docAbierto && docAbierto.id;
+    return cargarDocumentos().then(function () {
+      var d = estado.documentos.filter(function (x) { return x.id === id; })[0];
+      if (d) { docAbierto = d; pintarAdjuntos(d); }
+    });
+  }
+  function subirAdjuntos(idDoc, archivos) {
+    return archivos.reduce(function (p, archivo) {
+      return p.then(function () {
+        var datos = { nombre: archivo.name, mime: archivo.type || 'application/octet-stream' };
+        return api('/api/documento/' + idDoc + '/adjuntos', { cuerpo: archivo, cabeceras: { 'X-Caja-Datos': encodeURIComponent(JSON.stringify(datos)), 'Content-Type': 'application/octet-stream' } });
+      });
+    }, Promise.resolve());
+  }
+  $('anadir-adjunto').addEventListener('click', function () { $('selector-adjuntos').click(); });
+  $('selector-adjuntos').addEventListener('change', function () {
+    var archivos = Array.from(this.files);
+    this.value = '';
+    if (!archivos.length || !docAbierto) return;
+    var boton = $('anadir-adjunto');
+    boton.disabled = true; boton.textContent = 'Guardando…';
+    subirAdjuntos(docAbierto.id, archivos).then(refrescarDatos)
+      .catch(function (e) { $('datos-error').textContent = e.message; })
+      .then(function () { boton.disabled = false; boton.textContent = '➕ Añadir otro documento'; });
+  });
 
   $('datos-ver').addEventListener('click', function () { if (docAbierto) verDocumento(docAbierto.id); });
   $('datos-cancelar').addEventListener('click', function () { $('dialogo-datos').close(); });
@@ -539,6 +642,16 @@
     b.addEventListener('click', function () { estado.tipoTocado = true; elegirTipo(t); });
     $('anadir-tipos').appendChild(b);
   });
+  function elegirJuntos(si) {
+    estado.juntos = si;
+    document.querySelectorAll('#anadir-juntos .tipo-boton').forEach(function (b) {
+      b.setAttribute('aria-pressed', String((b.dataset.juntos === 'si') === si));
+    });
+    $('nota-juntos').hidden = !si;
+  }
+  document.querySelectorAll('#anadir-juntos .tipo-boton').forEach(function (b) {
+    b.addEventListener('click', function () { elegirJuntos(b.dataset.juntos === 'si'); });
+  });
   function elegirTipo(t) {
     estado.tipoAnadir = t;
     document.querySelectorAll('#anadir-tipos .tipo-boton').forEach(function (b) {
@@ -561,12 +674,18 @@
     zona.hidden = zona.previousElementSibling.hidden = lista.length < 2;
   }
 
-  $('boton-anadir').addEventListener('click', function () { $('selector-archivos').click(); });
+  $('boton-anadir').addEventListener('click', function () {
+    if (estado.vista && estado.vista !== 'todos') estado.proyectoAnadir = estado.vista;
+    $('selector-archivos').click();
+  });
   $('selector-archivos').addEventListener('change', function () {
     estado.archivos = Array.from(this.files);
     this.value = '';
     if (!estado.archivos.length) return;
     $('anadir-resumen').textContent = estado.archivos.length === 1 ? estado.archivos[0].name : estado.archivos.length + ' archivos';
+    $('zona-juntos').hidden = estado.archivos.length < 2;
+    $('primero-juntos').textContent = estado.archivos[0].name;
+    elegirJuntos(false);
     $('anadir-fecha').value = hoy();
     $('anadir-fecha').dataset.tocada = '';
     estado.tipoTocado = false;
@@ -581,13 +700,16 @@
     if (!estado.proyectoAnadir) { $('anadir-error').textContent = 'Elige el proyecto.'; return; }
     var boton = this; boton.disabled = true; boton.textContent = 'Guardando…';
     var fecha = $('anadir-fecha').value || hoy();
-    estado.archivos.reduce(function (p, archivo) {
+    var principales = estado.juntos ? estado.archivos.slice(0, 1) : estado.archivos;
+    var extra = estado.juntos ? estado.archivos.slice(1) : [];
+    principales.reduce(function (p, archivo) {
       return p.then(function () {
         var auto = estado.ajustes && estado.ajustes.modo === 'ia';
         var nombre = archivo.name.replace(/\.[^.]+$/, '');
         var datos = { nombre: nombre, nombreAutomatico: nombre, tipo: estado.tipoAnadir, fecha: fecha, mime: archivo.type, proyecto: estado.proyectoAnadir,
           tipoPorIA: auto && !estado.tipoTocado, fechaPorIA: auto && !$('anadir-fecha').dataset.tocada };
-        return api('/api/anadir', { cuerpo: archivo, cabeceras: { 'X-Caja-Datos': encodeURIComponent(JSON.stringify(datos)), 'Content-Type': 'application/octet-stream' } });
+        return api('/api/anadir', { cuerpo: archivo, cabeceras: { 'X-Caja-Datos': encodeURIComponent(JSON.stringify(datos)), 'Content-Type': 'application/octet-stream' } })
+          .then(function (r) { return extra.length ? subirAdjuntos(r.id, extra) : null; });
       });
     }, Promise.resolve()).then(function () {
       $('dialogo-anadir').close();

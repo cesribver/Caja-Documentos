@@ -18,6 +18,10 @@ La app es para **gastos**. Cada documento tiene estas casillas: Proveedor, Conce
 
 En **🗂️ Proyectos y pagos** creas, renombras y borras tus **proyectos o empresas** (cada uno con su carpeta y su hoja en el Excel), tus **métodos de pago** (efectivo, transferencia, Bizum, domiciliación y las tarjetas que quieras, cada una con su nombre, por ejemplo «Visa BBVA») y tus **categorías**. De las tarjetas solo se guardan los **4 últimos números**, nunca el número entero; si el ticket dice `****1234`, la app propone esa tarjeta.
 
+Al abrir el programa ves **Mis proyectos**, una tarjeta por proyecto con cuántos documentos tiene, cuánto suman y cuántos faltan por completar. Al entrar en uno aparecen todos sus documentos.
+
+Cada gasto puede llevar **otros documentos** además de la factura o el ticket (contrato, presupuesto, datos del proveedor…), desde el móvil («📎 Añadir otro documento») o desde el ordenador (en ✏️ Datos, o eligiendo varios archivos y marcando «Todos son del mismo gasto»). Van cifrados en la carpeta `ID.adjuntos`, junto al documento principal, y se mueven con él.
+
 La primera vez, el programa pregunta cómo quieres rellenar los datos (se puede cambiar en **⚙️ Ajustes**):
 
 - **⚡ Lectura rápida (recomendada):** el ordenador lee la foto con el lector de texto que ya trae (Windows o Mac), sin instalar nada y sin enviar nada a internet. Saca fecha, proveedor, número, importes y método de pago (y la tarjeta, si salen sus 4 últimos números). **Lo que no consigue leer lo marca en rojo** («⚠️ Falta: …») para que lo rellenes tú.

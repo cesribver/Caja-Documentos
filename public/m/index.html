@@ -69,6 +69,12 @@
     <header class="cabecera"><button class="volver" id="cancelar" type="button">✕ Cancelar</button></header>
     <div class="paginas" id="paginas"></div>
     <button class="boton secundario" id="otra-pagina" type="button">➕ Añadir otra página</button>
+    <section class="extra">
+      <h2>📎 Otros documentos de este gasto <span class="opcional">(opcional)</span></h2>
+      <p class="nota">Contrato, presupuesto, datos del proveedor…</p>
+      <ul class="lista-extra" id="lista-extra"></ul>
+      <button class="boton secundario" id="anadir-extra" type="button">📎 Añadir otro documento</button>
+    </section>
     <section id="zona-proyecto" hidden>
       <h2>¿De qué proyecto?</h2>
       <div class="tipos" id="proyectos"></div>
@@ -88,5 +94,6 @@
 
   <input type="file" id="entrada-camara" accept="image/*" capture="environment" hidden>
   <input type="file" id="entrada-archivo" accept="image/*,application/pdf" hidden>
+  <input type="file" id="entrada-extra" accept="image/*,application/pdf" multiple hidden>
 </body>
 </html>

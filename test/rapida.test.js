@@ -54,6 +54,7 @@ test('lectura rápida: rellena lo que encuentra y avisa de lo que falta', { skip
     const foto = fs.readFileSync(path.join(__dirname, 'fixtures', 'ticket.png'));
     await pc.setInputFiles('#selector-archivos', { name: 'gasolina.png', mimeType: 'image/png', buffer: foto });
     await pc.click('#anadir-guardar');
+    await pc.click('.tarjeta-proyecto:has-text("General")');
     await pc.selectOption('#filtro-anio', '');
     await pc.waitForFunction(() => /Visa BBVA ····4321/.test(document.getElementById('lista').textContent), null, { timeout: 10000 });
     assert.doesNotMatch(await pc.textContent('#lista'), /Falta:/);

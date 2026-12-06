@@ -100,8 +100,19 @@
       </div>
     </header>
     <section class="contenido">
+      <!-- Mis proyectos: un apartado para cada uno -->
+      <div id="vista-proyectos">
+        <h2 class="titulo-seccion">Mis proyectos</h2>
+        <div class="proyectos-tarjetas" id="tarjetas-proyectos"></div>
+      </div>
+      <div id="vista-documentos" hidden>
+      <div class="cabecera-proyecto">
+        <button class="boton suave" id="volver-proyectos" type="button">← Mis proyectos</button>
+        <h2 id="titulo-proyecto"></h2>
+        <button class="boton principal" id="anadir-aqui" type="button">➕ Añadir documentos</button>
+      </div>
       <div class="barra">
-        <label>Proyecto <select id="filtro-proyecto"><option value="">Todos</option></select></label>
+        <label hidden>Proyecto <select id="filtro-proyecto"><option value="">Todos</option></select></label>
         <label>Año <select id="filtro-anio"></select></label>
         <label>Tipo <select id="filtro-tipo"><option value="">Todos</option></select></label>
         <span class="total" id="total"></span>
@@ -109,13 +120,15 @@
       <div id="lista"></div>
       <div id="vacio" class="vacio" hidden>
         <p class="grande">Todavía no hay documentos.</p>
-        <p>Pulsa <strong>📱 Conectar el móvil</strong> para hacer fotos de tus facturas y tickets, o <strong>➕ Añadir desde el ordenador</strong> si ya los tienes aquí.</p>
+        <p>Pulsa <strong>📱 Conectar el móvil</strong> para hacer fotos de tus facturas y tickets, o <strong>➕ Añadir documentos</strong> si ya los tienes en el ordenador.</p>
+      </div>
       </div>
       <p class="error" id="excel-error" role="status"></p>
       <p class="pie">Tus documentos están cifrados en: <span id="carpeta"></span><br>
         La lista se guarda también en el Excel «Resumen de documentos.xlsx» de esa carpeta, que se actualiza solo.</p>
     </section>
     <input type="file" id="selector-archivos" accept="application/pdf,image/*" multiple hidden>
+    <input type="file" id="selector-adjuntos" multiple hidden>
   </div>
 
   <!-- Ventana: conectar móvil -->
@@ -141,6 +154,14 @@
   <dialog id="dialogo-anadir">
     <h2>Añadir documentos</h2>
     <p id="anadir-resumen"></p>
+    <div id="zona-juntos" hidden>
+      <p>¿Son del mismo gasto?</p>
+      <div class="tipos" id="anadir-juntos">
+        <button type="button" class="tipo-boton" data-juntos="no">Cada archivo es un gasto distinto</button>
+        <button type="button" class="tipo-boton" data-juntos="si">Todos son del mismo gasto</button>
+      </div>
+      <p class="nota" id="nota-juntos" hidden>El primero (<span id="primero-juntos"></span>) será la factura o el ticket, y el resto se guardará con él como otros documentos (contrato, datos del proveedor…).</p>
+    </div>
     <p>¿De qué proyecto?</p>
     <div class="tipos" id="anadir-proyectos"></div>
     <p>¿Qué son?</p>
@@ -164,6 +185,12 @@
       <div id="d-campos" class="rejilla-campos"></div>
       <label class="doble">Nombre en la lista <input type="text" id="d-nombre" maxlength="120"></label>
     </form>
+    <section class="adjuntos">
+      <h3>📎 Otros documentos de este gasto</h3>
+      <p class="nota">Contratos, presupuestos, datos del proveedor… Se guardan con candado junto a la factura.</p>
+      <ul class="lista-adjuntos" id="lista-adjuntos"></ul>
+      <button class="boton" id="anadir-adjunto" type="button">➕ Añadir otro documento</button>
+    </section>
     <p class="error" id="datos-error" role="alert"></p>
     <div class="fila entre">
       <div class="fila">

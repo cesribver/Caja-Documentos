@@ -91,6 +91,7 @@ async function crearExcel(documentos, carpeta, organizacion) {
       { header: 'Tipo', key: 'tipo', width: 10 },
       ...Campos.CAMPOS.map(columnaDe),
       { header: 'Datos', key: 'estado', width: 24 },
+      { header: 'Otros documentos', key: 'extra', width: 11 },
       { header: 'Llegó desde', key: 'origen', width: 12 },
       { header: 'Añadido el', key: 'anadido', width: 17, style: { numFmt: 'dd/mm/yyyy hh:mm' } },
       { header: 'Archivo (cifrado)', key: 'archivo', width: 40 }
@@ -103,6 +104,7 @@ async function crearExcel(documentos, carpeta, organizacion) {
         trimestre: TRIMESTRES[d.trimestre] || d.trimestre,
         tipo: Formato.TIPOS[d.tipo] || 'Otro',
         estado: estadoDatos(d),
+        extra: (d.adjuntos || []).length || null,
         origen: d.origen === 'movil' ? 'Móvil' : 'Ordenador',
         anadido: d.anadido ? horaLocal(new Date(d.anadido)) : null,
         archivo: [p.carpeta, d.anio, d.trimestre, d.id + '.caja'].filter(Boolean).join('/')
