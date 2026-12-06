@@ -32,7 +32,7 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
   const casa = fs.mkdtempSync(path.join(os.tmpdir(), 'casa-'));
   const proton = path.join(casa, 'Library', 'CloudStorage', 'ProtonDrive-cesar@proton.me-folder');
   fs.mkdirSync(proton, { recursive: true });
-  const s = await crearServidores({ carpetaDocumentos: carpeta, puertoMovil: 0, casa });
+  const s = await crearServidores({ carpetaDocumentos: carpeta, puertoMovil: 0, puertoEnlaces: 0, casa });
   const navegador = await chromium.launch();
   try {
     // ---- Ordenador: crear la caja ----
@@ -281,9 +281,12 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     assert.strictEqual(libro.getWorksheet('Reformas').rowCount, 3, 'la ferretería y el ticket enviado con la caja cerrada');
     // Enlace «📄 Ver» que abre la app con ese documento
     const enlace = ferreteria[1];
-    assert.strictEqual(enlace.text, '📄 Ver (3)', 'la factura y sus 2 documentos más');
-    assert.strictEqual(enlace.hyperlink, 'caja-documentos://ver/' + id);
-    await pc.evaluate((x) => window.cajaVer(x), id);
+    const urlVer = `http://127.0.0.1:${s.puertoEnlaces}/ver/${id}`;
+    assert.strictEqual(enlace.result, '📄 Ver (3)', 'la factura y sus 2 documentos más');
+    assert.strictEqual(enlace.formula, `HYPERLINK("${urlVer}","📄 Ver (3)")`);
+    const respuestaVer = await fetch(urlVer);
+    assert.strictEqual(respuestaVer.status, 200);
+    assert.match(await respuestaVer.text(), /Abriendo el documento/);
     await pc.waitForSelector('#dialogo-datos[open]');
     assert.strictEqual(await pc.inputValue('#c-proveedor'), 'Ferretería López');
     assert.strictEqual(await pc.$$eval('#lista-adjuntos li', (l) => l.length), 2);
@@ -308,8 +311,8 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     // Con la caja cerrada, el enlace pide la contraseña y después enseña el documento
     await pc.click('#boton-cerrar');
     await pc.waitForSelector('#pantalla-cerrada:not([hidden])');
-    await pc.evaluate((x) => window.cajaVer(x), id);
-    assert.ok(await pc.isVisible('#aviso-ver'));
+    await fetch(urlVer);
+    await pc.waitForSelector('#aviso-ver:not([hidden])', { timeout: 8000 });
     await pc.fill('#abrir-contrasena', 'otra-contraseña');
     await pc.click('#form-abrir button[type=submit]');
     await pc.waitForSelector('#dialogo-datos[open]');

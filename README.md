@@ -20,7 +20,7 @@ En **🗂️ Proyectos y pagos** creas, renombras y borras tus **proyectos o emp
 
 **Excel en Proton Drive:** pulsa «☁️ Guardar una copia del Excel en Proton Drive u otra nube» (abajo en la pantalla principal). La app busca Proton Drive (y Google Drive, OneDrive, Dropbox o iCloud) en el ordenador y deja ahí una copia del Excel en la carpeta «Caja Documentos», que se actualiza sola. También puedes elegir cualquier otra carpeta. Proton Drive se descarga en https://proton.me/drive/download.
 
-**Ver el documento desde el Excel:** la primera columna de cada fila es un enlace «📄 Ver». Al pulsarlo en el ordenador donde está instalada la app, se abre Caja Documentos (pide la contraseña si está cerrada) y enseña la factura y sus otros documentos. Desde la web de Proton Drive o desde el móvil el enlace no funciona, porque los documentos solo se abren en tu ordenador.
+**Ver el documento desde el Excel:** la primera columna de cada fila es un enlace «📄 Ver» (`http://127.0.0.1:47801/ver/ID`, con la fórmula HIPERVINCULO). Al pulsarlo en el ordenador donde está la app, con la app abierta, Caja Documentos enseña la factura y sus otros documentos (y pide la contraseña si está cerrada). Funciona en Excel, Numbers, LibreOffice y en el navegador (también en la web de Proton Drive en ese ordenador). Desde el móvil u otro ordenador no, porque los documentos solo se abren con tu llave.
 
 Al abrir el programa ves **Mis proyectos**, una tarjeta por proyecto con cuántos documentos tiene, cuánto suman y cuántos faltan por completar. Al entrar en uno aparecen todos sus documentos.
 

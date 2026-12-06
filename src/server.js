@@ -172,6 +172,9 @@ async function crearServidores(opciones) {
   let ultimoCambio = Date.now();
   let temporizadorExcel = null;
   let excel = { actualizado: null, error: null };
+  let puertoEnlaces = null; // enlaces «📄 Ver» del Excel: http://127.0.0.1:PUERTO/ver/ID
+  let verPedido = null;
+  const enlaceVer = () => (puertoEnlaces ? `http://127.0.0.1:${puertoEnlaces}/ver/` : 'caja-documentos://ver/');
 
   function marcarCambio() {
     ultimoCambio = Date.now();
@@ -184,7 +187,7 @@ async function crearServidores(opciones) {
     clearTimeout(temporizadorExcel);
     temporizadorExcel = setTimeout(() => {
       if (!vault.abierta) return;
-      crearExcel(documentos(), carpeta, organizacion()).then((ruta) => {
+      crearExcel(documentos(), carpeta, organizacion(), enlaceVer()).then((ruta) => {
         excel = { actualizado: new Date().toISOString(), error: null };
         copiarExcel(ruta);
       }).catch((e) => {
@@ -489,6 +492,7 @@ async function crearServidores(opciones) {
         creada: vault.creada, abierta: vault.abierta, carpeta,
         moviles: vault.creada ? vault.datos.moviles.map(({ id, nombre, desde }) => ({ id, nombre, desde })) : [],
         ultimoCambio,
+        ver: (() => { const v = verPedido; verPedido = null; return v || undefined; })(),
         excel: { ...excel, puedeAbrir: !!opciones.abrirArchivo, copia: vault.creada ? copiaExcel() : '', puedeElegir: !!opciones.elegirCarpeta },
         ajustes: vault.creada ? {
           modo: ajustes().modo,
@@ -766,7 +770,7 @@ async function crearServidores(opciones) {
     if (req.method === 'POST' && ruta === '/api/abrir-excel') {
       const destino = path.join(carpeta, NOMBRE_EXCEL);
       if (!opciones.abrirArchivo) return responder(res, 501, { error: 'No disponible' });
-      if (!fs.existsSync(destino)) await crearExcel(documentos(), carpeta, organizacion());
+      if (!fs.existsSync(destino)) await crearExcel(documentos(), carpeta, organizacion(), enlaceVer());
       const fallo = await opciones.abrirArchivo(destino);
       return fallo ? responder(res, 500, { error: 'No se ha podido abrir el Excel. ¿Tienes Excel, LibreOffice o Numbers instalado?' }) : responder(res, 200, { ok: true });
     }
@@ -851,6 +855,25 @@ async function crearServidores(opciones) {
     if (!e.estado && !e.paraUsuario) console.error(e);
   });
 
+  // Enlaces «📄 Ver» del Excel. Solo en este ordenador (127.0.0.1) y con un puerto fijo,
+  // para que los enlaces sigan valiendo. Funcionan en Excel, Numbers y en el navegador.
+  const servidorEnlaces = http.createServer((req, res) => {
+    const m = /^\/ver\/([a-f0-9]{16,40})\/?$/.exec(new URL(req.url, 'http://x').pathname);
+    const pagina = (titulo, texto) => '<!DOCTYPE html><html lang="es"><meta charset="utf-8"><title>Caja Documentos</title>' +
+      '<body style="font:18px system-ui,sans-serif;background:#f6f4ef;color:#1f2328;display:flex;min-height:90vh;align-items:center;justify-content:center;text-align:center">' +
+      `<div><div style="font-size:3rem">🗂️</div><h1>${titulo}</h1><p>${texto}</p></div></body></html>`;
+    const cabeceras = { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Cache-Control': 'no-store' };
+    if (req.method !== 'GET' || !m) { res.writeHead(404, cabeceras); return res.end(pagina('No existe', '')); }
+    if (opciones.mostrar) opciones.mostrar(m[1]); // la app de escritorio lo enseña al momento
+    else verPedido = m[1]; // si no, la pantalla lo recoge en su próxima consulta
+    res.writeHead(200, cabeceras);
+    res.end(pagina('Abriendo el documento…', 'Mira la ventana de <strong>Caja Documentos</strong>. Si está cerrada con candado, escribe tu contraseña.<br>Ya puedes cerrar esta pestaña.'));
+  });
+  await new Promise((ok) => {
+    servidorEnlaces.once('error', (e) => { console.error('Enlaces del Excel no disponibles:', e.code); ok(); });
+    servidorEnlaces.listen(opciones.puertoEnlaces ?? 47801, '127.0.0.1', () => { puertoEnlaces = servidorEnlaces.address().port; ok(); });
+  });
+
   const servidorPanel = http.createServer(envolver(panel));
   const servidorBuzon = http.createServer(envolver(buzon));
   await new Promise((ok) => servidorPanel.listen(opciones.puertoPanel || 0, '127.0.0.1', ok));
@@ -868,10 +891,11 @@ async function crearServidores(opciones) {
     direccionPanel: `http://127.0.0.1:${puertoPanel}/app/#llave=${llavePanel}`,
     origenPanel: `http://127.0.0.1:${puertoPanel}`,
     puertoMovil,
+    get puertoEnlaces() { return puertoEnlaces; },
     cerrar() {
       clearTimeout(temporizadorExcel);
       vault.bloquear();
-      return Promise.all([new Promise((ok) => servidorPanel.close(ok)), new Promise((ok) => servidorBuzon.close(ok))]);
+      return Promise.all([new Promise((ok) => servidorPanel.close(ok)), new Promise((ok) => servidorBuzon.close(ok)), new Promise((ok) => (servidorEnlaces.listening ? servidorEnlaces.close(ok) : ok()))]);
     }
   };
 }

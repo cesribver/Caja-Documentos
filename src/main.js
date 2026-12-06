@@ -78,6 +78,7 @@ app.whenReady().then(async () => {
   servidores = await crearServidores({
     carpetaDocumentos: process.env.CAJA_CARPETA || path.join(app.getPath('documents'), 'Caja Documentos'),
     abrirArchivo: (ruta) => shell.openPath(ruta), // devuelve '' si todo va bien
+    mostrar: (id) => ver(id), // enlace «📄 Ver» del Excel (http://127.0.0.1:47801/ver/ID)
     elegirCarpeta: async () => {
       const r = await dialog.showOpenDialog(principal, { title: 'Carpeta para la copia del Excel', properties: ['openDirectory', 'createDirectory'] });
       return r.canceled ? null : r.filePaths[0];

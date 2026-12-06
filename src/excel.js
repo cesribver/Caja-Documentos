@@ -59,7 +59,7 @@ function columnaDe(c) {
   return col;
 }
 
-async function crearExcel(documentos, carpeta, organizacion) {
+async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE) {
   const org = organizacion || { proyectos: [], pagos: [], categorias: [] };
   const listas = {
     pagos: new Map((org.pagos || []).map((p) => [p.id, p.nombre + (p.ultimos4 ? ' ····' + p.ultimos4 : '')])),
@@ -103,7 +103,8 @@ async function crearExcel(documentos, carpeta, organizacion) {
       const extra = (d.adjuntos || []).length;
       const fila = {
         // Abre Caja Documentos y enseña la factura y sus otros documentos (pide la contraseña si hace falta).
-        ver: { text: extra ? '📄 Ver (' + (extra + 1) + ')' : '📄 Ver', hyperlink: ENLACE + d.id, tooltip: 'Abrir en Caja Documentos' },
+        // Fórmula HIPERVINCULO: la entienden Excel, Numbers, LibreOffice y Proton Sheets.
+        ver: { formula: `HYPERLINK("${enlace + d.id}","${extra ? '📄 Ver (' + (extra + 1) + ')' : '📄 Ver'}")`, result: extra ? '📄 Ver (' + (extra + 1) + ')' : '📄 Ver' },
         fecha: aFecha(d.fecha),
         anio: Number(d.anio),
         trimestre: TRIMESTRES[d.trimestre] || d.trimestre,
@@ -180,7 +181,7 @@ async function crearExcel(documentos, carpeta, organizacion) {
     'Los importes salen de los datos que rellenas tú o que lee la app: revísalos antes de usarlos.',
     'De las tarjetas solo se guardan los 4 últimos números.',
     'Para ver un documento, pulsa «📄 Ver» en su fila: se abre Caja Documentos (con tu contraseña) y te enseña la factura y sus otros documentos.',
-    'El enlace «📄 Ver» funciona en el ordenador donde está instalado Caja Documentos. En la web de Proton Drive o desde el móvil no se puede abrir.',
+    'El enlace «📄 Ver» funciona en el ordenador donde está Caja Documentos, con la app abierta (también desde la web de Proton Drive en ese ordenador). Desde el móvil u otro ordenador no se puede abrir: los documentos solo se abren con tu llave.',
     'Actualizado el ' + new Date().toLocaleString('es-ES')
   ].forEach((t) => nota.addRow([t]));
 

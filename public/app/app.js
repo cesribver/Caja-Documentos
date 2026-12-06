@@ -573,8 +573,11 @@
 
   // Comprueba cada pocos segundos si ha llegado algo del móvil.
   setInterval(function () {
-    if ($('pantalla-principal').hidden) return;
+    var cerrada = !$('pantalla-cerrada').hidden || !$('pantalla-rescatar').hidden;
+    if ($('pantalla-principal').hidden && !cerrada) return;
     api('/api/estado').then(function (e) {
+      if (e.ver) window.cajaVer(e.ver);
+      if (cerrada) return;
       if (!e.abierta) return mostrar('cerrada');
       if (e.moviles.length > estado.moviles && $('dialogo-movil').open) {
         $('movil-conectado').hidden = false;
