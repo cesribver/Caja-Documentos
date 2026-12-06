@@ -103,7 +103,7 @@ function numeroDe(lineas) {
 
 /**
  * texto -> { tipo, fecha, proveedor, nif, numero, base, iva, total }
- * nifPropio: el NIF del usuario (para distinguir las facturas que emite él).
+ * nifPropio: el NIF del usuario (para no confundirlo con el del proveedor).
  */
 function extraer(texto, nifPropio) {
   const lineas = String(texto || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -114,10 +114,9 @@ function extraer(texto, nifPropio) {
   // NIF y tipo
   const encontrados = nifs(todo);
   const ajenos = encontrados.filter((n) => n !== propio);
-  const emitida = propio && encontrados.length && encontrados[0] === propio;
   const esFactura = /factura(?!\s+simplificada)/.test(minus);
   const esTicket = /ticket|tique|factura\s+simplificada|ticket\s+regalo|gracias por su (visita|compra)/.test(minus);
-  let tipo = emitida ? 'factura-emitida' : esFactura ? 'factura-recibida' : esTicket ? 'ticket' : '';
+  let tipo = esFactura ? 'factura-recibida' : esTicket ? 'ticket' : '';
 
   // Fecha: primero en las líneas que dicen "fecha"
   let fecha = '';
@@ -139,14 +138,34 @@ function extraer(texto, nifPropio) {
   if (total === null) { const todos = importes(todo); if (todos.length && tipo === 'ticket') total = Math.max(...todos); }
   if (!tipo && total !== null) tipo = 'ticket';
 
+  const proveedor = proveedorDe(lineas);
+  const pago = pagoDe(todo);
   return {
     tipo: tipo || undefined,
     fecha: fecha || undefined,
-    proveedor: emitida ? '' : proveedorDe(lineas),
+    proveedor,
     nif: ajenos[0] || '',
     numero: numeroDe(lineas),
-    base, iva, total
+    base, iva, total,
+    // Casillas de la app
+    importe: total,
+    pagoTipo: pago.tipo,
+    ultimos4: pago.ultimos4
   };
 }
 
-module.exports = { extraer, importes, fechasDe, nifs };
+/** ¿Cómo se pagó? Tarjeta (y sus 4 últimos números, si salen), efectivo, Bizum… */
+function pagoDe(texto) {
+  const s = quitarTildes(texto.toLowerCase());
+  const m = /(?:\*{2,}|x{3,}|·{2,}|\.{3,})\s?(\d{4})(?!\d)/i.exec(texto);
+  const ultimos4 = m ? m[1] : '';
+  let tipo = '';
+  if (ultimos4 || /tarjeta|visa|mastercard|master card|maestro|amex|american express|contactless|datafono|tpv|debito|credito/.test(s)) tipo = 'tarjeta';
+  else if (/bizum/.test(s)) tipo = 'bizum';
+  else if (/transferencia/.test(s)) tipo = 'transferencia';
+  else if (/domiciliacion|domiciliado|adeudo|recibo bancario/.test(s)) tipo = 'domiciliacion';
+  else if (/efectivo|entregado|cambio\b|metalico/.test(s)) tipo = 'efectivo';
+  return { tipo, ultimos4 };
+}
+
+module.exports = { extraer, importes, fechasDe, nifs, pagoDe };

@@ -53,3 +53,5 @@ h2 { font-size: 1.15rem; margin: 1.4rem 0 .6rem; }
 .guia-icono ol { padding-left: 1.3rem; font-size: 1.05rem; }
 .guia-icono li { margin: .5rem 0; }
 .guia-icono .boton { margin-bottom: 0; }
+.campos select, .campos textarea { display: block; width: 100%; margin-top: .25rem; padding: .7rem; font-size: 1.05rem; border: 2px solid var(--borde); border-radius: 12px; background: #fff; color: inherit; font-family: inherit; }
+#zona-proyecto .tipo { font-size: 1.05rem; }

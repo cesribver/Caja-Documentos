@@ -26,22 +26,26 @@ const ESQUEMA = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    tipo: { type: 'string', enum: ['factura-recibida', 'factura-emitida', 'ticket', 'otro'] },
+    tipo: { type: 'string', enum: ['factura-recibida', 'ticket', 'otro'], description: 'factura-recibida si es una factura, ticket si es un ticket o factura simplificada' },
     fecha: { type: 'string', description: 'Fecha del documento en formato AAAA-MM-DD, o cadena vacía' },
-    proveedor: { type: 'string', description: 'Nombre de la empresa o persona que emite el documento (o el cliente si es una factura emitida)' },
-    nif: { type: 'string', description: 'NIF/CIF del proveedor (o del cliente si es emitida), o cadena vacía' },
-    numero: { type: 'string', description: 'Número de factura o ticket, o cadena vacía' },
-    base: { type: 'string', description: 'Base imponible total en euros, con punto decimal (ej. 123.45), o cadena vacía' },
-    iva: { type: 'string', description: 'Cuota total de IVA en euros, con punto decimal, o cadena vacía' },
-    total: { type: 'string', description: 'Importe total en euros, con punto decimal, o cadena vacía' }
+    proveedor: { type: 'string', description: 'Quién emite el documento y cobra (tienda, empresa, profesional)' },
+    concepto: { type: 'string', description: 'Qué se ha pagado, en 2-5 palabras (p. ej. "Gasolina", "Material de oficina")' },
+    descripcion: { type: 'string', description: 'Descripción breve de lo comprado o del servicio, o cadena vacía' },
+    categoria: { type: 'string', description: 'Una de las categorías de la lista que te dan, escrita igual, o cadena vacía si ninguna encaja' },
+    numero: { type: 'string', description: 'Número de factura o de ticket, o cadena vacía' },
+    base: { type: 'string', description: 'Importe sin IVA (base imponible) en euros con punto decimal, o cadena vacía' },
+    ivaPct: { type: 'string', description: 'Porcentaje de IVA (p. ej. 21), o cadena vacía' },
+    importe: { type: 'string', description: 'Importe total pagado en euros, con punto decimal (ej. 123.45), o cadena vacía' },
+    pagoTipo: { type: 'string', enum: ['', 'efectivo', 'tarjeta', 'transferencia', 'bizum', 'domiciliacion', 'otro'], description: 'Cómo se pagó, si aparece' },
+    ultimos4: { type: 'string', description: 'Los 4 últimos números de la tarjeta si aparecen (p. ej. en ****1234), o cadena vacía' }
   },
-  required: ['tipo', 'fecha', 'proveedor', 'nif', 'numero', 'base', 'iva', 'total']
+  required: ['tipo', 'fecha', 'proveedor', 'concepto', 'descripcion', 'categoria', 'numero', 'base', 'ivaPct', 'importe', 'pagoTipo', 'ultimos4']
 };
 
-function instrucciones(nifPropio) {
-  return 'Eres un asistente que lee facturas y tickets españoles. Extrae los datos del documento adjunto. ' +
+function instrucciones(categorias) {
+  return 'Eres un asistente que lee facturas, tickets y justificantes de gastos españoles. Extrae los datos del documento adjunto. ' +
     'Si un dato no aparece, deja la cadena vacía; no te lo inventes. Los importes, con punto decimal y sin símbolo de euro. ' +
-    (nifPropio ? `El NIF del usuario es ${nifPropio}: si el documento lo emite el usuario, es una "factura-emitida" y "proveedor" es el cliente. ` : '') +
+    (categorias && categorias.length ? 'Categorías posibles: ' + categorias.join(', ') + '. ' : '') +
     'Responde solo con el JSON pedido.';
 }
 
@@ -59,17 +63,22 @@ function numero(v) {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
 }
 
-/** Deja los datos de la IA limpios y con el formato de la app. */
+/** Deja los datos leídos limpios y con el formato de la app. */
 function limpiarCampos(d) {
+  const texto = (v, n) => String(v || '').slice(0, n);
   return {
     tipo: ESQUEMA.properties.tipo.enum.includes(d.tipo) ? d.tipo : undefined,
     fecha: /^\d{4}-\d{2}-\d{2}$/.test(d.fecha || '') ? d.fecha : undefined,
-    proveedor: String(d.proveedor || '').slice(0, 120),
-    nif: String(d.nif || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20),
-    numero: String(d.numero || '').slice(0, 40),
+    proveedor: texto(d.proveedor, 160),
+    concepto: texto(d.concepto, 160),
+    descripcion: texto(d.descripcion, 1000),
+    categoria: texto(d.categoria, 60),
+    numero: texto(d.numero, 60),
     base: numero(d.base),
-    iva: numero(d.iva),
-    total: numero(d.total)
+    ivaPct: numero(d.ivaPct),
+    importe: numero(d.importe),
+    pagoTipo: ESQUEMA.properties.pagoTipo.enum.includes(d.pagoTipo) ? d.pagoTipo : '',
+    ultimos4: /^\d{4}$/.test(String(d.ultimos4 || '')) ? String(d.ultimos4) : ''
   };
 }
 
@@ -109,14 +118,14 @@ function paraUsuario(mensaje) { return Object.assign(new Error(mensaje), { paraU
 
 /**
  * Lee un documento.  doc = { bytes: Uint8Array, mime }  ->  campos limpios
- * config = { proveedor, modelo, clave, nifPropio }
+ * config = { proveedor, modelo, clave, nifPropio, categorias }
  */
 async function leerDocumento(config, doc) {
   const { proveedor, clave } = config;
   const modelo = config.modelo || PROVEEDORES[proveedor].modelo;
   const b64 = Buffer.from(doc.bytes).toString('base64');
   const esPdf = doc.mime === 'application/pdf';
-  const texto = instrucciones(config.nifPropio);
+  const texto = instrucciones(config.categorias);
 
   if (proveedor === 'claude') {
     const cliente = new Anthropic({ apiKey: clave, baseURL: process.env.CAJA_CLAUDE_URL || undefined, maxRetries: 2 });

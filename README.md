@@ -9,21 +9,25 @@ Proyecto gratuito y sin ánimo de lucro.
 1. **En el ordenador** instalas Caja Documentos. La primera vez eliges una contraseña y el programa te da una **hoja de rescate** para imprimir (sirve para recuperar todo si olvidas la contraseña).
 2. Pulsas **«📱 Conectar el móvil»** y escaneas el código QR con la cámara del móvil (los dos en la misma wifi).
 3. El móvil te enseña cómo **poner el icono de Caja Documentos en la pantalla de inicio** (en iPhone: Compartir ⬆️ → «Añadir a pantalla de inicio»; en Android: menú ⋮ → «Añadir a pantalla de inicio»). A partir de ahí lo abres desde el icono.
-4. En el móvil pulsas **«Hacer foto»**, eliges qué es (factura recibida, factura emitida, ticket u otro) y **Guardar**. La foto se convierte en PDF y se cierra con candado **en el propio móvil**, antes de enviarse.
+4. En el móvil pulsas **«Hacer foto»**, eliges el **proyecto** y qué es (factura, ticket u otro), y **Guardar**. Si quieres, rellenas ahí mismo proveedor, concepto, categoría, método de pago e importe. La foto se convierte en PDF y se cierra con candado **en el propio móvil**, antes de enviarse.
 5. El móvil muestra **«⏳ Pendiente»** y, cuando llega, **«✅ Guardado en tu ordenador»**.
 
 ## Los datos de cada factura: a mano o con IA
 
-La primera vez, el programa pregunta cómo quieres rellenar el proveedor, el NIF, la base, el IVA y el total (se puede cambiar en **⚙️ Ajustes**):
+La app es para **gastos**. Cada documento tiene estas casillas: Proveedor, Concepto, Descripción, Categoría, Nº de factura, Método de pago, Importe sin IVA, IVA (%), Importe total y Notas. Con dos de los tres importes (sin IVA, % de IVA, total) la app calcula el tercero. Para añadir casillas nuevas basta con tocar `public/shared/campos.js`.
 
-- **⚡ Lectura rápida (recomendada):** el ordenador lee la foto con el lector de texto que ya trae (Windows o Mac), sin instalar nada y sin enviar nada a internet. Saca fecha, proveedor, NIF, número, base, IVA y total. **Lo que no consigue leer lo marca en rojo** («⚠️ Falta: …») para que lo rellenes tú.
+En **🗂️ Proyectos y pagos** creas, renombras y borras tus **proyectos o empresas** (cada uno con su carpeta y su hoja en el Excel), tus **métodos de pago** (efectivo, transferencia, Bizum, domiciliación y las tarjetas que quieras, cada una con su nombre, por ejemplo «Visa BBVA») y tus **categorías**. De las tarjetas solo se guardan los **4 últimos números**, nunca el número entero; si el ticket dice `****1234`, la app propone esa tarjeta.
+
+La primera vez, el programa pregunta cómo quieres rellenar los datos (se puede cambiar en **⚙️ Ajustes**):
+
+- **⚡ Lectura rápida (recomendada):** el ordenador lee la foto con el lector de texto que ya trae (Windows o Mac), sin instalar nada y sin enviar nada a internet. Saca fecha, proveedor, número, importes y método de pago (y la tarjeta, si salen sus 4 últimos números). **Lo que no consigue leer lo marca en rojo** («⚠️ Falta: …») para que lo rellenes tú.
 - **✍️ A mano:** los escribes en el móvil al hacer la foto (es opcional) o después, en el ordenador, con **✏️ Datos**.
 - **🖥️ IA en este ordenador:** gratis y privada. Usa [Ollama](https://ollama.com); el asistente te guía para instalarlo y descarga la IA con un clic. Necesita un ordenador potente y solo lee fotos.
 - **🌐 IA en internet (Claude, ChatGPT o Gemini):** el asistente te lleva a la página para crear tu clave de acceso y la comprueba con el botón **Probar**. Cuesta céntimos por factura y los pagas tú a esa empresa. **El documento se envía a esa empresa para leerlo.** La clave se guarda cifrada.
 
 Con lectura rápida o IA, cada documento nuevo se lee solo al llegar al ordenador (también la fecha y el tipo, si no los elegiste en el móvil). Siempre puedes corregir los datos con **✏️ Datos**.
 
-Los documentos se guardan en `Documentos/Caja Documentos/AÑO/TRIMESTRE/` y se ven desde el programa. En esa misma carpeta está **«Resumen de documentos.xlsx»**, un Excel con la lista de todos los documentos y sus datos (proveedor, NIF, base, IVA, total) que se actualiza solo cada vez que llega o cambia uno. La hoja «Resumen» suma, por trimestre, la base y el IVA de las facturas recibidas y emitidas.
+Los documentos se guardan en `Documentos/Caja Documentos/PROYECTO/AÑO/TRIMESTRE/` y se ven desde el programa. En esa misma carpeta está **«Resumen de documentos.xlsx»**, un Excel que se actualiza solo cada vez que llega o cambia un documento: **una hoja por proyecto** con todas las casillas, y una hoja **«Resumen»** con los gastos por proyecto y trimestre (sin IVA, IVA y total), por método de pago y por categoría.
 
 > **Copia de seguridad:** copia la carpeta entera «Caja Documentos» (por ejemplo, a un USB). Con esa copia y tu contraseña (o la hoja de rescate) lo recuperas todo en otro ordenador.
 

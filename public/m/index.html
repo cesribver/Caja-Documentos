@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="estilo.css">
   <script src="/vendor/nacl.js" defer></script>
   <script src="/shared/caja-formato.js" defer></script>
+  <script src="/shared/campos.js" defer></script>
   <script src="pdf.js" defer></script>
   <script src="movil.js" defer></script>
 </head>
@@ -68,22 +69,18 @@
     <header class="cabecera"><button class="volver" id="cancelar" type="button">✕ Cancelar</button></header>
     <div class="paginas" id="paginas"></div>
     <button class="boton secundario" id="otra-pagina" type="button">➕ Añadir otra página</button>
+    <section id="zona-proyecto" hidden>
+      <h2>¿De qué proyecto?</h2>
+      <div class="tipos" id="proyectos"></div>
+    </section>
     <h2>¿Qué es?</h2>
-    <p class="nota" id="nota-tipo-ia" hidden>Si no eliges nada, la IA lo averiguará.</p>
+    <p class="nota" id="nota-tipo-ia" hidden>Si no eliges nada, el ordenador intentará averiguarlo.</p>
     <div class="tipos" id="tipos"></div>
     <label class="fecha">Fecha del documento <input type="date" id="fecha"></label>
-    <p class="ia-aviso" id="aviso-ia" hidden>🤖 Los datos (proveedor, NIF, importes…) los leerá la IA cuando llegue a tu ordenador.</p>
     <details class="campos" id="campos">
       <summary>✏️ Rellenar los datos <span>(opcional)</span></summary>
-      <p class="nota">Si no los tienes ahora, puedes rellenarlos después en el ordenador.</p>
-      <label>Proveedor o cliente <input type="text" id="c-proveedor" autocomplete="organization" maxlength="120"></label>
-      <label>NIF <input type="text" id="c-nif" autocapitalize="characters" maxlength="20"></label>
-      <label>Nº de factura <input type="text" id="c-numero" maxlength="40"></label>
-      <div class="importes">
-        <label>Base <input type="text" inputmode="decimal" id="c-base" placeholder="0,00"></label>
-        <label>IVA <input type="text" inputmode="decimal" id="c-iva" placeholder="0,00"></label>
-        <label>Total <input type="text" inputmode="decimal" id="c-total" placeholder="0,00"></label>
-      </div>
+      <p class="nota" id="nota-campos">Si no los tienes ahora, puedes rellenarlos después en el ordenador.</p>
+      <div id="lista-campos"></div>
     </details>
     <p class="error" id="error-revisar" role="alert"></p>
     <button class="boton-guardar" id="guardar" type="button" disabled>Guardar</button>

@@ -51,6 +51,30 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await pc.click('#ajustes-guardar');
     await pc.waitForSelector('#dialogo-ajustes', { state: 'hidden' });
 
+    // ---- Ordenador: proyectos, una tarjeta (solo 4 últimos números) ----
+    await pc.click('#boton-organizar');
+    await pc.waitForSelector('#dialogo-organizar[open]');
+    await pc.fill('#org-proyectos li input', 'Bar Pepe');
+    await pc.press('#org-proyectos li input', 'Enter');
+    await pc.click('#nuevo-proyecto'); // al salir de la casilla se guarda el nombre
+    await pc.waitForFunction(() => document.getElementById('filtro-proyecto').textContent.includes('Bar Pepe'));
+    await pc.fill('#nuevo-proyecto', 'Reformas');
+    await pc.click('#anadir-proyecto');
+    await pc.waitForFunction(() => document.querySelectorAll('#org-proyectos li').length === 2);
+    await pc.selectOption('#nuevo-pago-tipo', 'tarjeta');
+    await pc.fill('#nuevo-pago-nombre', 'Visa BBVA');
+    await pc.fill('#nuevo-pago-4', 'ab12');
+    assert.strictEqual(await pc.inputValue('#nuevo-pago-4'), '12', 'solo números');
+    await pc.fill('#nuevo-pago-4', '1234');
+    await pc.click('#anadir-pago');
+    await pc.waitForFunction(() => Array.from(document.querySelectorAll('#org-pagos li input')).some((i) => i.value === 'Visa BBVA'));
+    await pc.click('#cerrar-organizar');
+    await pc.waitForSelector('#dialogo-organizar', { state: 'hidden' });
+    const llave = new URLSearchParams(new URL(s.direccionPanel).hash.slice(1)).get('llave');
+    const estadoPc = await (await fetch(`${s.origenPanel}/api/estado`, { headers: { 'X-Caja-Llave': llave } })).json();
+    assert.deepStrictEqual(estadoPc.organizacion.proyectos.map((p) => p.nombre), ['Bar Pepe', 'Reformas']);
+    assert.ok(estadoPc.organizacion.pagos.some((p) => p.nombre === 'Visa BBVA' && p.ultimos4 === '1234'));
+
     // ---- Ordenador: mostrar QR ----
     await pc.click('#boton-movil');
     await pc.waitForFunction(() => document.getElementById('qr').dataset.direccion);
@@ -103,16 +127,17 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await movil.setInputFiles('#entrada-camara', archivoFoto);
     await movil.waitForFunction(() => document.querySelectorAll('#paginas figure').length === 2);
     assert.ok(await movil.isDisabled('#guardar'));
-    await movil.click('.tipo:has-text("Factura recibida")');
+    await movil.click('#tipos .tipo:has-text("Factura")');
+    assert.match(await movil.textContent('#guardar'), /proyecto/);
+    await movil.click('#proyectos .tipo:has-text("Reformas")');
     await movil.fill('#fecha', '2026-05-14');
     // Modo manual: rellenar datos en el móvil
-    assert.ok(await movil.isHidden('#aviso-ia'));
     await movil.click('#campos summary');
     await movil.fill('#c-proveedor', 'Ferretería López');
-    await movil.fill('#c-nif', 'b-12345678');
-    await movil.fill('#c-base', '100');
-    await movil.fill('#c-iva', '21');
-    await movil.fill('#c-total', '121,00');
+    await movil.fill('#c-concepto', 'Material de obra');
+    await movil.selectOption('#c-categoria', { label: 'Material' });
+    await movil.selectOption('#c-pago', { label: 'Visa BBVA' });
+    await movil.fill('#c-importe', '121,00');
     await movil.click('#guardar');
     await movil.waitForSelector('.envios li.guardado', { timeout: 10000 });
     assert.match(await movil.textContent('.envios li'), /Guardado en tu ordenador/);
@@ -120,7 +145,7 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     // ---- En disco: cifrado y en su trimestre ----
     const cajas = buscarCajas(carpeta);
     assert.strictEqual(cajas.length, 1);
-    assert.ok(cajas[0].includes(path.join('2026', 'T2')));
+    assert.ok(cajas[0].includes(path.join('Reformas', '2026', 'T2')), cajas[0]);
     const bytes = fs.readFileSync(cajas[0]);
     assert.ok(!bytes.includes('%PDF') && !bytes.includes('Factura'), 'el archivo no debe verse sin cifrar');
 
@@ -130,9 +155,13 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     assert.match(await pc.textContent('.trimestre h2'), /2\.º trimestre/);
     assert.match(await pc.textContent('.doc'), /Ferretería López/);
     assert.match(await pc.textContent('.doc'), /121,00/);
-    assert.match(await pc.textContent('.doc'), /B12345678/);
+    assert.match(await pc.textContent('.doc'), /Visa BBVA ····1234/);
+    assert.match(await pc.textContent('.doc'), /Reformas/);
     const id = path.basename(cajas[0], '.caja');
-    const llave = new URLSearchParams(new URL(s.direccionPanel).hash.slice(1)).get('llave');
+    // Un proyecto con documentos no se puede borrar
+    const reformas = estadoPc.organizacion.proyectos[1].id;
+    const borrar = await fetch(`${s.origenPanel}/api/proyectos/${reformas}/borrar`, { method: 'POST', headers: { 'X-Caja-Llave': llave } });
+    assert.strictEqual(borrar.status, 400);
     const doc = await fetch(`${s.origenPanel}/api/documento/${id}?llave=${llave}`);
     assert.strictEqual(doc.headers.get('content-type'), 'application/pdf');
     const pdf = Buffer.from(await doc.arrayBuffer());
@@ -154,7 +183,7 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
 
     // Mientras está cerrada, el móvil puede seguir enviando
     await movil.setInputFiles('#entrada-camara', archivoFoto);
-    await movil.click('.tipo:has-text("Ticket")');
+    await movil.click('#tipos .tipo:has-text("Ticket")');
     await movil.click('#guardar');
     await movil.waitForFunction(() => document.querySelectorAll('.envios li.guardado').length === 2, null, { timeout: 10000 });
 
@@ -168,7 +197,10 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
 
     // ---- Añadir desde el ordenador ----
     await pc.setInputFiles('#selector-archivos', { name: 'luz-noviembre.pdf', mimeType: 'application/pdf', buffer: pdf });
-    await pc.click('#anadir-tipos .tipo-boton:has-text("Factura emitida")');
+    await pc.click('#anadir-tipos .tipo-boton:has-text("Ticket")');
+    await pc.click('#anadir-guardar');
+    assert.match(await pc.textContent('#anadir-error'), /proyecto/);
+    await pc.click('#anadir-proyectos .tipo-boton:has-text("Bar Pepe")');
     await pc.click('#anadir-guardar');
     await pc.waitForFunction(() => document.querySelectorAll('.doc').length === 3);
     assert.match(await pc.textContent('#lista'), /luz-noviembre/);
@@ -176,38 +208,40 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     // ---- Rellenar datos en el ordenador y cambiar la fecha a otro trimestre ----
     await pc.click('.doc:has-text("luz-noviembre") button:has-text("Datos")');
     await pc.waitForSelector('#dialogo-datos[open]');
-    await pc.fill('#d-proveedor', 'Eléctrica del Sur');
-    await pc.fill('#d-total', '55,40');
-    await pc.fill('#d-base', '45,79');
-    await pc.fill('#d-iva', '9,61');
+    await pc.fill('#c-proveedor', 'Eléctrica del Sur');
+    await pc.fill('#c-importe', '55,40');
+    await pc.fill('#c-ivaPct', '21');
+    await pc.fill('#c-notas', 'Recibo de la luz');
     await pc.fill('#d-fecha', '2026-08-03');
     await pc.click('#datos-guardar');
     await pc.waitForFunction(() => /3\.er trimestre/.test(document.getElementById('lista').textContent));
     assert.match(await pc.textContent('#lista'), /Eléctrica del Sur/);
 
-    // ---- Excel actualizado con los 3 documentos ----
+    // ---- Excel: una hoja por proyecto y un resumen ----
     const ExcelJS = require('exceljs');
     const rutaExcel = path.join(carpeta, 'Resumen de documentos.xlsx');
-    let filas = 0;
-    for (let i = 0; i < 40 && filas !== 4; i++) {
+    const leerExcel = async () => { const l = new ExcelJS.Workbook(); await l.xlsx.readFile(rutaExcel); return l; };
+    let libro = null;
+    for (let i = 0; i < 40; i++) {
       await new Promise((ok) => setTimeout(ok, 250));
       if (!fs.existsSync(rutaExcel)) continue;
-      const libro = new ExcelJS.Workbook();
-      await libro.xlsx.readFile(rutaExcel).catch(() => {});
-      filas = libro.getWorksheet('Documentos') ? libro.getWorksheet('Documentos').rowCount : 0;
+      const l = await leerExcel().catch(() => null);
+      const bar = l && l.getWorksheet('Bar Pepe');
+      if (bar && bar.rowCount === 2 && bar.getRow(2).getCell(5).value === 'Eléctrica del Sur') { libro = l; break; }
     }
-    assert.strictEqual(filas, 4, 'cabecera + 3 documentos');
-    await new Promise((ok) => setTimeout(ok, 1500));
-    const libro = new ExcelJS.Workbook();
-    await libro.xlsx.readFile(rutaExcel);
-    const hojaDocs = libro.getWorksheet('Documentos');
-    const proveedores = [];
-    hojaDocs.eachRow((fila, n) => { if (n > 1) proveedores.push([fila.getCell(5).value, fila.getCell(10).value]); });
-    assert.deepStrictEqual(proveedores.filter((p) => p[0]), [['Ferretería López', 121], ['Eléctrica del Sur', 55.4]]);
-    const resumen = libro.getWorksheet('Resumen');
-    let ivaSoportado = 0;
-    resumen.eachRow((fila, n) => { if (n > 1) ivaSoportado += fila.getCell(9).value || 0; });
-    assert.strictEqual(ivaSoportado, 21);
+    assert.ok(libro, 'el Excel debe tener la hoja «Bar Pepe» con el recibo de la luz');
+    assert.deepStrictEqual(libro.worksheets.map((h) => h.name), ['Resumen', 'Bar Pepe', 'Reformas', 'Léeme']);
+    const cabeceras = libro.getWorksheet('Reformas').getRow(1).values.slice(1);
+    assert.deepStrictEqual(cabeceras.slice(4, 14), ['Proveedor', 'Concepto', 'Descripción', 'Categoría', 'Nº de factura', 'Método de pago', 'Importe sin IVA', 'IVA (%)', 'Importe total', 'Notas']);
+    const luz = libro.getWorksheet('Bar Pepe').getRow(2).values;
+    assert.deepStrictEqual([luz[5], luz[11], luz[12], luz[13], luz[14]], ['Eléctrica del Sur', 45.79, 21, 55.4, 'Recibo de la luz']);
+    const ferreteria = libro.getWorksheet('Reformas').getRow(2).values;
+    assert.deepStrictEqual([ferreteria[5], ferreteria[6], ferreteria[8], ferreteria[10], ferreteria[13]], ['Ferretería López', 'Material de obra', 'Material', 'Visa BBVA ····1234', 121]);
+    assert.strictEqual(libro.getWorksheet('Reformas').rowCount, 3, 'la ferretería y el ticket enviado con la caja cerrada');
+    const textoResumen = [];
+    libro.getWorksheet('Resumen').eachRow((f) => textoResumen.push(f.values.slice(1).join('|')));
+    assert.ok(textoResumen.some((t) => t.startsWith('Visa BBVA ····1234|||1|||121')), textoResumen.join('\n'));
+    assert.ok(textoResumen.some((t) => t.startsWith('Bar Pepe|2026|3.º (jul-sep)|1|45.79|9.61|55.4')), textoResumen.join('\n'));
 
     await pc.screenshot({ path: path.join(__dirname, '..', '.tmp', 'pc.png') }).catch(() => {});
     await movil.screenshot({ path: path.join(__dirname, '..', '.tmp', 'movil.png') }).catch(() => {});

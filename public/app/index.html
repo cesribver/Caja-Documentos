@@ -6,6 +6,7 @@
   <title>Caja Documentos</title>
   <link rel="stylesheet" href="estilo.css">
   <script src="/shared/caja-formato.js" defer></script>
+  <script src="/shared/campos.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -92,6 +93,7 @@
       <div class="acciones">
         <button class="boton principal" id="boton-movil" type="button">📱 Conectar el móvil</button>
         <button class="boton" id="boton-anadir" type="button">➕ Añadir desde el ordenador</button>
+        <button class="boton" id="boton-organizar" type="button">🗂️ Proyectos y pagos</button>
         <button class="boton" id="boton-excel" type="button" hidden>📊 Abrir el Excel</button>
         <button class="boton suave" id="boton-ajustes" type="button">⚙️ Ajustes</button>
         <button class="boton suave" id="boton-cerrar" type="button">🔒 Cerrar</button>
@@ -99,6 +101,7 @@
     </header>
     <section class="contenido">
       <div class="barra">
+        <label>Proyecto <select id="filtro-proyecto"><option value="">Todos</option></select></label>
         <label>Año <select id="filtro-anio"></select></label>
         <label>Tipo <select id="filtro-tipo"><option value="">Todos</option></select></label>
         <span class="total" id="total"></span>
@@ -138,6 +141,8 @@
   <dialog id="dialogo-anadir">
     <h2>Añadir documentos</h2>
     <p id="anadir-resumen"></p>
+    <p>¿De qué proyecto?</p>
+    <div class="tipos" id="anadir-proyectos"></div>
     <p>¿Qué son?</p>
     <div class="tipos" id="anadir-tipos"></div>
     <label>Fecha del documento <input type="date" id="anadir-fecha"></label>
@@ -153,14 +158,10 @@
     <h2 id="datos-titulo">Datos del documento</h2>
     <p class="error" id="datos-ia-error"></p>
     <form id="form-datos" class="rejilla">
+      <label class="doble">Proyecto <select id="d-proyecto"></select></label>
       <label>Tipo <select id="d-tipo"></select></label>
       <label>Fecha <input type="date" id="d-fecha" required></label>
-      <label class="doble">Proveedor o cliente <input type="text" id="d-proveedor" maxlength="120"></label>
-      <label>NIF <input type="text" id="d-nif" maxlength="20"></label>
-      <label>Nº de factura <input type="text" id="d-numero" maxlength="40"></label>
-      <label>Base imponible (€) <input type="text" inputmode="decimal" id="d-base"></label>
-      <label>IVA (€) <input type="text" inputmode="decimal" id="d-iva"></label>
-      <label>Total (€) <input type="text" inputmode="decimal" id="d-total"></label>
+      <div id="d-campos" class="rejilla-campos"></div>
       <label class="doble">Nombre en la lista <input type="text" id="d-nombre" maxlength="120"></label>
     </form>
     <p class="error" id="datos-error" role="alert"></p>
@@ -176,10 +177,44 @@
     </div>
   </dialog>
 
+  <!-- Ventana: proyectos, métodos de pago y categorías -->
+  <dialog id="dialogo-organizar" class="ancho">
+    <h2>Proyectos, pagos y categorías</h2>
+    <p class="aviso">Los cambios se guardan solos.</p>
+
+    <h3>🗂️ Proyectos o empresas</h3>
+    <p class="nota">Cada documento va a uno. Tienen su propia carpeta y su propia hoja en el Excel.</p>
+    <ul class="lista-editable" id="org-proyectos"></ul>
+    <div class="fila nuevo">
+      <input type="text" id="nuevo-proyecto" maxlength="60" placeholder="Nombre del proyecto nuevo">
+      <button class="boton" type="button" id="anadir-proyecto">➕ Añadir proyecto</button>
+    </div>
+
+    <h3>💳 Métodos de pago</h3>
+    <p class="nota">Puedes tener varias tarjetas. De cada tarjeta guarda <strong>solo los 4 últimos números</strong>, nunca el número entero: así la app la reconoce en el ticket.</p>
+    <ul class="lista-editable" id="org-pagos"></ul>
+    <div class="fila nuevo">
+      <select id="nuevo-pago-tipo" aria-label="Tipo de pago"></select>
+      <input type="text" id="nuevo-pago-nombre" maxlength="60" placeholder="Nombre (p. ej. Visa BBVA)">
+      <input type="text" id="nuevo-pago-4" class="ultimos4" maxlength="4" inputmode="numeric" placeholder="4 últimos nº" aria-label="4 últimos números de la tarjeta">
+      <button class="boton" type="button" id="anadir-pago">➕ Añadir</button>
+    </div>
+
+    <h3>🏷️ Categorías</h3>
+    <ul class="lista-editable" id="org-categorias"></ul>
+    <div class="fila nuevo">
+      <input type="text" id="nueva-categoria" maxlength="60" placeholder="Nombre de la categoría nueva">
+      <button class="boton" type="button" id="anadir-categoria">➕ Añadir categoría</button>
+    </div>
+
+    <p class="error" id="organizar-error" role="alert"></p>
+    <div class="fila derecha"><button class="boton principal" id="cerrar-organizar" type="button">Hecho</button></div>
+  </dialog>
+
   <!-- Ventana: ajustes y asistente de IA -->
   <dialog id="dialogo-ajustes" class="ancho">
     <h2>¿Cómo quieres rellenar los datos de tus facturas?</h2>
-    <p class="aviso">Proveedor, NIF, base, IVA y total. Lo puedes cambiar cuando quieras en ⚙️ Ajustes.</p>
+    <p class="aviso">Proveedor, fecha, método de pago, importe… Lo puedes cambiar cuando quieras en ⚙️ Ajustes.</p>
     <div class="opciones-ia" id="opciones-ia">
       <button type="button" class="opcion" data-opcion="manual">
         <strong>✍️ Yo, a mano</strong>
@@ -237,7 +272,7 @@
       </div>
     </section>
 
-    <label id="zona-nif" hidden>Tu NIF <small>(opcional: ayuda a la IA a distinguir tus facturas emitidas)</small>
+    <label id="zona-nif" hidden>Tu NIF <small>(opcional: así no se confunde con el NIF del proveedor)</small>
       <input type="text" id="nif-propio" maxlength="20">
     </label>
 

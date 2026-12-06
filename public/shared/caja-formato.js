@@ -119,8 +119,7 @@
     aBase64Url: aBase64Url,
     deBase64Url: deBase64Url,
     TIPOS: {
-      'factura-recibida': 'Factura recibida',
-      'factura-emitida': 'Factura emitida',
+      'factura-recibida': 'Factura',
       'ticket': 'Ticket',
       'otro': 'Otro'
     }

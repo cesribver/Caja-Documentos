@@ -7,6 +7,7 @@
   history.replaceState(null, '', location.pathname);
 
   var TIPOS = CajaFormato.TIPOS;
+  var CAMPOS = CajaCampos.CAMPOS;
   var $ = function (id) { return document.getElementById(id); };
   var estado = { documentos: [], ultimoCambio: 0, moviles: 0, archivos: [], tipoAnadir: 'factura-recibida' };
 
@@ -34,6 +35,7 @@
     return api('/api/estado').then(function (e) {
       estado.moviles = e.moviles.length;
       estado.ajustes = e.ajustes; estado.proveedores = e.proveedores;
+      if (e.organizacion) estado.org = e.organizacion;
       $('carpeta').textContent = e.carpeta;
       pintarExcel(e.excel);
       if (!e.creada) return mostrar('bienvenida');
@@ -100,6 +102,9 @@
     return api('/api/documentos').then(function (r) {
       estado.documentos = r.documentos;
       estado.ultimoCambio = r.ultimoCambio;
+      return api('/api/estado');
+    }).then(function (e) {
+      if (e.organizacion) estado.org = e.organizacion;
       pintarFiltros();
       pintarLista();
     });
@@ -114,6 +119,12 @@
     anios.forEach(function (a) { sel.appendChild(new Option(a, a)); });
     sel.appendChild(new Option('Todos', ''));
     sel.value = actual && (anios.indexOf(actual) >= 0 || actual === '') ? actual : anios[0];
+    var pr = $('filtro-proyecto'), prActual = pr.value;
+    pr.textContent = '';
+    pr.appendChild(new Option('Todos', ''));
+    org().proyectos.forEach(function (p) { pr.appendChild(new Option(p.nombre, p.id)); });
+    pr.value = org().proyectos.some(function (p) { return p.id === prActual; }) ? prActual : '';
+    pr.parentNode.hidden = org().proyectos.length < 2;
     var tipo = $('filtro-tipo');
     if (tipo.options.length === 1) Object.keys(TIPOS).forEach(function (t) { tipo.appendChild(new Option(TIPOS[t], t)); });
   }
@@ -121,8 +132,8 @@
   var NOMBRES_T = { T1: '1.er trimestre (enero a marzo)', T2: '2.º trimestre (abril a junio)', T3: '3.er trimestre (julio a septiembre)', T4: '4.º trimestre (octubre a diciembre)' };
 
   function pintarLista() {
-    var anio = $('filtro-anio').value, tipo = $('filtro-tipo').value;
-    var docs = estado.documentos.filter(function (d) { return (!anio || d.anio === anio) && (!tipo || d.tipo === tipo); });
+    var anio = $('filtro-anio').value, tipo = $('filtro-tipo').value, proyecto = $('filtro-proyecto').value;
+    var docs = estado.documentos.filter(function (d) { return (!anio || d.anio === anio) && (!tipo || d.tipo === tipo) && (!proyecto || d.proyecto === proyecto); });
     var lista = $('lista');
     lista.textContent = '';
     $('vacio').hidden = estado.documentos.length > 0;
@@ -145,7 +156,23 @@
     return typeof n === 'number' ? n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) : '';
   }
 
-  var NOMBRES_CAMPO = { fecha: 'fecha', proveedor: 'proveedor', nif: 'NIF', base: 'base', iva: 'IVA', total: 'total' };
+  var NOMBRES_CAMPO = { fecha: 'fecha' };
+  CAMPOS.forEach(function (c) { NOMBRES_CAMPO[c.clave] = c.etiqueta.toLowerCase(); });
+
+  function org() { return estado.org || { proyectos: [], pagos: [], categorias: [] }; }
+  function nombrePago(p) { return p.nombre + (p.ultimos4 ? ' ····' + p.ultimos4 : ''); }
+  function opcionesDe(lista) {
+    if (lista === 'pagos') return org().pagos.map(function (p) { return { id: p.id, nombre: nombrePago(p) }; });
+    return (org()[lista] || []).map(function (x) { return { id: x.id, nombre: x.nombre }; });
+  }
+  function nombreEnLista(lista, id) {
+    var o = opcionesDe(lista).filter(function (x) { return x.id === id; })[0];
+    return o ? o.nombre : '';
+  }
+  function nombreProyecto(id) {
+    var p = org().proyectos.filter(function (x) { return x.id === id; })[0];
+    return p ? p.nombre : '';
+  }
   function faltanDe(d) {
     return d.ia && d.ia.estado === 'leido' && !d.revisado && Array.isArray(d.ia.faltan) ? d.ia.faltan : [];
   }
@@ -157,8 +184,9 @@
     var faltan = faltanDe(d);
     if (faltan.length) return { texto: '⚠️ Falta: ' + faltan.map(function (k) { return NOMBRES_CAMPO[k]; }).join(', ') + ' — pulsa ✏️ Datos', alerta: true };
     var partes = [];
-    if (c.nif) partes.push(c.nif);
-    if (c.numero) partes.push('Nº ' + c.numero);
+    if (c.concepto && c.proveedor) partes.push(c.concepto);
+    if (c.categoria) partes.push(nombreEnLista('categorias', c.categoria));
+    if (c.pago) partes.push(nombreEnLista('pagos', c.pago));
     if (!d.campos) return { texto: 'Sin datos todavía', alerta: true };
     if (d.ia && d.ia.estado === 'leido' && !d.revisado) partes.push(d.ia.quien === 'rapida' ? '⚡ leído solo: revísalo' : '🤖 leído con IA: revísalo');
     return { texto: partes.join(' · ') };
@@ -175,15 +203,21 @@
     info.className = 'info';
     var nombre = document.createElement('span');
     nombre.className = 'nombre';
-    nombre.textContent = (c.proveedor || d.nombre) + (d.origen === 'movil' ? '  📱' : '');
+    if (org().proyectos.length > 1) {
+      var etiqueta = document.createElement('span');
+      etiqueta.className = 'proyecto';
+      etiqueta.textContent = nombreProyecto(d.proyecto);
+      nombre.appendChild(etiqueta);
+    }
+    nombre.appendChild(document.createTextNode((c.proveedor || c.concepto || d.nombre) + (d.origen === 'movil' ? '  📱' : '')));
     var det = detalleDe(d);
     var detalle = document.createElement('span');
     detalle.className = 'detalle' + (det.alerta ? ' alerta' : '');
     detalle.textContent = det.texto;
     info.appendChild(nombre); info.appendChild(detalle);
     var importe = document.createElement('span');
-    importe.className = 'importe' + (typeof c.total === 'number' ? '' : ' sin-importe');
-    importe.textContent = typeof c.total === 'number' ? euros(c.total) : '—';
+    importe.className = 'importe' + (typeof c.importe === 'number' ? '' : ' sin-importe');
+    importe.textContent = typeof c.importe === 'number' ? euros(c.importe) : '—';
     var tipo = document.createElement('select');
     tipo.className = 'tipo tipo-' + d.tipo;
     tipo.setAttribute('aria-label', 'Tipo de documento');
@@ -225,21 +259,53 @@
 
   function aTexto(n) { return typeof n === 'number' ? n.toFixed(2).replace('.', ',') : ''; }
 
+  // Las casillas salen de CajaCampos: para añadir una, basta con añadirla allí.
+  CAMPOS.forEach(function (c) {
+    var label = document.createElement('label');
+    if (c.tipo === 'textoLargo') label.className = 'doble';
+    label.appendChild(document.createTextNode(c.etiqueta + (c.tipo === 'euros' ? ' (€)' : '') + ' '));
+    var campo;
+    if (c.tipo === 'textoLargo') { campo = document.createElement('textarea'); campo.maxLength = 1000; campo.rows = 2; }
+    else if (c.tipo === 'lista') campo = document.createElement('select');
+    else {
+      campo = document.createElement('input'); campo.type = 'text';
+      if (c.tipo === 'euros' || c.tipo === 'porcentaje') campo.inputMode = 'decimal';
+      if (c.tipo === 'porcentaje') campo.placeholder = '21';
+      if (c.tipo === 'texto') campo.maxLength = 160;
+    }
+    if (c.ayuda) campo.title = c.ayuda;
+    campo.id = 'c-' + c.clave;
+    label.appendChild(campo);
+    $('d-campos').appendChild(label);
+  });
+
+  function rellenarSelect(sel, opciones, valor, vacio) {
+    sel.textContent = '';
+    if (vacio) sel.appendChild(new Option(vacio, ''));
+    opciones.forEach(function (o) { sel.appendChild(new Option(o.nombre, o.id)); });
+    if (valor && !opciones.some(function (o) { return o.id === valor; })) sel.appendChild(new Option('(borrado)', valor));
+    sel.value = valor || '';
+  }
+
   function abrirDatos(d) {
     docAbierto = d;
     var c = d.campos || {};
-    $('d-tipo').value = d.tipo;
+    rellenarSelect($('d-proyecto'), org().proyectos, d.proyecto);
+    $('d-proyecto').parentNode.hidden = org().proyectos.length < 2;
+    $('d-tipo').value = TIPOS[d.tipo] ? d.tipo : 'otro';
     $('d-fecha').value = d.fecha || '';
-    $('d-proveedor').value = c.proveedor || '';
-    $('d-nif').value = c.nif || '';
-    $('d-numero').value = c.numero || '';
-    $('d-base').value = aTexto(c.base);
-    $('d-iva').value = aTexto(c.iva);
-    $('d-total').value = aTexto(c.total);
+    var faltan = faltanDe(d);
+    CAMPOS.forEach(function (k) {
+      var campo = $('c-' + k.clave), v = c[k.clave];
+      if (k.tipo === 'lista') rellenarSelect(campo, opcionesDe(k.lista), v, '— Elige —');
+      else if (k.tipo === 'euros') campo.value = aTexto(v);
+      else if (k.tipo === 'porcentaje') campo.value = typeof v === 'number' ? String(v).replace('.', ',') : '';
+      else campo.value = v || '';
+      campo.classList.toggle('falta', faltan.indexOf(k.clave) >= 0);
+    });
+    $('d-fecha').classList.toggle('falta', faltan.indexOf('fecha') >= 0);
     $('d-nombre').value = d.nombre || '';
     $('datos-error').textContent = '';
-    var faltan = faltanDe(d);
-    ['fecha', 'proveedor', 'nif', 'base', 'iva', 'total'].forEach(function (k) { $('d-' + k).classList.toggle('falta', faltan.indexOf(k) >= 0); });
     var aviso = '';
     if (d.ia && d.ia.estado === 'error' && !d.revisado) aviso = '⚠️ ' + d.ia.mensaje;
     else if (faltan.length) aviso = '⚠️ No se ha podido leer: ' + faltan.map(function (k) { return NOMBRES_CAMPO[k]; }).join(', ') + '. Rellénalo a mano mirando el documento (botón 👁️ Ver).';
@@ -256,9 +322,8 @@
     if (!$('d-fecha').value) { $('datos-error').textContent = 'Pon la fecha del documento.'; return; }
     boton.disabled = true;
     api('/api/documento/' + docAbierto.id + '/datos', { json: {
-      tipo: $('d-tipo').value, fecha: $('d-fecha').value, nombre: $('d-nombre').value,
-      campos: { proveedor: $('d-proveedor').value, nif: $('d-nif').value, numero: $('d-numero').value,
-        base: $('d-base').value, iva: $('d-iva').value, total: $('d-total').value }
+      tipo: $('d-tipo').value, fecha: $('d-fecha').value, nombre: $('d-nombre').value, proyecto: $('d-proyecto').value,
+      campos: CAMPOS.reduce(function (o, c) { o[c.clave] = $('c-' + c.clave).value; return o; }, {})
     } }).then(function () {
       $('dialogo-datos').close();
       return cargarDocumentos();
@@ -331,7 +396,7 @@
     $('panel-rapida').hidden = aj.opcion !== 'rapida';
     $('panel-internet').hidden = aj.opcion !== 'internet';
     $('internet-pasos').hidden = !aj.proveedor;
-    $('zona-nif').hidden = aj.opcion === 'manual' || !aj.opcion;
+    $('zona-nif').hidden = aj.opcion !== 'rapida';
     var a = estado.ajustes || {};
     $('clave-guardada').hidden = !(a.tieneClave && a.proveedor === aj.proveedor);
     if (aj.proveedor && estado.proveedores) $('modelo-ia').placeholder = estado.proveedores[aj.proveedor].modelo;
@@ -400,6 +465,7 @@
 
   $('filtro-anio').addEventListener('change', pintarLista);
   $('filtro-tipo').addEventListener('change', pintarLista);
+  $('filtro-proyecto').addEventListener('change', pintarLista);
 
   // Comprueba cada pocos segundos si ha llegado algo del móvil.
   setInterval(function () {
@@ -412,6 +478,7 @@
       }
       estado.moviles = e.moviles.length;
       estado.ajustes = e.ajustes;
+      if (e.organizacion) estado.org = e.organizacion;
       pintarExcel(e.excel);
       if (e.ultimoCambio !== estado.ultimoCambio) cargarDocumentos();
     }).catch(function () {});
@@ -479,6 +546,21 @@
     });
   }
 
+  function pintarProyectosAnadir() {
+    var zona = $('anadir-proyectos');
+    zona.textContent = '';
+    var lista = org().proyectos;
+    if (!lista.some(function (p) { return p.id === estado.proyectoAnadir; })) estado.proyectoAnadir = lista.length === 1 ? lista[0].id : null;
+    lista.forEach(function (p) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'tipo-boton'; b.textContent = p.nombre;
+      b.setAttribute('aria-pressed', String(p.id === estado.proyectoAnadir));
+      b.addEventListener('click', function () { estado.proyectoAnadir = p.id; pintarProyectosAnadir(); });
+      zona.appendChild(b);
+    });
+    zona.hidden = zona.previousElementSibling.hidden = lista.length < 2;
+  }
+
   $('boton-anadir').addEventListener('click', function () { $('selector-archivos').click(); });
   $('selector-archivos').addEventListener('change', function () {
     estado.archivos = Array.from(this.files);
@@ -490,18 +572,20 @@
     estado.tipoTocado = false;
     $('anadir-error').textContent = '';
     elegirTipo(estado.tipoAnadir);
+    pintarProyectosAnadir();
     $('dialogo-anadir').showModal();
   });
   $('anadir-fecha').addEventListener('change', function () { this.dataset.tocada = '1'; });
   $('anadir-cancelar').addEventListener('click', function () { $('dialogo-anadir').close(); });
   $('anadir-guardar').addEventListener('click', function () {
+    if (!estado.proyectoAnadir) { $('anadir-error').textContent = 'Elige el proyecto.'; return; }
     var boton = this; boton.disabled = true; boton.textContent = 'Guardando…';
     var fecha = $('anadir-fecha').value || hoy();
     estado.archivos.reduce(function (p, archivo) {
       return p.then(function () {
         var auto = estado.ajustes && estado.ajustes.modo === 'ia';
         var nombre = archivo.name.replace(/\.[^.]+$/, '');
-        var datos = { nombre: nombre, nombreAutomatico: nombre, tipo: estado.tipoAnadir, fecha: fecha, mime: archivo.type,
+        var datos = { nombre: nombre, nombreAutomatico: nombre, tipo: estado.tipoAnadir, fecha: fecha, mime: archivo.type, proyecto: estado.proyectoAnadir,
           tipoPorIA: auto && !estado.tipoTocado, fechaPorIA: auto && !$('anadir-fecha').dataset.tocada };
         return api('/api/anadir', { cuerpo: archivo, cabeceras: { 'X-Caja-Datos': encodeURIComponent(JSON.stringify(datos)), 'Content-Type': 'application/octet-stream' } });
       });
@@ -511,6 +595,134 @@
     }).catch(function (e) { $('anadir-error').textContent = e.message; })
       .then(function () { boton.disabled = false; boton.textContent = 'Guardar'; });
   });
+
+  // ---------- Proyectos, métodos de pago y categorías ----------
+  var TIPOS_PAGO = CajaCampos.TIPOS_PAGO;
+  Object.keys(TIPOS_PAGO).forEach(function (t) { $('nuevo-pago-tipo').appendChild(new Option(TIPOS_PAGO[t], t)); });
+  $('nuevo-pago-tipo').value = 'tarjeta';
+
+  function recargarOrg() {
+    return api('/api/estado').then(function (e) {
+      if (e.organizacion) estado.org = e.organizacion;
+      pintarOrganizar(); pintarFiltros(); pintarLista();
+    });
+  }
+  function guardarOrg(ruta, cuerpo) {
+    $('organizar-error').textContent = '';
+    return api(ruta, { json: cuerpo || {} }).then(recargarOrg).catch(function (e) { $('organizar-error').textContent = e.message; return recargarOrg(); });
+  }
+  function campoTexto(valor, max) {
+    var i = document.createElement('input');
+    i.type = 'text'; i.maxLength = max || 60; i.value = valor || '';
+    return i;
+  }
+  function botonBorrar(alPulsar) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'boton pequeno suave'; b.textContent = '🗑️ Borrar';
+    b.addEventListener('click', alPulsar);
+    return b;
+  }
+  function soloNumeros(input) {
+    input.addEventListener('input', function () { input.value = input.value.replace(/\D/g, '').slice(0, 4); });
+  }
+
+  function pintarOrganizar() {
+    var o = org();
+    var ul = $('org-proyectos'); ul.textContent = '';
+    o.proyectos.forEach(function (p) {
+      var li = document.createElement('li');
+      var nombre = campoTexto(p.nombre);
+      nombre.setAttribute('aria-label', 'Nombre del proyecto');
+      nombre.addEventListener('change', function () { guardarOrg('/api/proyectos/' + p.id + '/renombrar', { nombre: nombre.value }); });
+      li.appendChild(nombre);
+      var n = estado.documentos.filter(function (d) { return d.proyecto === p.id; }).length;
+      var cuenta = document.createElement('span'); cuenta.className = 'nota';
+      cuenta.textContent = n === 1 ? '1 documento' : n + ' documentos';
+      li.appendChild(cuenta);
+      li.appendChild(botonBorrar(function () {
+        if (!confirm('¿Borrar el proyecto «' + p.nombre + '»?')) return;
+        guardarOrg('/api/proyectos/' + p.id + '/borrar');
+      }));
+      ul.appendChild(li);
+    });
+
+    ul = $('org-pagos'); ul.textContent = '';
+    o.pagos.forEach(function (p) {
+      var li = document.createElement('li');
+      var tipo = document.createElement('select');
+      tipo.setAttribute('aria-label', 'Tipo de pago');
+      Object.keys(TIPOS_PAGO).forEach(function (t) { tipo.appendChild(new Option(TIPOS_PAGO[t], t)); });
+      tipo.value = p.tipo;
+      var nombre = campoTexto(p.nombre);
+      nombre.setAttribute('aria-label', 'Nombre del método de pago');
+      var cuatro = campoTexto(p.ultimos4 || '', 4);
+      cuatro.className = 'ultimos4'; cuatro.inputMode = 'numeric'; cuatro.placeholder = '4 últimos nº';
+      cuatro.setAttribute('aria-label', '4 últimos números de la tarjeta');
+      cuatro.hidden = p.tipo !== 'tarjeta';
+      soloNumeros(cuatro);
+      var guardar = function () {
+        if (cuatro.value && cuatro.value.length !== 4) { $('organizar-error').textContent = 'De la tarjeta, escribe solo los 4 últimos números.'; return; }
+        guardarOrg('/api/pagos/' + p.id, { tipo: tipo.value, nombre: nombre.value, ultimos4: tipo.value === 'tarjeta' ? cuatro.value : '' });
+      };
+      tipo.addEventListener('change', guardar); nombre.addEventListener('change', guardar); cuatro.addEventListener('change', guardar);
+      [tipo, nombre, cuatro].forEach(function (e) { li.appendChild(e); });
+      li.appendChild(botonBorrar(function () {
+        if (!confirm('¿Borrar «' + nombrePago(p) + '»?')) return;
+        guardarOrg('/api/pagos/' + p.id + '/borrar');
+      }));
+      ul.appendChild(li);
+    });
+
+    ul = $('org-categorias'); ul.textContent = '';
+    o.categorias.forEach(function (c) {
+      var li = document.createElement('li');
+      var nombre = campoTexto(c.nombre);
+      nombre.setAttribute('aria-label', 'Nombre de la categoría');
+      nombre.addEventListener('change', function () { guardarOrg('/api/categorias/' + c.id, { nombre: nombre.value }); });
+      li.appendChild(nombre);
+      li.appendChild(botonBorrar(function () {
+        if (!confirm('¿Borrar la categoría «' + c.nombre + '»?')) return;
+        guardarOrg('/api/categorias/' + c.id + '/borrar');
+      }));
+      ul.appendChild(li);
+    });
+    $('nuevo-pago-4').hidden = $('nuevo-pago-tipo').value !== 'tarjeta';
+  }
+
+  soloNumeros($('nuevo-pago-4'));
+  $('nuevo-pago-tipo').addEventListener('change', function () {
+    $('nuevo-pago-4').hidden = this.value !== 'tarjeta';
+    if (!$('nuevo-pago-nombre').value) $('nuevo-pago-nombre').placeholder = this.value === 'tarjeta' ? 'Nombre (p. ej. Visa BBVA)' : TIPOS_PAGO[this.value];
+  });
+  $('anadir-proyecto').addEventListener('click', function () {
+    var nombre = $('nuevo-proyecto').value.trim();
+    if (!nombre) { $('organizar-error').textContent = 'Escribe el nombre del proyecto.'; return; }
+    guardarOrg('/api/proyectos', { nombre: nombre }).then(function () { $('nuevo-proyecto').value = ''; });
+  });
+  $('anadir-pago').addEventListener('click', function () {
+    var tipo = $('nuevo-pago-tipo').value;
+    var nombre = $('nuevo-pago-nombre').value.trim() || (tipo === 'tarjeta' ? '' : TIPOS_PAGO[tipo]);
+    var cuatro = tipo === 'tarjeta' ? $('nuevo-pago-4').value : '';
+    if (!nombre) { $('organizar-error').textContent = 'Ponle un nombre a la tarjeta, por ejemplo «Visa BBVA».'; return; }
+    if (cuatro && cuatro.length !== 4) { $('organizar-error').textContent = 'De la tarjeta, escribe solo los 4 últimos números.'; return; }
+    guardarOrg('/api/pagos', { tipo: tipo, nombre: nombre, ultimos4: cuatro }).then(function () {
+      $('nuevo-pago-nombre').value = ''; $('nuevo-pago-4').value = '';
+    });
+  });
+  $('anadir-categoria').addEventListener('click', function () {
+    var nombre = $('nueva-categoria').value.trim();
+    if (!nombre) { $('organizar-error').textContent = 'Escribe el nombre de la categoría.'; return; }
+    guardarOrg('/api/categorias', { nombre: nombre }).then(function () { $('nueva-categoria').value = ''; });
+  });
+  [['nuevo-proyecto', 'anadir-proyecto'], ['nuevo-pago-nombre', 'anadir-pago'], ['nuevo-pago-4', 'anadir-pago'], ['nueva-categoria', 'anadir-categoria']].forEach(function (par) {
+    $(par[0]).addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); $(par[1]).click(); } });
+  });
+  $('boton-organizar').addEventListener('click', function () {
+    $('organizar-error').textContent = '';
+    pintarOrganizar();
+    $('dialogo-organizar').showModal();
+  });
+  $('cerrar-organizar').addEventListener('click', function () { $('dialogo-organizar').close(); });
 
   iniciar();
 })();

@@ -27,7 +27,7 @@ test('factura recibida', () => {
     'TOTAL FACTURA   121,00 €'
   ].join('\n');
   const d = extraer(texto, '12345678Z');
-  assert.deepStrictEqual(d, { tipo: 'factura-recibida', fecha: '2026-10-14', proveedor: 'FONTANERÍA GARCÍA S.L.', nif: 'B12345678', numero: 'F-2026/0153', base: 100, iva: 21, total: 121 });
+  assert.deepStrictEqual(d, { tipo: 'factura-recibida', fecha: '2026-10-14', proveedor: 'FONTANERÍA GARCÍA S.L.', nif: 'B12345678', numero: 'F-2026/0153', base: 100, iva: 21, total: 121, importe: 121, pagoTipo: '', ultimos4: '' });
 });
 
 test('ticket de supermercado (IVA incluido, sin base)', () => {
@@ -50,12 +50,11 @@ test('ticket de supermercado (IVA incluido, sin base)', () => {
   assert.strictEqual(d.total, 12.35);
 });
 
-test('factura emitida por el usuario', () => {
-  const texto = ['César Pérez Autónomo', 'NIF 12345678Z', 'Factura 2026-15', 'Fecha 01/12/2026', 'Cliente: Bar Pepe S.L. B87654321', 'Base 200,00', 'IVA 42,00', 'Total 242,00'].join('\n');
+test('el NIF del usuario no se toma por el del proveedor', () => {
+  const texto = ['Ferretería López', 'B87654321', 'Factura 2026-15', 'Fecha 01/12/2026', 'Cliente: César 12345678Z', 'Base 200,00', 'IVA 42,00', 'Total 242,00'].join('\n');
   const d = extraer(texto, '12345678z');
-  assert.strictEqual(d.tipo, 'factura-emitida');
+  assert.strictEqual(d.tipo, 'factura-recibida');
   assert.strictEqual(d.nif, 'B87654321');
-  assert.strictEqual(d.proveedor, '');
   assert.deepStrictEqual([d.base, d.iva, d.total], [200, 42, 242]);
 });
 

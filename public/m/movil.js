@@ -11,7 +11,15 @@
   var conexion = JSON.parse(localStorage.getItem(CONEXION) || 'null'); // { token, clave }
   var modo = localStorage.getItem('caja-modo') || 'manual'; // 'manual' o 'ia' (lo decide el ordenador)
   function ponerModo(m) { if (m) { modo = m; localStorage.setItem('caja-modo', m); } }
-  var actual = { paginas: [], pdf: null, tipo: null };
+  var actual = { paginas: [], pdf: null, tipo: null, proyecto: null };
+  // Proyectos, métodos de pago y categorías del ordenador (copia para usarlos sin conexión).
+  var org = JSON.parse(localStorage.getItem('caja-org') || 'null') || { proyectos: [], pagos: [], categorias: [] };
+  function ponerOrg(d) {
+    if (!d || !Array.isArray(d.proyectos)) return;
+    org = { proyectos: d.proyectos, pagos: d.pagos || [], categorias: d.categorias || [] };
+    localStorage.setItem('caja-org', JSON.stringify(org));
+  }
+  var CAMPOS_MOVIL = CajaCampos.CAMPOS.filter(function (c) { return c.movil; });
 
   function mostrar(nombre) {
     document.querySelectorAll('.vista').forEach(function (v) { v.hidden = v.id !== 'vista-' + nombre; });
@@ -73,6 +81,7 @@
         // La clave pública viene del QR (no del servidor): así el candado es el de TU ordenador.
         conexion = { token: d.token, clave: p.get('k') };
         ponerModo(d.modo);
+        ponerOrg(d);
         localStorage.setItem(CONEXION, JSON.stringify(conexion));
         return true;
       });
@@ -110,26 +119,53 @@
   }
 
   function empezar() {
-    actual = { paginas: [], pdf: null, tipo: null };
+    var ultimo = localStorage.getItem('caja-ultimo-proyecto');
+    actual = { paginas: [], pdf: null, tipo: null, proyecto: null };
+    if (org.proyectos.length === 1) actual.proyecto = org.proyectos[0].id;
+    else if (org.proyectos.some(function (p) { return p.id === ultimo; })) actual.proyecto = ultimo;
     $('fecha').value = hoy();
     $('fecha').dataset.tocada = '';
     $('error-revisar').textContent = '';
-    ['proveedor', 'nif', 'numero', 'base', 'iva', 'total'].forEach(function (k) { $('c-' + k).value = ''; });
+    pintarCampos();
     $('campos').open = false;
-    $('campos').hidden = modo === 'ia';
-    $('aviso-ia').hidden = modo !== 'ia';
+    $('nota-campos').textContent = modo === 'ia'
+      ? 'Lo que dejes vacío lo intentará leer el ordenador. Lo que no consiga leer te lo marcará en rojo.'
+      : 'Si no los tienes ahora, puedes rellenarlos después en el ordenador.';
     $('nota-tipo-ia').hidden = modo !== 'ia';
     pintarTipos();
   }
   $('fecha').addEventListener('change', function () { this.dataset.tocada = '1'; });
 
+  // Las casillas salen de CajaCampos (las marcadas para el móvil).
+  function pintarCampos() {
+    var cont = $('lista-campos'); cont.textContent = '';
+    CAMPOS_MOVIL.forEach(function (c) {
+      var label = document.createElement('label');
+      label.textContent = c.etiqueta + (c.tipo === 'euros' ? ' (€)' : '') + ' ';
+      var campo;
+      if (c.tipo === 'lista') {
+        campo = document.createElement('select');
+        campo.appendChild(new Option('— Elige —', ''));
+        (org[c.lista] || []).forEach(function (x) { campo.appendChild(new Option(x.nombre, x.id)); });
+      } else if (c.tipo === 'textoLargo') {
+        campo = document.createElement('textarea'); campo.maxLength = 1000; campo.rows = 2;
+      } else {
+        campo = document.createElement('input'); campo.type = 'text';
+        if (c.tipo === 'euros' || c.tipo === 'porcentaje') { campo.inputMode = 'decimal'; campo.placeholder = c.tipo === 'euros' ? '0,00' : '21'; }
+        else { campo.maxLength = 160; if (c.ayuda) campo.placeholder = c.ayuda; }
+      }
+      campo.id = 'c-' + c.clave;
+      label.appendChild(campo);
+      cont.appendChild(label);
+    });
+  }
+
   function leerCampos() {
-    if (modo === 'ia') return undefined;
     var c = {}, alguno = false;
-    ['proveedor', 'nif', 'numero', 'base', 'iva', 'total'].forEach(function (k) {
-      var v = $('c-' + k).value.trim();
+    CAMPOS_MOVIL.forEach(function (k) {
+      var v = $('c-' + k.clave).value.trim();
       if (v) alguno = true;
-      c[k] = v;
+      c[k.clave] = v;
     });
     return alguno ? c : undefined;
   }
@@ -172,6 +208,15 @@
   }
 
   function pintarTipos() {
+    var zona = $('proyectos'); zona.textContent = '';
+    org.proyectos.forEach(function (p) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'tipo'; b.textContent = p.nombre;
+      b.setAttribute('aria-pressed', String(actual.proyecto === p.id));
+      b.addEventListener('click', function () { actual.proyecto = p.id; pintarTipos(); });
+      zona.appendChild(b);
+    });
+    $('zona-proyecto').hidden = org.proyectos.length < 2;
     var cont = $('tipos'); cont.textContent = '';
     Object.keys(F.TIPOS).forEach(function (t) {
       var b = document.createElement('button');
@@ -180,9 +225,10 @@
       b.addEventListener('click', function () { actual.tipo = t; pintarTipos(); });
       cont.appendChild(b);
     });
-    var listo = actual.tipo || modo === 'ia';
+    var faltaProyecto = org.proyectos.length > 1 && !actual.proyecto;
+    var listo = !faltaProyecto && (actual.tipo || modo === 'ia');
     $('guardar').disabled = !listo;
-    $('guardar').textContent = listo ? 'Guardar' : 'Elige qué es para guardar';
+    $('guardar').textContent = listo ? 'Guardar' : faltaProyecto ? 'Elige el proyecto para guardar' : 'Elige qué es para guardar';
   }
 
   function idAleatorio() {
@@ -196,20 +242,23 @@
       var fecha = /^\d{4}-\d{2}-\d{2}$/.test($('fecha').value) ? $('fecha').value : hoy();
       var campos = leerCampos();
       var tipo = actual.tipo || 'otro';
-      var etiqueta = (campos && campos.proveedor) || (actual.tipo ? F.TIPOS[actual.tipo] : 'Documento');
+      var etiqueta = (campos && (campos.proveedor || campos.concepto)) || (actual.tipo ? F.TIPOS[actual.tipo] : 'Documento');
       etiqueta += ' ' + fecha.split('-').reverse().join('/');
       var contenido = actual.pdf ? actual.pdf.bytes : fotosAPdf(actual.paginas);
       var nombre = actual.pdf ? actual.pdf.nombre : etiqueta;
       var datos = {
         nombre: nombre, nombreAutomatico: actual.pdf ? undefined : nombre,
-        tipo: tipo, fecha: fecha, mime: 'application/pdf',
+        tipo: tipo, fecha: fecha, mime: 'application/pdf', proyecto: actual.proyecto || undefined,
         paginas: actual.pdf ? undefined : actual.paginas.length, origen: 'movil',
         campos: campos,
         tipoPorIA: modo === 'ia' && !actual.tipo,
         fechaPorIA: modo === 'ia' && !$('fecha').dataset.tocada
       };
       var caja = F.crearCaja(datos, contenido, F.deBase64Url(conexion.clave));
-      var envio = { id: idAleatorio(), carpeta: F.carpetaDe(fecha), caja: caja, etiqueta: etiqueta, creado: Date.now(), estado: 'pendiente' };
+      if (actual.proyecto) localStorage.setItem('caja-ultimo-proyecto', actual.proyecto);
+      var proyecto = org.proyectos.filter(function (p) { return p.id === actual.proyecto; })[0];
+      if (proyecto && org.proyectos.length > 1) etiqueta = proyecto.nombre + ' · ' + etiqueta;
+      var envio = { id: idAleatorio(), carpeta: F.carpetaDe(fecha), proyecto: actual.proyecto || '', caja: caja, etiqueta: etiqueta, creado: Date.now(), estado: 'pendiente' };
     } catch (e) {
       $('error-revisar').textContent = 'No se ha podido preparar el documento: ' + e.message;
       boton.disabled = false; boton.textContent = 'Guardar';
@@ -236,7 +285,7 @@
         return p.then(function () {
           return fetch('/api/subir', {
             method: 'POST',
-            headers: { 'X-Caja-Token': conexion.token, 'X-Caja-Id': e.id, 'X-Caja-Carpeta': e.carpeta, 'Content-Type': 'application/octet-stream' },
+            headers: { 'X-Caja-Token': conexion.token, 'X-Caja-Id': e.id, 'X-Caja-Carpeta': e.carpeta, 'X-Caja-Proyecto': e.proyecto || '', 'Content-Type': 'application/octet-stream' },
             body: e.caja
           }).then(function (r) {
             if (r.status === 401) { desconectado(); throw new Error('sin-conexion'); }
@@ -300,7 +349,7 @@
     if (!conexion) return;
     fetch('/api/hola', { headers: { 'X-Caja-Token': conexion.token } }).then(function (r) {
       if (r.status === 401) return desconectado();
-      return r.json().then(function (d) { ponerModo(d.modo); });
+      return r.json().then(function (d) { ponerModo(d.modo); ponerOrg(d); });
     }).catch(function () {});
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && $('vista-revisar').hidden) preguntarModo(); });

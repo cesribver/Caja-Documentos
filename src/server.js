@@ -18,6 +18,7 @@ const { Vault } = require('./vault');
 const { crearExcel, NOMBRE: NOMBRE_EXCEL } = require('./excel');
 const IA = require('./ia');
 const Formato = require('../public/shared/caja-formato.js');
+const Campos = require('../public/shared/campos.js');
 
 const PUBLICO = path.join(__dirname, '..', 'public');
 const NACL = require.resolve('tweetnacl/nacl-fast.min.js');
@@ -111,7 +112,8 @@ function limpiarDatos(d, origen) {
     fecha,
     mime: MIME_PERMITIDOS.includes(d.mime) ? d.mime : 'application/octet-stream',
     paginas: Number.isInteger(d.paginas) ? d.paginas : undefined,
-    campos: d.campos ? limpiarCamposManual(d.campos) : undefined,
+    proyecto: typeof d.proyecto === 'string' ? d.proyecto.slice(0, 40) : undefined,
+    campos: d.campos ? Campos.limpiar(d.campos) : undefined,
     tipoPorIA: d.tipoPorIA === true || undefined,
     fechaPorIA: d.fechaPorIA === true || undefined,
     nombreAutomatico: typeof d.nombreAutomatico === 'string' ? d.nombreAutomatico.slice(0, 120) : undefined,
@@ -120,10 +122,17 @@ function limpiarDatos(d, origen) {
   };
 }
 
-function limpiarCamposManual(c) {
-  const l = IA.limpiarCampos(c || {});
-  return { proveedor: l.proveedor, nif: l.nif, numero: l.numero, base: l.base, iva: l.iva, total: l.total };
+function nombreCarpeta(nombre) {
+  return String(nombre || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+|\.+$/g, '').slice(0, 60) || 'Proyecto';
 }
+
+const PAGOS_INICIALES = [
+  { id: 'efectivo', nombre: 'Efectivo', tipo: 'efectivo' },
+  { id: 'tarjeta', nombre: 'Tarjeta', tipo: 'tarjeta' },
+  { id: 'transferencia', nombre: 'Transferencia', tipo: 'transferencia' },
+  { id: 'bizum', nombre: 'Bizum', tipo: 'bizum' },
+  { id: 'domiciliacion', nombre: 'Domiciliación', tipo: 'domiciliacion' }
+];
 
 async function crearServidores(opciones) {
   const carpeta = opciones.carpetaDocumentos;
@@ -147,7 +156,7 @@ async function crearServidores(opciones) {
     clearTimeout(temporizadorExcel);
     temporizadorExcel = setTimeout(() => {
       if (!vault.abierta) return;
-      crearExcel(documentos(), carpeta).then(() => {
+      crearExcel(documentos(), carpeta, organizacion()).then(() => {
         excel = { actualizado: new Date().toISOString(), error: null };
       }).catch((e) => {
         excel = { actualizado: excel.actualizado, error: 'No se ha podido actualizar el Excel. Si lo tienes abierto, ciérralo.' };
@@ -165,22 +174,30 @@ async function crearServidores(opciones) {
   };
 
   function listarArchivos() {
+    return listarConProyecto().map((a) => a.ruta);
+  }
+
+  function listarConProyecto() {
     const salida = [];
-    if (!fs.existsSync(carpeta)) return salida;
-    for (const anio of fs.readdirSync(carpeta)) {
-      if (!/^\d{4}$/.test(anio)) continue;
-      for (const tri of fs.readdirSync(path.join(carpeta, anio))) {
-        if (!/^T[1-4]$/.test(tri)) continue;
-        for (const f of fs.readdirSync(path.join(carpeta, anio, tri))) {
-          if (f.endsWith('.caja')) salida.push(path.join(carpeta, anio, tri, f));
+    if (!vault.creada) return salida;
+    for (const p of organizacion().proyectos) {
+      const dirProyecto = path.join(carpeta, p.carpeta);
+      if (!fs.existsSync(dirProyecto)) continue;
+      for (const anio of fs.readdirSync(dirProyecto)) {
+        if (!/^\d{4}$/.test(anio)) continue;
+        for (const tri of fs.readdirSync(path.join(dirProyecto, anio))) {
+          if (!/^T[1-4]$/.test(tri)) continue;
+          for (const f of fs.readdirSync(path.join(dirProyecto, anio, tri))) {
+            if (f.endsWith('.caja')) salida.push({ ruta: path.join(dirProyecto, anio, tri, f), proyecto: p.id, anio, trimestre: tri });
+          }
         }
       }
     }
     return salida;
   }
 
-  function guardarCaja(bytes, carpetaRel, id) {
-    const dir = path.join(carpeta, ...carpetaRel.split('/'));
+  function guardarCaja(bytes, proyectoId, carpetaRel, id) {
+    const dir = path.join(carpeta, proyectoDe(proyectoId).carpeta, ...carpetaRel.split('/'));
     fs.mkdirSync(dir, { recursive: true });
     const destino = path.join(dir, id + '.caja');
     if (fs.existsSync(destino)) return destino; // ya estaba (el móvil reintentó)
@@ -193,19 +210,18 @@ async function crearServidores(opciones) {
 
   function documentos() {
     const lista = [];
-    for (const ruta of listarArchivos()) {
+    for (const { ruta, proyecto, anio, trimestre } of listarConProyecto()) {
       const st = fs.statSync(ruta);
       let entrada = cacheDatos.get(ruta);
       if (!entrada || entrada.mtime !== st.mtimeMs) {
         let datos;
         try { datos = Formato.leerDatos(new Uint8Array(fs.readFileSync(ruta)), vault.claveSecreta); }
         catch { datos = { nombre: 'Documento dañado', tipo: 'otro', fecha: '', danado: true }; }
-        if (datos.campos) datos.campos = limpiarCamposManual(datos.campos); // lo que llega del móvil, siempre limpio
+        if (datos.campos) datos.campos = Campos.limpiar(datos.campos); // lo que llega del móvil, siempre limpio
         entrada = { mtime: st.mtimeMs, datos };
         cacheDatos.set(ruta, entrada);
       }
-      const partes = path.relative(carpeta, ruta).split(path.sep);
-      lista.push({ id: path.basename(ruta, '.caja'), anio: partes[0], trimestre: partes[1], tamano: st.size, ...entrada.datos });
+      lista.push({ ...entrada.datos, id: path.basename(ruta, '.caja'), anio, trimestre, proyecto, tamano: st.size });
     }
     lista.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || (b.anadido || '').localeCompare(a.anadido || ''));
     for (const d of lista) if (leyendo.has(d.id)) d.leyendo = true;
@@ -217,7 +233,10 @@ async function crearServidores(opciones) {
     const caja = new Uint8Array(fs.readFileSync(ruta));
     const datos = { ...Formato.leerDatos(caja, vault.claveSecreta), ...cambios };
     const nueva = Formato.cambiarDatos(caja, datos, vault.clavePublica);
-    const destinoDir = path.join(carpeta, ...Formato.carpetaDe(datos.fecha).split('/'));
+    const proyectoActual = listarConProyecto().find((a) => a.ruta === ruta);
+    if (!cambios.proyecto && proyectoActual) datos.proyecto = proyectoActual.proyecto;
+    datos.proyecto = proyectoDe(datos.proyecto).id;
+    const destinoDir = dirDe(datos.proyecto, datos.fecha);
     fs.mkdirSync(destinoDir, { recursive: true });
     const destino = path.join(destinoDir, path.basename(ruta));
     fs.writeFileSync(destino + '.tmp', nueva);
@@ -238,6 +257,54 @@ async function crearServidores(opciones) {
     vault.guardar();
   }
 
+  // ------------------------- Proyectos y métodos de pago -------------------------
+  function organizacion() {
+    if (!vault.datos) return { proyectos: [], pagos: [], categorias: [] };
+    if (!vault.datos.organizacion) {
+      vault.datos.organizacion = { proyectos: [{ id: 'general', nombre: 'General', carpeta: 'General' }], pagos: PAGOS_INICIALES.map((p) => ({ ...p })) };
+      vault.guardar();
+    }
+    if (!vault.datos.organizacion.categorias) {
+      vault.datos.organizacion.categorias = Campos.CATEGORIAS_INICIALES.map((nombre) => ({ id: nombreCarpeta(nombre).toLowerCase(), nombre }));
+      vault.guardar();
+    }
+    return vault.datos.organizacion;
+  }
+  const nuevoId = () => crypto.randomBytes(5).toString('hex');
+  function proyectoDe(id) {
+    const o = organizacion();
+    return o.proyectos.find((p) => p.id === id) || o.proyectos[0];
+  }
+  function carpetaLibre(nombre, excepto) {
+    const base = nombreCarpeta(nombre);
+    const usadas = new Set(organizacion().proyectos.filter((p) => p !== excepto).map((p) => p.carpeta.toLowerCase()));
+    usadas.add('papelera');
+    let c = base, n = 2;
+    while (usadas.has(c.toLowerCase())) c = `${base} (${n++})`;
+    return c;
+  }
+  function dirDe(proyectoId, fecha) {
+    return path.join(carpeta, proyectoDe(proyectoId).carpeta, ...Formato.carpetaDe(fecha).split('/'));
+  }
+
+  // Versión anterior: los documentos estaban en AÑO/TRIMESTRE. Se pasan al primer proyecto.
+  function migrar() {
+    if (!vault.creada) return;
+    const primero = organizacion().proyectos[0];
+    for (const anio of fs.readdirSync(carpeta)) {
+      if (!/^\d{4}$/.test(anio) || !fs.statSync(path.join(carpeta, anio)).isDirectory()) continue;
+      for (const tri of fs.readdirSync(path.join(carpeta, anio))) {
+        const origen = path.join(carpeta, anio, tri);
+        const destino = path.join(carpeta, primero.carpeta, anio, tri);
+        fs.mkdirSync(destino, { recursive: true });
+        for (const f of fs.readdirSync(origen)) fs.renameSync(path.join(origen, f), path.join(destino, f));
+        fs.rmdirSync(origen);
+      }
+      fs.rmdirSync(path.join(carpeta, anio));
+    }
+  }
+  migrar();
+
   function configIA() {
     const a = ajustes();
     if (!a.ia || !a.ia.proveedor) return null;
@@ -245,7 +312,7 @@ async function crearServidores(opciones) {
     if (a.ia.claveSellada) {
       clave = Buffer.from(Formato.leerContenido(new Uint8Array(Buffer.from(a.ia.claveSellada, 'base64')), vault.claveSecreta)).toString('utf8');
     }
-    return { proveedor: a.ia.proveedor, modelo: a.ia.modelo, clave, nifPropio: a.nifPropio };
+    return { proveedor: a.ia.proveedor, modelo: a.ia.modelo, clave, nifPropio: a.nifPropio, categorias: organizacion().categorias.map((c) => c.nombre) };
   }
 
   const leyendo = new Set();
@@ -271,27 +338,48 @@ async function crearServidores(opciones) {
       if (!rutaActual || !vault.abierta) return null;
       const ia = { estado: error ? 'error' : 'leido', mensaje: error || undefined, quien: config.proveedor, cuando: new Date().toISOString() };
       if (error) return guardarDatos(rutaActual, { ia, revisado: false });
-      // Lo que no se ha podido leer: la app lo marcará para rellenarlo a mano.
-      ia.faltan = ['fecha', 'proveedor', 'nif', 'base', 'iva', 'total'].filter((k) => {
-        if (k === 'fecha') return !leido.fecha;
-        if (k === 'proveedor' || k === 'nif') return !leido[k];
-        return typeof leido[k] !== 'number';
-      });
-      const cambios = { ia, revisado: false, campos: { proveedor: leido.proveedor, nif: leido.nif, numero: leido.numero, base: leido.base, iva: leido.iva, total: leido.total } };
+      // Se rellena solo lo que está vacío (lo que el usuario escribió en el móvil se respeta).
+      const anteriores = Campos.limpiar(datos.campos);
+      const leidos = Campos.limpiar({ ...leido, pago: elegirPago(leido.pagoTipo, leido.ultimos4), categoria: elegirCategoria(leido.categoria) });
+      const campos = {};
+      for (const c of Campos.CAMPOS) campos[c.clave] = Campos.vacio(c, anteriores[c.clave]) ? leidos[c.clave] : anteriores[c.clave];
+      Campos.completar(campos);
+      // Lo que sigue vacío: la app lo marcará en rojo para rellenarlo a mano.
+      ia.faltan = Campos.CAMPOS.filter((c) => c.obligatoria && Campos.vacio(c, campos[c.clave])).map((c) => c.clave);
+      if (datos.fechaPorIA && !leido.fecha) ia.faltan.unshift('fecha');
+      const cambios = { ia, revisado: false, campos };
       if (datos.tipoPorIA && leido.tipo) { cambios.tipo = leido.tipo; cambios.tipoPorIA = false; }
       if (datos.fechaPorIA && leido.fecha) { cambios.fecha = leido.fecha; cambios.fechaPorIA = false; }
-      if (leido.proveedor && datos.nombre === datos.nombreAutomatico) cambios.nombre = leido.proveedor;
+      if ((campos.proveedor || campos.concepto) && datos.nombre === datos.nombreAutomatico) cambios.nombre = campos.proveedor || campos.concepto;
       return guardarDatos(rutaActual, cambios);
     } finally {
       leyendo.delete(id); ultimoCambio = Date.now();
     }
   }
 
-  // Con el modo IA, lee solo los documentos nuevos (uno detrás de otro).
+  /** Del tipo de pago leído (tarjeta, efectivo…) a uno de los métodos del usuario. */
+  function elegirPago(tipo, ultimos4) {
+    const pagos = organizacion().pagos;
+    if (ultimos4) {
+      const tarjeta = pagos.find((p) => p.tipo === 'tarjeta' && p.ultimos4 && p.ultimos4 === String(ultimos4));
+      if (tarjeta) return tarjeta.id;
+    }
+    const delTipo = pagos.filter((p) => p.tipo === tipo);
+    return delTipo.length === 1 ? delTipo[0].id : ''; // si hay varias tarjetas y no se sabe cuál, que elija el usuario
+  }
+
+  function elegirCategoria(nombre) {
+    const n = String(nombre || '').trim().toLowerCase();
+    const c = n && organizacion().categorias.find((x) => x.nombre.toLowerCase() === n);
+    return c ? c.id : '';
+  }
+
+  // Con lectura automática, lee solo los documentos nuevos (uno detrás de otro).
   function programarIA() {
     if (!vault.abierta || ajustes().modo !== 'ia' || !configIA()) return;
     for (const d of documentos()) {
-      if (d.danado || d.campos || d.ia || leyendo.has(d.id)) continue;
+      const completo = d.campos && Campos.CAMPOS.every((c) => !c.obligatoria || !Campos.vacio(c, d.campos[c.clave]));
+      if (d.danado || completo || d.ia || d.revisado || leyendo.has(d.id)) continue;
       leyendo.add(d.id);
       colaIA = colaIA.then(() => {
         leyendo.delete(d.id);
@@ -331,12 +419,14 @@ async function crearServidores(opciones) {
           tieneClave: !!(ajustes().ia && ajustes().ia.claveSellada)
         } : null,
         iaLocal,
-        proveedores: IA.PROVEEDORES
+        proveedores: IA.PROVEEDORES,
+        organizacion: vault.abierta ? organizacion() : null
       });
     }
     if (req.method === 'POST' && ruta === '/api/crear') {
       const { contrasena } = await leerJSON(req);
       const rescate = vault.crear(contrasena);
+      organizacion();
       programarExcel(0);
       return responder(res, 200, { rescate });
     }
@@ -403,7 +493,8 @@ async function crearServidores(opciones) {
       catch { return responder(res, 400, { error: 'Datos no válidos' }); }
       datos = limpiarDatos(datos, 'ordenador');
       const id = crypto.randomBytes(12).toString('hex');
-      guardarCaja(Formato.crearCaja(datos, new Uint8Array(contenido), vault.clavePublica), Formato.carpetaDe(datos.fecha), id);
+      datos.proyecto = proyectoDe(datos.proyecto).id;
+      guardarCaja(Formato.crearCaja(datos, new Uint8Array(contenido), vault.clavePublica), datos.proyecto, Formato.carpetaDe(datos.fecha), id);
       return responder(res, 200, { id });
     }
     if (req.method === 'POST' && ruta === '/api/ajustes') {
@@ -450,7 +541,8 @@ async function crearServidores(opciones) {
       const r = rutaDe(m[1]);
       if (!r) return responder(res, 404, { error: 'No existe' });
       const b = await leerJSON(req);
-      const cambios = { campos: limpiarCamposManual(b.campos), tipoPorIA: false, fechaPorIA: false };
+      const cambios = { campos: Campos.limpiar(b.campos), tipoPorIA: false, fechaPorIA: false };
+      if (organizacion().proyectos.some((p) => p.id === b.proyecto)) cambios.proyecto = b.proyecto;
       if (Formato.TIPOS[b.tipo]) cambios.tipo = b.tipo;
       if (/^\d{4}-\d{2}-\d{2}$/.test(b.fecha || '')) cambios.fecha = b.fecha;
       if (typeof b.nombre === 'string' && b.nombre.trim()) cambios.nombre = b.nombre.trim().slice(0, 120);
@@ -465,10 +557,83 @@ async function crearServidores(opciones) {
       if (datos && datos.ia && datos.ia.estado === 'error') return responder(res, 502, { error: datos.ia.mensaje });
       return responder(res, 200, { ok: true });
     }
+    if (req.method === 'POST' && ruta === '/api/proyectos') {
+      const { nombre } = await leerJSON(req);
+      if (!String(nombre || '').trim()) return responder(res, 400, { error: 'Escribe un nombre' });
+      const p = { id: nuevoId(), nombre: String(nombre).trim().slice(0, 60) };
+      p.carpeta = carpetaLibre(p.nombre);
+      organizacion().proyectos.push(p); vault.guardar(); marcarCambio();
+      return responder(res, 200, p);
+    }
+    if (req.method === 'POST' && (m = /^\/api\/proyectos\/([a-z0-9]+)\/renombrar$/.exec(ruta))) {
+      const { nombre } = await leerJSON(req);
+      const p = organizacion().proyectos.find((x) => x.id === m[1]);
+      if (!p) return responder(res, 404, { error: 'No existe' });
+      if (!String(nombre || '').trim()) return responder(res, 400, { error: 'Escribe un nombre' });
+      const nueva = carpetaLibre(nombre, p);
+      if (nueva !== p.carpeta && fs.existsSync(path.join(carpeta, p.carpeta))) fs.renameSync(path.join(carpeta, p.carpeta), path.join(carpeta, nueva));
+      p.nombre = String(nombre).trim().slice(0, 60); p.carpeta = nueva;
+      vault.guardar(); cacheDatos.clear(); marcarCambio();
+      return responder(res, 200, p);
+    }
+    if (req.method === 'POST' && (m = /^\/api\/proyectos\/([a-z0-9]+)\/borrar$/.exec(ruta))) {
+      const o = organizacion();
+      const p = o.proyectos.find((x) => x.id === m[1]);
+      if (!p) return responder(res, 404, { error: 'No existe' });
+      if (o.proyectos.length === 1) return responder(res, 400, { error: 'Tiene que quedar al menos un proyecto' });
+      if (listarConProyecto().some((a) => a.proyecto === p.id)) return responder(res, 400, { error: 'Este proyecto tiene documentos. Pásalos antes a otro proyecto (botón ✏️ Datos).' });
+      o.proyectos = o.proyectos.filter((x) => x !== p);
+      fs.rmSync(path.join(carpeta, p.carpeta), { recursive: true, force: true }); // solo quedan carpetas vacías
+      vault.guardar(); marcarCambio();
+      return responder(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && (ruta === '/api/pagos' || (m = /^\/api\/pagos\/([a-z0-9-]+)$/.exec(ruta)))) {
+      const b = await leerJSON(req);
+      const nombre = String(b.nombre || '').trim().slice(0, 60);
+      if (!nombre) return responder(res, 400, { error: 'Escribe un nombre' });
+      const tipo = Campos.TIPOS_PAGO[b.tipo] ? b.tipo : 'otro';
+      const ultimos4 = /^\d{4}$/.test(String(b.ultimos4 || '')) ? String(b.ultimos4) : undefined;
+      const o = organizacion();
+      let pago;
+      if (ruta === '/api/pagos') { pago = { id: nuevoId(), nombre, tipo, ultimos4 }; o.pagos.push(pago); }
+      else {
+        pago = o.pagos.find((x) => x.id === m[1]);
+        if (!pago) return responder(res, 404, { error: 'No existe' });
+        Object.assign(pago, { nombre, tipo, ultimos4 });
+      }
+      vault.guardar(); marcarCambio();
+      return responder(res, 200, pago);
+    }
+    if (req.method === 'POST' && (m = /^\/api\/pagos\/([a-z0-9-]+)\/borrar$/.exec(ruta))) {
+      const o = organizacion();
+      o.pagos = o.pagos.filter((x) => x.id !== m[1]);
+      vault.guardar(); marcarCambio();
+      return responder(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && (ruta === '/api/categorias' || (m = /^\/api\/categorias\/([a-z0-9-]+)$/.exec(ruta)))) {
+      const nombre = String((await leerJSON(req)).nombre || '').trim().slice(0, 60);
+      if (!nombre) return responder(res, 400, { error: 'Escribe un nombre' });
+      const o = organizacion();
+      let cat;
+      if (ruta === '/api/categorias') { cat = { id: nuevoId(), nombre }; o.categorias.push(cat); }
+      else {
+        cat = o.categorias.find((x) => x.id === m[1]);
+        if (!cat) return responder(res, 404, { error: 'No existe' });
+        cat.nombre = nombre;
+      }
+      vault.guardar(); marcarCambio();
+      return responder(res, 200, cat);
+    }
+    if (req.method === 'POST' && (m = /^\/api\/categorias\/([a-z0-9-]+)\/borrar$/.exec(ruta))) {
+      const o = organizacion();
+      o.categorias = o.categorias.filter((x) => x.id !== m[1]);
+      vault.guardar(); marcarCambio();
+      return responder(res, 200, { ok: true });
+    }
     if (req.method === 'POST' && ruta === '/api/abrir-excel') {
       const destino = path.join(carpeta, NOMBRE_EXCEL);
       if (!opciones.abrirArchivo) return responder(res, 501, { error: 'No disponible' });
-      if (!fs.existsSync(destino)) await crearExcel(documentos(), carpeta);
+      if (!fs.existsSync(destino)) await crearExcel(documentos(), carpeta, organizacion());
       const fallo = await opciones.abrirArchivo(destino);
       return fallo ? responder(res, 500, { error: 'No se ha podido abrir el Excel. ¿Tienes Excel, LibreOffice o Numbers instalado?' }) : responder(res, 200, { ok: true });
     }
@@ -483,6 +648,17 @@ async function crearServidores(opciones) {
       return responder(res, 200, { ok: true });
     }
     return responder(res, 404, { error: 'No existe' });
+  }
+
+  // Lo que el móvil necesita saber para enseñar el formulario.
+  function paraMovil() {
+    const o = organizacion();
+    return {
+      modo: ajustes().modo === 'ia' ? 'ia' : 'manual',
+      proyectos: o.proyectos.map(({ id, nombre }) => ({ id, nombre })),
+      pagos: o.pagos.map(({ id, nombre, tipo }) => ({ id, nombre, tipo })),
+      categorias: o.categorias.map(({ id, nombre }) => ({ id, nombre }))
+    };
   }
 
   // -------------------------- Buzón del móvil (wifi de casa) --------------------------
@@ -507,11 +683,11 @@ async function crearServidores(opciones) {
       codigoEmparejar = null; // un solo uso
       const { movil, token } = vault.anadirMovil(nombre);
       ultimoCambio = Date.now();
-      return responder(res, 200, { token, id: movil.id, modo: ajustes().modo === 'ia' ? 'ia' : 'manual' });
+      return responder(res, 200, { token, id: movil.id, ...paraMovil() });
     }
     const movil = vault.movilDeToken(req.headers['x-caja-token']);
     if (req.method === 'GET' && ruta === '/api/hola') {
-      return movil ? responder(res, 200, { ok: true, modo: ajustes().modo === 'ia' ? 'ia' : 'manual' }) : responder(res, 401, { error: 'Este móvil ya no está conectado' });
+      return movil ? responder(res, 200, { ok: true, ...paraMovil() }) : responder(res, 401, { error: 'Este móvil ya no está conectado' });
     }
     if (req.method === 'POST' && ruta === '/api/subir') {
       if (!movil) return responder(res, 401, { error: 'Este móvil ya no está conectado' });
@@ -520,7 +696,7 @@ async function crearServidores(opciones) {
       if (!/^[a-f0-9]{24,40}$/.test(id) || !/^\d{4}\/T[1-4]$/.test(carpetaRel)) return responder(res, 400, { error: 'Petición no válida' });
       const bytes = await leerCuerpo(req);
       if (!Formato.esCaja(new Uint8Array(bytes))) return responder(res, 400, { error: 'No es un documento cifrado' });
-      guardarCaja(bytes, carpetaRel, id);
+      guardarCaja(bytes, String(req.headers['x-caja-proyecto'] || ''), carpetaRel, id);
       return responder(res, 200, { ok: true });
     }
     return responder(res, 404, { error: 'No existe' });
