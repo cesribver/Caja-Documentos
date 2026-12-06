@@ -33,6 +33,8 @@ jobs:
         run: npx electron-builder --publish never ${{ matrix.os == 'macos-latest' && '--mac --x64 --arm64' || '--win' }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          # Firma ad-hoc (sin certificado ni secretos): también en las propuestas de cambios.
+          CSC_FOR_PULL_REQUEST: 'true'
       - name: Comprobar la firma del Mac
         if: matrix.os == 'macos-latest'
         run: |
