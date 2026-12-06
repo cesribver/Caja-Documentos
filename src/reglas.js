@@ -13,7 +13,7 @@ function quitarTildes(t) { return t.normalize('NFD').replace(/[̀-ͯ]/g, ''); }
 
 // ------------------------------- Importes -------------------------------
 // 1.234,56 · 1234,56 · 1234.56 · 12,5 € (los porcentajes no cuentan)
-const RE_IMPORTE = /(?<![\d.,])(-?\d{1,3}(?:[.\s]\d{3})+|-?\d+)\s?[,.](\d{2})(?![\d%])(?!\s?%)/g;
+const RE_IMPORTE = /(?<![\d.,])(-?\d{1,3}(?:[.\s]\d{3})+|-?\d+)\s?[,.]\s{0,3}(\d{2})(?![\d%])(?!\s?%)/g;
 
 function importes(linea) {
   const salida = [];

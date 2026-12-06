@@ -8,18 +8,20 @@ Proyecto gratuito y sin ánimo de lucro.
 
 1. **En el ordenador** instalas Caja Documentos. La primera vez eliges una contraseña y el programa te da una **hoja de rescate** para imprimir (sirve para recuperar todo si olvidas la contraseña).
 2. Pulsas **«📱 Conectar el móvil»** y escaneas el código QR con la cámara del móvil (los dos en la misma wifi).
-3. En el móvil pulsas **«Hacer foto»**, eliges qué es (factura recibida, factura emitida, ticket u otro) y **Guardar**. La foto se convierte en PDF y se cierra con candado **en el propio móvil**, antes de enviarse.
-4. El móvil muestra **«⏳ Pendiente»** y, cuando llega, **«✅ Guardado en tu ordenador»**.
+3. El móvil te enseña cómo **poner el icono de Caja Documentos en la pantalla de inicio** (en iPhone: Compartir ⬆️ → «Añadir a pantalla de inicio»; en Android: menú ⋮ → «Añadir a pantalla de inicio»). A partir de ahí lo abres desde el icono.
+4. En el móvil pulsas **«Hacer foto»**, eliges qué es (factura recibida, factura emitida, ticket u otro) y **Guardar**. La foto se convierte en PDF y se cierra con candado **en el propio móvil**, antes de enviarse.
+5. El móvil muestra **«⏳ Pendiente»** y, cuando llega, **«✅ Guardado en tu ordenador»**.
 
 ## Los datos de cada factura: a mano o con IA
 
 La primera vez, el programa pregunta cómo quieres rellenar el proveedor, el NIF, la base, el IVA y el total (se puede cambiar en **⚙️ Ajustes**):
 
+- **⚡ Lectura rápida (recomendada):** el ordenador lee la foto con el lector de texto que ya trae (Windows o Mac), sin instalar nada y sin enviar nada a internet. Saca fecha, proveedor, NIF, número, base, IVA y total. **Lo que no consigue leer lo marca en rojo** («⚠️ Falta: …») para que lo rellenes tú.
 - **✍️ A mano:** los escribes en el móvil al hacer la foto (es opcional) o después, en el ordenador, con **✏️ Datos**.
 - **🖥️ IA en este ordenador:** gratis y privada. Usa [Ollama](https://ollama.com); el asistente te guía para instalarlo y descarga la IA con un clic. Necesita un ordenador potente y solo lee fotos.
 - **🌐 IA en internet (Claude, ChatGPT o Gemini):** el asistente te lleva a la página para crear tu clave de acceso y la comprueba con el botón **Probar**. Cuesta céntimos por factura y los pagas tú a esa empresa. **El documento se envía a esa empresa para leerlo.** La clave se guarda cifrada.
 
-Con IA, cada documento nuevo se lee solo al llegar al ordenador (también la fecha y el tipo, si no los elegiste en el móvil). Siempre puedes corregir los datos con **✏️ Datos**.
+Con lectura rápida o IA, cada documento nuevo se lee solo al llegar al ordenador (también la fecha y el tipo, si no los elegiste en el móvil). Siempre puedes corregir los datos con **✏️ Datos**.
 
 Los documentos se guardan en `Documentos/Caja Documentos/AÑO/TRIMESTRE/` y se ven desde el programa. En esa misma carpeta está **«Resumen de documentos.xlsx»**, un Excel con la lista de todos los documentos y sus datos (proveedor, NIF, base, IVA, total) que se actualiza solo cada vez que llega o cambia uno. La hoja «Resumen» suma, por trimestre, la base y el IVA de las facturas recibidas y emitidas.
 
