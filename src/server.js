@@ -22,9 +22,9 @@ const Campos = require('../public/shared/campos.js');
 
 const PUBLICO = path.join(__dirname, '..', 'public');
 const NACL = require.resolve('tweetnacl/nacl-fast.min.js');
-// La página del móvil se guarda en el móvil una semana, para que abra aunque el ordenador esté apagado o lejos.
+// La página del móvil se guarda en el móvil (un año), para que abra aunque el ordenador esté apagado o lejos.
 // (Si la app se actualiza, el móvil lo nota la próxima vez que conecte y recarga la página.)
-const CACHE_MOVIL = 'public, max-age=604800';
+const CACHE_MOVIL = 'public, max-age=31536000';
 function versionPaginaMovil() {
   const h = require('crypto').createHash('sha256');
   const archivos = (d) => fs.readdirSync(d).sort().map((f) => path.join(d, f)).filter((f) => fs.statSync(f).isFile());
