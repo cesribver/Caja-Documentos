@@ -100,14 +100,14 @@ async function leerImagen(bytes) {
     let salida;
     if (process.platform === 'darwin') {
       try { salida = await ejecutar('/usr/bin/osascript', ['-l', 'JavaScript', '-e', SCRIPT_MAC, ruta]); }
-      catch (e) { throw paraUsuario('Este Mac no ha podido leer la foto (hace falta macOS 10.15 o más nuevo).'); }
+      catch (e) { throw Object.assign(paraUsuario('Este Mac no ha podido leer la foto (hace falta macOS 10.15 o más nuevo).'), { detalle: (e.errores || '') + (e.salida || '') }); }
     } else {
       const codificado = Buffer.from(SCRIPT_WINDOWS, 'utf16le').toString('base64');
       try {
         salida = await ejecutar('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', codificado], { CAJA_OCR_IMAGEN: ruta });
       } catch (e) {
         if (/SIN-IDIOMA/.test(e.salida || '')) throw paraUsuario('Windows no tiene instalado el reconocimiento de texto en español. Ve a Configuración → Hora e idioma → Idioma y añade «Español».');
-        throw paraUsuario('Windows no ha podido leer la foto.');
+        throw Object.assign(paraUsuario('Windows no ha podido leer la foto.'), { detalle: (e.errores || '') + (e.salida || '') });
       }
     }
     const inicio = salida.indexOf('[');

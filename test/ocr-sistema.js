@@ -21,4 +21,4 @@ const IA = require('../src/ia');
   if (!/FERRETER/i.test(d.proveedor)) fallos.push('proveedor');
   if (fallos.length) { console.error('No se ha leído bien: ' + fallos.join(', ')); process.exit(1); }
   console.log('Lectura rápida: OK');
-})().catch((e) => { console.error(e); process.exit(1); });
+})().catch((e) => { console.error(e, e.detalle || ''); process.exit(1); });
