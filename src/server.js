@@ -28,6 +28,34 @@ const TIPOS_MIME = {
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png'
 };
+/** Carpetas de nubes que ya sincronizan en este ordenador (Proton Drive primero). */
+function carpetasNube(casa = os.homedir()) {
+  const salida = [];
+  // Dentro de la carpeta de la nube, la que se sincroniza ("My files", "Mi unidad"…), si la hay.
+  const dentro = (ruta) => {
+    const dirs = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(d, e.name)); } catch { return []; } };
+    const buena = (d) => /^(my files|mis archivos|my drive|mi unidad)$/i.test(path.basename(d));
+    return dirs(ruta).find(buena) || dirs(ruta).flatMap(dirs).find(buena) || ruta;
+  };
+  const mirar = (dir, nombre, ruta) => { if (fs.existsSync(ruta) && fs.statSync(ruta).isDirectory()) salida.push({ nombre, ruta: dentro(ruta) }); };
+  const nombres = [[/^ProtonDrive/i, 'Proton Drive'], [/^Proton Drive/i, 'Proton Drive'], [/^GoogleDrive/i, 'Google Drive'], [/^OneDrive/i, 'OneDrive'], [/^Dropbox/i, 'Dropbox'], [/^iCloudDrive$/i, 'iCloud Drive']];
+  const buscarEn = (dir) => {
+    if (!fs.existsSync(dir)) return;
+    for (const f of fs.readdirSync(dir)) {
+      const n = nombres.find(([re]) => re.test(f));
+      if (!n) continue;
+      const m = /-(.+?)(?:-folder)?$/.exec(f);
+      mirar(dir, n[1] + (m && m[1].trim() ? ' (' + m[1].trim() + ')' : ''), path.join(dir, f));
+    }
+  };
+  buscarEn(path.join(casa, 'Library', 'CloudStorage')); // Mac
+  buscarEn(casa); // Windows (y Dropbox en Mac)
+  mirar(casa, 'iCloud Drive', path.join(casa, 'Library', 'Mobile Documents', 'com~apple~CloudDocs'));
+  const vistos = new Set();
+  return salida.filter((c) => !vistos.has(c.ruta) && vistos.add(c.ruta))
+    .sort((a, b) => (b.nombre.startsWith('Proton') ? 1 : 0) - (a.nombre.startsWith('Proton') ? 1 : 0));
+}
+
 const MIME_PERMITIDOS = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic'];
 
 function ipDeCasa() {
@@ -156,8 +184,9 @@ async function crearServidores(opciones) {
     clearTimeout(temporizadorExcel);
     temporizadorExcel = setTimeout(() => {
       if (!vault.abierta) return;
-      crearExcel(documentos(), carpeta, organizacion()).then(() => {
+      crearExcel(documentos(), carpeta, organizacion()).then((ruta) => {
         excel = { actualizado: new Date().toISOString(), error: null };
+        copiarExcel(ruta);
       }).catch((e) => {
         excel = { actualizado: excel.actualizado, error: 'No se ha podido actualizar el Excel. Si lo tienes abierto, ciérralo.' };
         if (!['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) console.error(e);
@@ -165,6 +194,19 @@ async function crearServidores(opciones) {
       });
     }, espera);
     if (temporizadorExcel.unref) temporizadorExcel.unref();
+  }
+
+  // Copia del Excel en otra carpeta (p. ej. la de Proton Drive, que lo sube a la nube).
+  function copiaExcel() { return (vault.datos && vault.datos.copiaExcel) || ''; }
+  function copiarExcel(ruta) {
+    const destino = copiaExcel();
+    if (!destino) return;
+    try {
+      fs.mkdirSync(destino, { recursive: true });
+      fs.copyFileSync(ruta, path.join(destino, NOMBRE_EXCEL));
+    } catch (e) {
+      excel.error = 'No se ha podido copiar el Excel a ' + destino + '. ¿Está conectada esa carpeta?';
+    }
   }
 
   const rutaDe = (id) => {
@@ -447,7 +489,7 @@ async function crearServidores(opciones) {
         creada: vault.creada, abierta: vault.abierta, carpeta,
         moviles: vault.creada ? vault.datos.moviles.map(({ id, nombre, desde }) => ({ id, nombre, desde })) : [],
         ultimoCambio,
-        excel: { ...excel, puedeAbrir: !!opciones.abrirArchivo },
+        excel: { ...excel, puedeAbrir: !!opciones.abrirArchivo, copia: vault.creada ? copiaExcel() : '', puedeElegir: !!opciones.elegirCarpeta },
         ajustes: vault.creada ? {
           modo: ajustes().modo,
           nifPropio: ajustes().nifPropio || '',
@@ -702,6 +744,25 @@ async function crearServidores(opciones) {
       vault.guardar(); marcarCambio();
       return responder(res, 200, { ok: true });
     }
+    if (req.method === 'GET' && ruta === '/api/excel/nubes') {
+      return responder(res, 200, { nubes: carpetasNube(opciones.casa) });
+    }
+    if (req.method === 'POST' && ruta === '/api/excel/elegir') {
+      if (!opciones.elegirCarpeta) return responder(res, 501, { error: 'No disponible' });
+      return responder(res, 200, { ruta: (await opciones.elegirCarpeta()) || '' });
+    }
+    if (req.method === 'POST' && ruta === '/api/excel/copia') {
+      let { ruta: destino, subcarpeta } = await leerJSON(req);
+      destino = String(destino || '');
+      if (destino) {
+        if (!path.isAbsolute(destino) || !fs.existsSync(destino) || !fs.statSync(destino).isDirectory()) return responder(res, 400, { error: 'Esa carpeta no existe' });
+        if (subcarpeta) destino = path.join(destino, 'Caja Documentos');
+      }
+      vault.datos.copiaExcel = destino;
+      vault.guardar();
+      programarExcel(0);
+      return responder(res, 200, { copia: destino });
+    }
     if (req.method === 'POST' && ruta === '/api/abrir-excel') {
       const destino = path.join(carpeta, NOMBRE_EXCEL);
       if (!opciones.abrirArchivo) return responder(res, 501, { error: 'No disponible' });
@@ -815,4 +876,4 @@ async function crearServidores(opciones) {
   };
 }
 
-module.exports = { crearServidores };
+module.exports = { carpetasNube, crearServidores };

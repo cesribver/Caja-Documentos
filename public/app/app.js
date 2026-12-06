@@ -107,6 +107,7 @@
       if (e.organizacion) estado.org = e.organizacion;
       pintarFiltros();
       pintarLista();
+      intentarVer();
     });
   }
 
@@ -590,6 +591,9 @@
   // ---------- Excel ----------
   function pintarExcel(x) {
     if (!x) return;
+    estado.excel = x;
+    $('excel-copia-texto').textContent = x.copia ? '☁️ Se copia también en: ' + x.copia : '';
+    $('boton-copia-excel').textContent = x.copia ? 'Cambiar' : '☁️ Guardar una copia del Excel en Proton Drive u otra nube';
     $('boton-excel').hidden = !x.puedeAbrir;
     $('excel-error').textContent = x.error || '';
   }
@@ -845,6 +849,68 @@
     $('dialogo-organizar').showModal();
   });
   $('cerrar-organizar').addEventListener('click', function () { $('dialogo-organizar').close(); });
+
+  // ---------- Copia del Excel en la nube ----------
+  function pintarCopia() {
+    var x = estado.excel || {};
+    $('estado-copia').textContent = x.copia ? '✅ Ahora se copia en: ' + x.copia : 'Ahora no se guarda ninguna copia.';
+    $('quitar-copia-excel').hidden = !x.copia;
+    $('elegir-carpeta-excel').hidden = !x.puedeElegir;
+    return api('/api/excel/nubes').then(function (r) {
+      var cont = $('nubes'); cont.textContent = '';
+      r.nubes.forEach(function (n) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'tipo-boton';
+        b.textContent = '☁️ Usar ' + n.nombre;
+        b.title = n.ruta;
+        b.setAttribute('aria-pressed', String(!!x.copia && x.copia.indexOf(n.ruta) === 0));
+        b.addEventListener('click', function () { guardarCopia(n.ruta, true); });
+        cont.appendChild(b);
+      });
+      $('sin-proton').hidden = r.nubes.some(function (n) { return /^Proton/.test(n.nombre); });
+    });
+  }
+  function guardarCopia(ruta, subcarpeta) {
+    $('excel-copia-error').textContent = '';
+    return api('/api/excel/copia', { json: { ruta: ruta, subcarpeta: subcarpeta } })
+      .then(function () { return api('/api/estado'); })
+      .then(function (e) { pintarExcel(e.excel); return pintarCopia(); })
+      .catch(function (e) { $('excel-copia-error').textContent = e.message; });
+  }
+  $('boton-copia-excel').addEventListener('click', function () {
+    $('excel-copia-error').textContent = '';
+    pintarCopia();
+    $('dialogo-excel').showModal();
+  });
+  $('buscar-nubes').addEventListener('click', pintarCopia);
+  $('descargar-proton').addEventListener('click', function () { window.open('https://proton.me/drive/download', '_blank'); });
+  $('elegir-carpeta-excel').addEventListener('click', function () {
+    api('/api/excel/elegir', { metodo: 'POST' }).then(function (r) { if (r.ruta) return guardarCopia(r.ruta, false); })
+      .catch(function (e) { $('excel-copia-error').textContent = e.message; });
+  });
+  $('quitar-copia-excel').addEventListener('click', function () { guardarCopia('', false); });
+  $('cerrar-excel').addEventListener('click', function () { $('dialogo-excel').close(); });
+
+  // ---------- Enlaces «📄 Ver» del Excel ----------
+  // La app de escritorio llama a cajaVer(id) cuando se pulsa un enlace caja-documentos://ver/ID.
+  window.cajaVer = function (id) {
+    if (!/^[a-f0-9]{16,40}$/.test(String(id))) return;
+    estado.verPendiente = id;
+    $('aviso-ver').hidden = false;
+    if (!$('pantalla-principal').hidden) cargarDocumentos();
+  };
+  function intentarVer() {
+    var id = estado.verPendiente;
+    if (!id || $('pantalla-principal').hidden) return;
+    estado.verPendiente = null;
+    $('aviso-ver').hidden = true;
+    var d = estado.documentos.filter(function (x) { return x.id === id; })[0];
+    if (!d) { $('excel-error').textContent = 'No encuentro ese documento en tu caja: puede que lo hayas quitado.'; return; }
+    document.querySelectorAll('dialog[open]').forEach(function (x) { if (x.id !== 'dialogo-ajustes') x.close(); });
+    entrar(d.proyecto);
+    abrirDatos(d);
+    if (!d.danado) verDocumento(d.id);
+  }
 
   iniciar();
 })();

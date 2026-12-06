@@ -158,3 +158,8 @@ dialog h3 { margin: 1.2rem 0 .2rem; }
 .lista-adjuntos li { display: flex; align-items: center; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid #ece9e2; }
 .lista-adjuntos li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc .clip { color: var(--suave); font-size: .85rem; font-weight: 600; margin-left: .4rem; }
+.nubes { display: flex; flex-direction: column; gap: .5rem; margin: .6rem 0; }
+.nubes .tipo-boton { text-align: left; }
+.estado-copia { font-weight: 600; word-break: break-all; }
+.aviso-ver { background: #eef4ff; border: 1px solid #c9d8f5; border-radius: 12px; padding: .7rem .9rem; }
+.pie .enlace { font-size: .85rem; margin-top: .3rem; }

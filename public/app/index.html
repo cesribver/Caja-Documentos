@@ -53,6 +53,7 @@
     <div class="tarjeta estrecha">
       <div class="logo" aria-hidden="true">🔒</div>
       <h1>Tu caja está cerrada</h1>
+      <p class="aviso-ver" id="aviso-ver" hidden>📄 Escribe tu contraseña para ver el documento que has pedido desde el Excel.</p>
       <form id="form-abrir">
         <label>Contraseña
           <input type="password" id="abrir-contrasena" autocomplete="current-password" required>
@@ -125,7 +126,9 @@
       </div>
       <p class="error" id="excel-error" role="status"></p>
       <p class="pie">Tus documentos están cifrados en: <span id="carpeta"></span><br>
-        La lista se guarda también en el Excel «Resumen de documentos.xlsx» de esa carpeta, que se actualiza solo.</p>
+        La lista se guarda también en el Excel «Resumen de documentos.xlsx» de esa carpeta, que se actualiza solo.<br>
+        <span id="excel-copia-texto"></span>
+        <button class="enlace" id="boton-copia-excel" type="button">☁️ Guardar una copia del Excel en Proton Drive u otra nube</button></p>
     </section>
     <input type="file" id="selector-archivos" accept="application/pdf,image/*" multiple hidden>
     <input type="file" id="selector-adjuntos" multiple hidden>
@@ -236,6 +239,31 @@
 
     <p class="error" id="organizar-error" role="alert"></p>
     <div class="fila derecha"><button class="boton principal" id="cerrar-organizar" type="button">Hecho</button></div>
+  </dialog>
+
+  <!-- Ventana: copia del Excel en la nube -->
+  <dialog id="dialogo-excel">
+    <h2>☁️ Copia del Excel en la nube</h2>
+    <p>El Excel se guarda siempre en tu carpeta de Caja Documentos. Además, la app puede dejar una <strong>copia</strong> en la carpeta de <strong>Proton Drive</strong> (u otra nube) de este ordenador, y se subirá sola cada vez que cambie.</p>
+    <p class="estado-copia" id="estado-copia"></p>
+    <div id="nubes" class="nubes"></div>
+    <div id="sin-proton" class="panel" hidden>
+      <p><strong>¿Aún no tienes Proton Drive en este ordenador?</strong></p>
+      <ol class="pasos">
+        <li>Pulsa <button class="boton pequeno" type="button" id="descargar-proton">Descargar Proton Drive</button> e instálalo.</li>
+        <li>Ábrelo e inicia sesión con tu cuenta de Proton.</li>
+        <li>Vuelve aquí y pulsa <button class="boton pequeno" type="button" id="buscar-nubes">Buscar otra vez</button></li>
+      </ol>
+    </div>
+    <p class="nota">El Excel no lleva candado de Caja Documentos (para poder abrirlo con Excel). Proton Drive lo guarda cifrado; otras nubes pueden ver su contenido. Los documentos (.caja) nunca se copian.</p>
+    <p class="error" id="excel-copia-error" role="alert"></p>
+    <div class="fila entre">
+      <div class="fila">
+        <button class="boton" id="elegir-carpeta-excel" type="button">📁 Elegir otra carpeta…</button>
+        <button class="boton suave" id="quitar-copia-excel" type="button">Dejar de copiar</button>
+      </div>
+      <button class="boton principal" id="cerrar-excel" type="button">Hecho</button>
+    </div>
   </dialog>
 
   <!-- Ventana: ajustes y asistente de IA -->

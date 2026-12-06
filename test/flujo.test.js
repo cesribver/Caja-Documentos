@@ -28,7 +28,11 @@ test('formato: cifra y descifra', () => {
 
 test('flujo completo en el navegador', { skip: !chromium }, async () => {
   const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'caja-'));
-  const s = await crearServidores({ carpetaDocumentos: carpeta, puertoMovil: 0 });
+  // Una "casa" de mentira con Proton Drive instalado (como en un Mac)
+  const casa = fs.mkdtempSync(path.join(os.tmpdir(), 'casa-'));
+  const proton = path.join(casa, 'Library', 'CloudStorage', 'ProtonDrive-cesar@proton.me-folder');
+  fs.mkdirSync(proton, { recursive: true });
+  const s = await crearServidores({ carpetaDocumentos: carpeta, puertoMovil: 0, casa });
   const navegador = await chromium.launch();
   try {
     // ---- Ordenador: crear la caja ----
@@ -264,21 +268,53 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
       if (!fs.existsSync(rutaExcel)) continue;
       const l = await leerExcel().catch(() => null);
       const bar = l && l.getWorksheet('Bar Pepe');
-      if (bar && bar.rowCount === 2 && bar.getRow(2).getCell(5).value === 'Eléctrica del Sur') { libro = l; break; }
+      if (bar && bar.rowCount === 2 && bar.getRow(2).getCell(6).value === 'Eléctrica del Sur') { libro = l; break; }
     }
     assert.ok(libro, 'el Excel debe tener la hoja «Bar Pepe» con el recibo de la luz');
     assert.deepStrictEqual(libro.worksheets.map((h) => h.name), ['Resumen', 'Bar Pepe', 'Reformas', 'Léeme']);
     const cabeceras = libro.getWorksheet('Reformas').getRow(1).values.slice(1);
-    assert.deepStrictEqual(cabeceras.slice(4, 14), ['Proveedor', 'Concepto', 'Descripción', 'Categoría', 'Nº de factura', 'Método de pago', 'Importe sin IVA', 'IVA (%)', 'Importe total', 'Notas']);
+    assert.deepStrictEqual(cabeceras.slice(5, 15), ['Proveedor', 'Concepto', 'Descripción', 'Categoría', 'Nº de factura', 'Método de pago', 'Importe sin IVA', 'IVA (%)', 'Importe total', 'Notas']);
     const luz = libro.getWorksheet('Bar Pepe').getRow(2).values;
-    assert.deepStrictEqual([luz[5], luz[11], luz[12], luz[13], luz[14], luz[16]], ['Eléctrica del Sur', 45.79, 21, 55.4, 'Recibo de la luz', 1]);
+    assert.deepStrictEqual([luz[6], luz[12], luz[13], luz[14], luz[15], luz[17]], ['Eléctrica del Sur', 45.79, 21, 55.4, 'Recibo de la luz', 1]);
     const ferreteria = libro.getWorksheet('Reformas').getRow(2).values;
-    assert.deepStrictEqual([ferreteria[5], ferreteria[6], ferreteria[8], ferreteria[10], ferreteria[13], ferreteria[16]], ['Ferretería López', 'Material de obra', 'Material', 'Visa BBVA ····1234', 121, 2]);
+    assert.deepStrictEqual([ferreteria[6], ferreteria[7], ferreteria[9], ferreteria[11], ferreteria[14], ferreteria[17]], ['Ferretería López', 'Material de obra', 'Material', 'Visa BBVA ····1234', 121, 2]);
     assert.strictEqual(libro.getWorksheet('Reformas').rowCount, 3, 'la ferretería y el ticket enviado con la caja cerrada');
+    // Enlace «📄 Ver» que abre la app con ese documento
+    const enlace = ferreteria[1];
+    assert.strictEqual(enlace.text, '📄 Ver (3)', 'la factura y sus 2 documentos más');
+    assert.strictEqual(enlace.hyperlink, 'caja-documentos://ver/' + id);
+    await pc.evaluate((x) => window.cajaVer(x), id);
+    await pc.waitForSelector('#dialogo-datos[open]');
+    assert.strictEqual(await pc.inputValue('#c-proveedor'), 'Ferretería López');
+    assert.strictEqual(await pc.$$eval('#lista-adjuntos li', (l) => l.length), 2);
+    await pc.click('#datos-cancelar');
     const textoResumen = [];
     libro.getWorksheet('Resumen').eachRow((f) => textoResumen.push(f.values.slice(1).join('|')));
     assert.ok(textoResumen.some((t) => t.startsWith('Visa BBVA ····1234|||1|||121')), textoResumen.join('\n'));
     assert.ok(textoResumen.some((t) => t.startsWith('Bar Pepe|2026|3.º (jul-sep)|1|45.79|9.61|55.4')), textoResumen.join('\n'));
+
+    // ---- Copia del Excel en Proton Drive ----
+    await pc.click('#boton-copia-excel');
+    await pc.waitForSelector('#dialogo-excel[open]');
+    assert.ok(await pc.isHidden('#sin-proton'), 'Proton Drive está instalado');
+    await pc.click('#nubes .tipo-boton:has-text("Proton Drive (cesar@proton.me)")');
+    await pc.waitForFunction(() => /Ahora se copia en/.test(document.getElementById('estado-copia').textContent));
+    const copia = path.join(proton, 'Caja Documentos', 'Resumen de documentos.xlsx');
+    for (let i = 0; i < 40 && !fs.existsSync(copia); i++) await new Promise((ok) => setTimeout(ok, 250));
+    assert.ok(fs.existsSync(copia), 'la copia está en Proton Drive');
+    await pc.screenshot({ path: path.join(__dirname, '..', '.tmp', 'excel-nube.png') }).catch(() => {});
+    await pc.click('#cerrar-excel');
+
+    // Con la caja cerrada, el enlace pide la contraseña y después enseña el documento
+    await pc.click('#boton-cerrar');
+    await pc.waitForSelector('#pantalla-cerrada:not([hidden])');
+    await pc.evaluate((x) => window.cajaVer(x), id);
+    assert.ok(await pc.isVisible('#aviso-ver'));
+    await pc.fill('#abrir-contrasena', 'otra-contraseña');
+    await pc.click('#form-abrir button[type=submit]');
+    await pc.waitForSelector('#dialogo-datos[open]');
+    assert.strictEqual(await pc.inputValue('#c-proveedor'), 'Ferretería López');
+    await pc.click('#datos-cancelar');
 
     await pc.screenshot({ path: path.join(__dirname, '..', '.tmp', 'pc.png') }).catch(() => {});
     await movil.screenshot({ path: path.join(__dirname, '..', '.tmp', 'movil.png') }).catch(() => {});

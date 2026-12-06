@@ -51,6 +51,14 @@
     "linux": {
       "target": "AppImage",
       "artifactName": "Caja-Documentos-Linux.${ext}"
-    }
+    },
+    "protocols": [
+      {
+        "name": "Caja Documentos",
+        "schemes": [
+          "caja-documentos"
+        ]
+      }
+    ]
   }
 }

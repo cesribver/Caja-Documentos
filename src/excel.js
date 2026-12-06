@@ -11,6 +11,7 @@ const Formato = require('../public/shared/caja-formato.js');
 const Campos = require('../public/shared/campos.js');
 
 const NOMBRE = 'Resumen de documentos.xlsx';
+const ENLACE = 'caja-documentos://ver/';
 const EUROS = '#,##0.00 "€"';
 const PORCENTAJE = '0.##" %"';
 const TRIMESTRES = { T1: '1.º (ene-mar)', T2: '2.º (abr-jun)', T3: '3.º (jul-sep)', T4: '4.º (oct-dic)' };
@@ -85,6 +86,7 @@ async function crearExcel(documentos, carpeta, organizacion) {
   for (const p of proyectos) {
     const hoja = libro.addWorksheet(nombreHoja(p.nombre, usados));
     hoja.columns = [
+      { header: 'Documento', key: 'ver', width: 11 },
       { header: 'Fecha', key: 'fecha', width: 12, style: { numFmt: 'dd/mm/yyyy' } },
       { header: 'Año', key: 'anio', width: 7 },
       { header: 'Trimestre', key: 'trimestre', width: 14 },
@@ -98,7 +100,10 @@ async function crearExcel(documentos, carpeta, organizacion) {
     ];
     for (const d of orden.filter((x) => proyectoDe(x.proyecto) === p)) {
       const campos = Campos.limpiar(d.campos);
+      const extra = (d.adjuntos || []).length;
       const fila = {
+        // Abre Caja Documentos y enseña la factura y sus otros documentos (pide la contraseña si hace falta).
+        ver: { text: extra ? '📄 Ver (' + (extra + 1) + ')' : '📄 Ver', hyperlink: ENLACE + d.id, tooltip: 'Abrir en Caja Documentos' },
         fecha: aFecha(d.fecha),
         anio: Number(d.anio),
         trimestre: TRIMESTRES[d.trimestre] || d.trimestre,
@@ -111,6 +116,7 @@ async function crearExcel(documentos, carpeta, organizacion) {
       };
       for (const c of Campos.CAMPOS) fila['c_' + c.clave] = valorDe(c, campos[c.clave]);
       const r = hoja.addRow(fila);
+      r.getCell('ver').font = { color: { argb: 'FF1F5FBF' }, underline: true };
       if (d.ia && d.ia.faltan && d.ia.faltan.length && !d.revisado) r.getCell('estado').font = { color: { argb: 'FFC0392B' }, bold: true };
     }
     cabecera(hoja);
@@ -173,7 +179,8 @@ async function crearExcel(documentos, carpeta, organizacion) {
     'Si lo cambias a mano, tus cambios se perderán la próxima vez que se actualice.',
     'Los importes salen de los datos que rellenas tú o que lee la app: revísalos antes de usarlos.',
     'De las tarjetas solo se guardan los 4 últimos números.',
-    'Para ver un documento, ábrelo desde el programa Caja Documentos: los archivos .caja están cerrados con candado.',
+    'Para ver un documento, pulsa «📄 Ver» en su fila: se abre Caja Documentos (con tu contraseña) y te enseña la factura y sus otros documentos.',
+    'El enlace «📄 Ver» funciona en el ordenador donde está instalado Caja Documentos. En la web de Proton Drive o desde el móvil no se puede abrir.',
     'Actualizado el ' + new Date().toLocaleString('es-ES')
   ].forEach((t) => nota.addRow([t]));
 
@@ -184,4 +191,4 @@ async function crearExcel(documentos, carpeta, organizacion) {
   return destino;
 }
 
-module.exports = { crearExcel, NOMBRE, nombreHoja };
+module.exports = { crearExcel, NOMBRE, nombreHoja, ENLACE };
