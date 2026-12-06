@@ -282,8 +282,8 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     // Enlace «📄 Ver» que abre la app con ese documento
     const enlace = ferreteria[1];
     const urlVer = `http://127.0.0.1:${s.puertoEnlaces}/ver/${id}`;
-    assert.strictEqual(enlace.result, '📄 Ver (3)', 'la factura y sus 2 documentos más');
-    assert.strictEqual(enlace.formula, `HYPERLINK("${urlVer}","📄 Ver (3)")`);
+    assert.strictEqual(enlace.text, '📄 Ver (3)', 'la factura y sus 2 documentos más');
+    assert.strictEqual(enlace.hyperlink, urlVer);
     const respuestaVer = await fetch(urlVer);
     assert.strictEqual(respuestaVer.status, 200);
     assert.match(await respuestaVer.text(), /Abriendo el documento/);

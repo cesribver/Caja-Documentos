@@ -103,8 +103,8 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE) {
       const extra = (d.adjuntos || []).length;
       const fila = {
         // Abre Caja Documentos y enseña la factura y sus otros documentos (pide la contraseña si hace falta).
-        // Fórmula HIPERVINCULO: la entienden Excel, Numbers, LibreOffice y Proton Sheets.
-        ver: { formula: `HYPERLINK("${enlace + d.id}","${extra ? '📄 Ver (' + (extra + 1) + ')' : '📄 Ver'}")`, result: extra ? '📄 Ver (' + (extra + 1) + ')' : '📄 Ver' },
+        // Enlace normal de celda (no fórmula): Numbers, Excel y Proton Sheets lo importan como enlace pulsable.
+        ver: { text: extra ? '📄 Ver (' + (extra + 1) + ')' : '📄 Ver', hyperlink: enlace + d.id },
         fecha: aFecha(d.fecha),
         anio: Number(d.anio),
         trimestre: TRIMESTRES[d.trimestre] || d.trimestre,
