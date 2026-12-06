@@ -400,10 +400,21 @@
     if (!conexion) return;
     fetch('/api/hola', { headers: { 'X-Caja-Token': conexion.token } }).then(function (r) {
       if (r.status === 401) return desconectado();
-      return r.json().then(function (d) { ponerModo(d.modo); ponerOrg(d); });
+      return r.json().then(function (d) { ponerModo(d.modo); ponerOrg(d); actualizarPagina(d.version); });
     }).catch(function () {});
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && $('vista-revisar').hidden) preguntarModo(); });
+
+  // La página se guarda en el móvil para abrirla sin el ordenador. Si el ordenador tiene una
+  // versión nueva, se vuelve a bajar la página (solo cuando no estás haciendo un documento).
+  function actualizarPagina(version) {
+    if (!version) return;
+    var guardada = null;
+    try { guardada = localStorage.getItem('caja-pagina'); localStorage.setItem('caja-pagina', version); } catch (e) { return; }
+    if (!guardada || guardada === version || !$('vista-revisar').hidden || actual.paginas.length) return;
+    var urls = [location.pathname, 'movil.js', 'pdf.js', 'estilo.css', 'manifest.webmanifest', '/shared/caja-formato.js', '/shared/campos.js', '/vendor/nacl.js'];
+    Promise.all(urls.map(function (u) { return fetch(u, { cache: 'reload' }); })).then(function () { location.reload(); }).catch(function () {});
+  }
 
   // Guía para poner el icono en la pantalla de inicio
   var esIphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);

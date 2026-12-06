@@ -22,6 +22,15 @@ const Campos = require('../public/shared/campos.js');
 
 const PUBLICO = path.join(__dirname, '..', 'public');
 const NACL = require.resolve('tweetnacl/nacl-fast.min.js');
+// La página del móvil se guarda en el móvil una semana, para que abra aunque el ordenador esté apagado o lejos.
+// (Si la app se actualiza, el móvil lo nota la próxima vez que conecte y recarga la página.)
+const CACHE_MOVIL = 'public, max-age=604800';
+function versionPaginaMovil() {
+  const h = require('crypto').createHash('sha256');
+  const archivos = (d) => fs.readdirSync(d).sort().map((f) => path.join(d, f)).filter((f) => fs.statSync(f).isFile());
+  for (const f of [...archivos(path.join(PUBLICO, 'm')), ...archivos(path.join(PUBLICO, 'shared')), NACL]) h.update(fs.readFileSync(f));
+  return h.digest('hex').slice(0, 12);
+}
 const MAX_SUBIDA = 60 * 1024 * 1024;
 const TIPOS_MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -109,7 +118,7 @@ async function leerJSON(req) {
   catch { throw Object.assign(new Error('Petición no válida'), { estado: 400 }); }
 }
 
-function servirEstatico(res, raiz, relativo) {
+function servirEstatico(res, raiz, relativo, cache = 'no-cache') {
   const destino = path.normalize(path.join(raiz, relativo));
   if (!destino.startsWith(raiz + path.sep) && destino !== raiz) return responder(res, 404, { error: 'No existe' });
   let archivo = destino;
@@ -119,7 +128,7 @@ function servirEstatico(res, raiz, relativo) {
   res.writeHead(200, {
     'Content-Type': TIPOS_MIME[path.extname(archivo)] || 'application/octet-stream',
     'Content-Length': contenido.length,
-    'Cache-Control': 'no-cache',
+    'Cache-Control': cache,
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; object-src 'none'; frame-ancestors 'none'"
@@ -788,9 +797,11 @@ async function crearServidores(opciones) {
   }
 
   // Lo que el móvil necesita saber para enseñar el formulario.
+  const versionMovil = versionPaginaMovil();
   function paraMovil() {
     const o = organizacion();
     return {
+      version: versionMovil,
       modo: ajustes().modo === 'ia' ? 'ia' : 'manual',
       proyectos: o.proyectos.map(({ id, nombre }) => ({ id, nombre })),
       pagos: o.pagos.map(({ id, nombre, tipo }) => ({ id, nombre, tipo })),
@@ -803,11 +814,11 @@ async function crearServidores(opciones) {
     const url = new URL(req.url, 'http://x');
     const ruta = url.pathname;
     if (req.method === 'GET' && (ruta === '/' || ruta === '/m')) return responder(res, 302, {}, { Location: '/m/' });
-    if (req.method === 'GET' && ruta.startsWith('/m/')) return servirEstatico(res, path.join(PUBLICO, 'm'), ruta.slice(3));
-    if (req.method === 'GET' && ruta.startsWith('/shared/')) return servirEstatico(res, path.join(PUBLICO, 'shared'), ruta.slice(8));
+    if (req.method === 'GET' && ruta.startsWith('/m/')) return servirEstatico(res, path.join(PUBLICO, 'm'), ruta.slice(3), CACHE_MOVIL);
+    if (req.method === 'GET' && ruta.startsWith('/shared/')) return servirEstatico(res, path.join(PUBLICO, 'shared'), ruta.slice(8), CACHE_MOVIL);
     if (req.method === 'GET' && ruta === '/vendor/nacl.js') {
       const c = fs.readFileSync(NACL);
-      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Length': c.length, 'Cache-Control': 'no-cache' });
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Length': c.length, 'Cache-Control': CACHE_MOVIL });
       return res.end(c);
     }
     if (req.method === 'POST' && ruta === '/api/emparejar') {
