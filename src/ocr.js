@@ -54,7 +54,11 @@ if (-not $motor) { $motor = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProf
 if (-not $motor) { Write-Output 'SIN-IDIOMA'; exit 3 }
 $resultado = Esperar ($motor.RecognizeAsync($imagen)) ([Windows.Media.Ocr.OcrResult])
 $alto = [double]$imagen.PixelHeight
-$lineas = @(foreach ($l in $resultado.Lines) { $r = $l.Words[0].BoundingRect; [pscustomobject]@{ t = $l.Text; x = $r.X / $alto; y = $r.Y / $alto; h = $r.Height / $alto } })
+$lineas = @(foreach ($l in $resultado.Lines) {
+  $primera = $l.Words | Select-Object -First 1
+  $r = $primera.BoundingRect
+  [pscustomobject]@{ t = [string]$l.Text; x = ([double]$r.X) / $alto; y = ([double]$r.Y) / $alto; h = ([double]$r.Height) / $alto }
+})
 ConvertTo-Json -InputObject $lineas -Compress
 `;
 
