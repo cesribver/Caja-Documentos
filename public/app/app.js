@@ -33,11 +33,13 @@
   function iniciar() {
     return api('/api/estado').then(function (e) {
       estado.moviles = e.moviles.length;
+      estado.ajustes = e.ajustes; estado.proveedores = e.proveedores;
       $('carpeta').textContent = e.carpeta;
       pintarExcel(e.excel);
       if (!e.creada) return mostrar('bienvenida');
       if (!e.abierta) return mostrar('cerrada');
       mostrar('principal');
+      if (e.ajustes && !e.ajustes.modo && !$('dialogo-ajustes').open) abrirAjustes(true);
       return cargarDocumentos();
     }).catch(function () {
       document.querySelector('#pantalla-cargando p').textContent = 'No se ha podido abrir. Cierra el programa y vuelve a abrirlo.';
@@ -139,15 +141,42 @@
     });
   }
 
+  function euros(n) {
+    return typeof n === 'number' ? n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) : '';
+  }
+
+  function detalleDe(d) {
+    var c = d.campos || {};
+    if (d.leyendo) return { texto: '🤖 Leyendo con IA…' };
+    if (d.ia && d.ia.estado === 'error') return { texto: '⚠️ La IA no pudo leerlo: pulsa Datos', alerta: true };
+    var partes = [];
+    if (c.nif) partes.push(c.nif);
+    if (c.numero) partes.push('Nº ' + c.numero);
+    if (!d.campos) return { texto: 'Sin datos todavía', alerta: true };
+    if (d.ia && d.ia.estado === 'leido' && !d.revisado) partes.push('🤖 leído con IA');
+    return { texto: partes.join(' · ') };
+  }
+
   function fila(d) {
+    var c = d.campos || {};
     var f = document.createElement('div');
     f.className = 'doc';
     var fecha = document.createElement('span');
     fecha.className = 'fecha';
     fecha.textContent = d.fecha ? d.fecha.split('-').reverse().join('/') : '';
+    var info = document.createElement('span');
+    info.className = 'info';
     var nombre = document.createElement('span');
     nombre.className = 'nombre';
-    nombre.textContent = d.nombre + (d.origen === 'movil' ? '  📱' : '');
+    nombre.textContent = (c.proveedor || d.nombre) + (d.origen === 'movil' ? '  📱' : '');
+    var det = detalleDe(d);
+    var detalle = document.createElement('span');
+    detalle.className = 'detalle' + (det.alerta ? ' alerta' : '');
+    detalle.textContent = det.texto;
+    info.appendChild(nombre); info.appendChild(detalle);
+    var importe = document.createElement('span');
+    importe.className = 'importe' + (typeof c.total === 'number' ? '' : ' sin-importe');
+    importe.textContent = typeof c.total === 'number' ? euros(c.total) : '—';
     var tipo = document.createElement('select');
     tipo.className = 'tipo tipo-' + d.tipo;
     tipo.setAttribute('aria-label', 'Tipo de documento');
@@ -156,13 +185,16 @@
     tipo.addEventListener('change', function () {
       api('/api/documento/' + d.id + '/tipo', { json: { tipo: tipo.value } }).then(cargarDocumentos);
     });
+    var datos = document.createElement('button');
+    datos.className = 'boton pequeno';
+    datos.type = 'button';
+    datos.textContent = '✏️ Datos';
+    datos.addEventListener('click', function () { abrirDatos(d); });
     var ver = document.createElement('button');
     ver.className = 'boton pequeno';
     ver.type = 'button';
     ver.textContent = 'Ver';
-    ver.addEventListener('click', function () {
-      window.open('/api/documento/' + d.id + '?llave=' + encodeURIComponent(llave), '_blank');
-    });
+    ver.addEventListener('click', function () { verDocumento(d.id); });
     var quitar = document.createElement('button');
     quitar.className = 'boton pequeno suave';
     quitar.type = 'button';
@@ -171,9 +203,185 @@
       if (!confirm('¿Quitar «' + d.nombre + '»? Se moverá a la carpeta Papelera.')) return;
       api('/api/documento/' + d.id + '/papelera', { metodo: 'POST' }).then(cargarDocumentos);
     });
-    if (d.danado) { tipo.disabled = true; ver.disabled = true; }
-    [fecha, nombre, tipo, ver, quitar].forEach(function (e) { f.appendChild(e); });
+    if (d.danado) { tipo.disabled = true; ver.disabled = true; datos.disabled = true; }
+    [fecha, info, importe, tipo, datos, ver, quitar].forEach(function (e) { f.appendChild(e); });
     return f;
+  }
+
+  function verDocumento(id) {
+    window.open('/api/documento/' + id + '?llave=' + encodeURIComponent(llave), '_blank');
+  }
+
+  // ---------- Datos de un documento ----------
+  var docAbierto = null;
+  Object.keys(TIPOS).forEach(function (t) { $('d-tipo').appendChild(new Option(TIPOS[t], t)); });
+
+  function aTexto(n) { return typeof n === 'number' ? n.toFixed(2).replace('.', ',') : ''; }
+
+  function abrirDatos(d) {
+    docAbierto = d;
+    var c = d.campos || {};
+    $('d-tipo').value = d.tipo;
+    $('d-fecha').value = d.fecha || '';
+    $('d-proveedor').value = c.proveedor || '';
+    $('d-nif').value = c.nif || '';
+    $('d-numero').value = c.numero || '';
+    $('d-base').value = aTexto(c.base);
+    $('d-iva').value = aTexto(c.iva);
+    $('d-total').value = aTexto(c.total);
+    $('d-nombre').value = d.nombre || '';
+    $('datos-error').textContent = '';
+    $('datos-ia-error').textContent = d.ia && d.ia.estado === 'error' ? '⚠️ ' + d.ia.mensaje : '';
+    $('datos-leer').hidden = !(estado.ajustes && estado.ajustes.proveedor);
+    $('dialogo-datos').showModal();
+  }
+
+  $('datos-ver').addEventListener('click', function () { if (docAbierto) verDocumento(docAbierto.id); });
+  $('datos-cancelar').addEventListener('click', function () { $('dialogo-datos').close(); });
+  $('datos-guardar').addEventListener('click', function () {
+    var boton = this;
+    if (!$('d-fecha').value) { $('datos-error').textContent = 'Pon la fecha del documento.'; return; }
+    boton.disabled = true;
+    api('/api/documento/' + docAbierto.id + '/datos', { json: {
+      tipo: $('d-tipo').value, fecha: $('d-fecha').value, nombre: $('d-nombre').value,
+      campos: { proveedor: $('d-proveedor').value, nif: $('d-nif').value, numero: $('d-numero').value,
+        base: $('d-base').value, iva: $('d-iva').value, total: $('d-total').value }
+    } }).then(function () {
+      $('dialogo-datos').close();
+      return cargarDocumentos();
+    }).catch(function (e) { $('datos-error').textContent = e.message; })
+      .then(function () { boton.disabled = false; });
+  });
+  $('datos-leer').addEventListener('click', function () {
+    var boton = this, id = docAbierto.id;
+    boton.disabled = true; boton.textContent = '🤖 Leyendo…';
+    $('datos-error').textContent = '';
+    api('/api/documento/' + id + '/leer', { metodo: 'POST' }).then(cargarDocumentos).then(function () {
+      var d = estado.documentos.filter(function (x) { return x.id === id; })[0];
+      if (d) abrirDatos(d);
+    }).catch(function (e) { $('datos-error').textContent = e.message; })
+      .then(function () { boton.disabled = false; boton.textContent = '🤖 Leer con IA'; });
+  });
+
+  // ---------- Ajustes: ¿a mano o con IA? ----------
+  var aj = { opcion: null, proveedor: null, probado: false, primeraVez: false, sondeo: null };
+
+  function abrirAjustes(primeraVez) {
+    var a = estado.ajustes || {};
+    aj.primeraVez = !!primeraVez;
+    aj.opcion = a.modo === 'ia' ? (a.proveedor === 'local' ? 'local' : 'internet') : (a.modo === 'manual' ? 'manual' : null);
+    aj.proveedor = a.proveedor && a.proveedor !== 'local' ? a.proveedor : null;
+    aj.probado = a.modo === 'ia';
+    $('nif-propio').value = a.nifPropio || '';
+    $('clave-ia').value = '';
+    $('modelo-ia').value = a.proveedor && a.proveedor !== 'local' ? (a.modelo || '') : '';
+    $('ajustes-cancelar').hidden = aj.primeraVez;
+    $('ajustes-error').textContent = '';
+    $('probar-ok').hidden = true;
+    pintarAjustes();
+    $('dialogo-ajustes').showModal();
+  }
+  $('boton-ajustes').addEventListener('click', function () { abrirAjustes(false); });
+  $('dialogo-ajustes').addEventListener('cancel', function (ev) { if (aj.primeraVez) ev.preventDefault(); });
+  $('dialogo-ajustes').addEventListener('close', function () { clearInterval(aj.sondeo); });
+  $('ajustes-cancelar').addEventListener('click', function () { $('dialogo-ajustes').close(); });
+
+  document.querySelectorAll('#opciones-ia .opcion').forEach(function (b) {
+    b.addEventListener('click', function () {
+      aj.opcion = b.dataset.opcion;
+      aj.probado = false;
+      $('probar-ok').hidden = true; $('ajustes-error').textContent = '';
+      pintarAjustes();
+      if (aj.opcion === 'local') comprobarLocal();
+    });
+  });
+
+  ['claude', 'openai', 'gemini'].forEach(function (p) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'tipo-boton'; b.dataset.proveedor = p;
+    b.textContent = { claude: 'Claude', openai: 'ChatGPT', gemini: 'Gemini' }[p];
+    b.addEventListener('click', function () {
+      if (aj.proveedor !== p) { aj.probado = false; $('modelo-ia').value = ''; }
+      aj.proveedor = p;
+      $('probar-ok').hidden = true; $('ajustes-error').textContent = '';
+      pintarAjustes();
+    });
+    $('proveedores').appendChild(b);
+  });
+
+  function proveedorElegido() { return aj.opcion === 'local' ? 'local' : aj.proveedor; }
+
+  function pintarAjustes() {
+    document.querySelectorAll('#opciones-ia .opcion').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.opcion === aj.opcion)); });
+    document.querySelectorAll('#proveedores .tipo-boton').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.proveedor === aj.proveedor)); });
+    $('panel-local').hidden = aj.opcion !== 'local';
+    $('panel-internet').hidden = aj.opcion !== 'internet';
+    $('internet-pasos').hidden = !aj.proveedor;
+    $('zona-nif').hidden = aj.opcion === 'manual' || !aj.opcion;
+    var a = estado.ajustes || {};
+    $('clave-guardada').hidden = !(a.tieneClave && a.proveedor === aj.proveedor);
+    if (aj.proveedor && estado.proveedores) $('modelo-ia').placeholder = estado.proveedores[aj.proveedor].modelo;
+    $('probar-ia').hidden = !(aj.opcion === 'local' || (aj.opcion === 'internet' && aj.proveedor));
+    $('ajustes-guardar').disabled = !(aj.opcion === 'manual' || aj.probado);
+    $('ajustes-guardar').textContent = aj.opcion && aj.opcion !== 'manual' && !aj.probado ? 'Pulsa «Probar» antes de guardar' : 'Guardar';
+  }
+
+  $('abrir-claves').addEventListener('click', function () {
+    if (aj.proveedor && estado.proveedores) window.open(estado.proveedores[aj.proveedor].claves, '_blank');
+  });
+  $('clave-ia').addEventListener('input', function () { aj.probado = false; $('probar-ok').hidden = true; pintarAjustes(); });
+
+  $('probar-ia').addEventListener('click', function () {
+    var boton = this;
+    boton.disabled = true; boton.textContent = '🔌 Probando…';
+    $('ajustes-error').textContent = ''; $('probar-ok').hidden = true;
+    api('/api/ia/probar', { json: { proveedor: proveedorElegido(), clave: $('clave-ia').value, modelo: $('modelo-ia').value } })
+      .then(function () { aj.probado = true; $('probar-ok').hidden = false; })
+      .catch(function (e) { aj.probado = false; $('ajustes-error').textContent = e.message; })
+      .then(function () { boton.disabled = false; boton.textContent = '🔌 Probar'; pintarAjustes(); });
+  });
+
+  $('ajustes-guardar').addEventListener('click', function () {
+    var cuerpo = { modo: aj.opcion === 'manual' ? 'manual' : 'ia', proveedor: proveedorElegido(), clave: $('clave-ia').value, modelo: $('modelo-ia').value, nifPropio: $('nif-propio').value };
+    api('/api/ajustes', { json: cuerpo }).then(function () {
+      $('clave-ia').value = '';
+      $('dialogo-ajustes').close();
+      return api('/api/estado');
+    }).then(function (e) { estado.ajustes = e.ajustes; return cargarDocumentos(); })
+      .catch(function (e) { $('ajustes-error').textContent = e.message; });
+  });
+
+  // IA local (Ollama)
+  $('local-descargar-ollama').addEventListener('click', function () { window.open('https://ollama.com/download', '_blank'); });
+  $('local-comprobar').addEventListener('click', comprobarLocal);
+  $('local-preparar').addEventListener('click', function () {
+    api('/api/ia/local/preparar', { json: {} }).then(function () { $('local-progreso').hidden = false; vigilarLocal(); })
+      .catch(function (e) { $('ajustes-error').textContent = e.message; });
+  });
+
+  function comprobarLocal() {
+    $('local-estado').textContent = 'Comprobando…';
+    return api('/api/ia/local').then(function (l) {
+      $('local-pasos').hidden = l.instalada;
+      $('local-preparar-zona').hidden = !l.instalada || l.modeloListo;
+      if (!l.instalada) $('local-estado').textContent = 'Primero hay que instalar Ollama, el programa gratuito que hace funcionar la IA en tu ordenador:';
+      else if (l.modeloListo) $('local-estado').textContent = '✅ La IA está lista en este ordenador. Pulsa «Probar».';
+      else if (l.progreso !== null && l.progreso < 100 && !l.error) { $('local-estado').textContent = 'Descargando la IA… ' + l.progreso + ' %'; vigilarLocal(); }
+      else $('local-estado').textContent = 'Ollama está instalado. Falta descargar la IA (unos GB; puede tardar un rato).';
+      if (l.error) $('ajustes-error').textContent = l.error;
+    });
+  }
+
+  function vigilarLocal() {
+    clearInterval(aj.sondeo);
+    aj.sondeo = setInterval(function () {
+      api('/api/ia/local').then(function (l) {
+        $('local-progreso').hidden = false;
+        $('local-progreso').value = l.progreso || 0;
+        $('local-estado').textContent = 'Descargando la IA… ' + (l.progreso || 0) + ' %';
+        if (l.error || l.progreso === 100) { clearInterval(aj.sondeo); comprobarLocal(); }
+      });
+    }, 1500);
   }
 
   $('filtro-anio').addEventListener('change', pintarLista);
@@ -189,6 +397,7 @@
         pintarMoviles(e.moviles);
       }
       estado.moviles = e.moviles.length;
+      estado.ajustes = e.ajustes;
       pintarExcel(e.excel);
       if (e.ultimoCambio !== estado.ultimoCambio) cargarDocumentos();
     }).catch(function () {});

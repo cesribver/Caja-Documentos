@@ -44,6 +44,12 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await pc.check('#rescate-ok');
     await pc.click('#rescate-continuar');
     await pc.waitForSelector('#pantalla-principal:not([hidden])');
+    // Asistente de primera vez: a mano
+    await pc.waitForSelector('#dialogo-ajustes[open]');
+    assert.ok(await pc.isDisabled('#ajustes-guardar'));
+    await pc.click('.opcion[data-opcion="manual"]');
+    await pc.click('#ajustes-guardar');
+    await pc.waitForSelector('#dialogo-ajustes', { state: 'hidden' });
 
     // ---- Ordenador: mostrar QR ----
     await pc.click('#boton-movil');
@@ -84,6 +90,14 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     assert.ok(await movil.isDisabled('#guardar'));
     await movil.click('.tipo:has-text("Factura recibida")');
     await movil.fill('#fecha', '2026-05-14');
+    // Modo manual: rellenar datos en el móvil
+    assert.ok(await movil.isHidden('#aviso-ia'));
+    await movil.click('#campos summary');
+    await movil.fill('#c-proveedor', 'Ferretería López');
+    await movil.fill('#c-nif', 'b-12345678');
+    await movil.fill('#c-base', '100');
+    await movil.fill('#c-iva', '21');
+    await movil.fill('#c-total', '121,00');
     await movil.click('#guardar');
     await movil.waitForSelector('.envios li.guardado', { timeout: 10000 });
     assert.match(await movil.textContent('.envios li'), /Guardado en tu ordenador/);
@@ -99,6 +113,9 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await pc.selectOption('#filtro-anio', '2026');
     await pc.waitForSelector('.doc', { timeout: 8000 });
     assert.match(await pc.textContent('.trimestre h2'), /2\.º trimestre/);
+    assert.match(await pc.textContent('.doc'), /Ferretería López/);
+    assert.match(await pc.textContent('.doc'), /121,00/);
+    assert.match(await pc.textContent('.doc'), /B12345678/);
     const id = path.basename(cajas[0], '.caja');
     const llave = new URLSearchParams(new URL(s.direccionPanel).hash.slice(1)).get('llave');
     const doc = await fetch(`${s.origenPanel}/api/documento/${id}?llave=${llave}`);
@@ -141,6 +158,18 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await pc.waitForFunction(() => document.querySelectorAll('.doc').length === 3);
     assert.match(await pc.textContent('#lista'), /luz-noviembre/);
 
+    // ---- Rellenar datos en el ordenador y cambiar la fecha a otro trimestre ----
+    await pc.click('.doc:has-text("luz-noviembre") button:has-text("Datos")');
+    await pc.waitForSelector('#dialogo-datos[open]');
+    await pc.fill('#d-proveedor', 'Eléctrica del Sur');
+    await pc.fill('#d-total', '55,40');
+    await pc.fill('#d-base', '45,79');
+    await pc.fill('#d-iva', '9,61');
+    await pc.fill('#d-fecha', '2026-08-03');
+    await pc.click('#datos-guardar');
+    await pc.waitForFunction(() => /3\.er trimestre/.test(document.getElementById('lista').textContent));
+    assert.match(await pc.textContent('#lista'), /Eléctrica del Sur/);
+
     // ---- Excel actualizado con los 3 documentos ----
     const ExcelJS = require('exceljs');
     const rutaExcel = path.join(carpeta, 'Resumen de documentos.xlsx');
@@ -153,6 +182,17 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
       filas = libro.getWorksheet('Documentos') ? libro.getWorksheet('Documentos').rowCount : 0;
     }
     assert.strictEqual(filas, 4, 'cabecera + 3 documentos');
+    await new Promise((ok) => setTimeout(ok, 1500));
+    const libro = new ExcelJS.Workbook();
+    await libro.xlsx.readFile(rutaExcel);
+    const hojaDocs = libro.getWorksheet('Documentos');
+    const proveedores = [];
+    hojaDocs.eachRow((fila, n) => { if (n > 1) proveedores.push([fila.getCell(5).value, fila.getCell(10).value]); });
+    assert.deepStrictEqual(proveedores.filter((p) => p[0]), [['Ferretería López', 121], ['Eléctrica del Sur', 55.4]]);
+    const resumen = libro.getWorksheet('Resumen');
+    let ivaSoportado = 0;
+    resumen.eachRow((fila, n) => { if (n > 1) ivaSoportado += fila.getCell(9).value || 0; });
+    assert.strictEqual(ivaSoportado, 21);
 
     await pc.screenshot({ path: path.join(__dirname, '..', '.tmp', 'pc.png') }).catch(() => {});
     await movil.screenshot({ path: path.join(__dirname, '..', '.tmp', 'movil.png') }).catch(() => {});

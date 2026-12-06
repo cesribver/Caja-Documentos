@@ -9,6 +9,8 @@
   var $ = function (id) { return document.getElementById(id); };
   var CONEXION = 'caja-conexion';
   var conexion = JSON.parse(localStorage.getItem(CONEXION) || 'null'); // { token, clave }
+  var modo = localStorage.getItem('caja-modo') || 'manual'; // 'manual' o 'ia' (lo decide el ordenador)
+  function ponerModo(m) { if (m) { modo = m; localStorage.setItem('caja-modo', m); } }
   var actual = { paginas: [], pdf: null, tipo: null };
 
   function mostrar(nombre) {
@@ -57,6 +59,7 @@
         if (!r.ok) throw new Error(d.error || 'No se ha podido conectar');
         // La clave pública viene del QR (no del servidor): así el candado es el de TU ordenador.
         conexion = { token: d.token, clave: p.get('k') };
+        ponerModo(d.modo);
         localStorage.setItem(CONEXION, JSON.stringify(conexion));
         return true;
       });
@@ -96,8 +99,26 @@
   function empezar() {
     actual = { paginas: [], pdf: null, tipo: null };
     $('fecha').value = hoy();
+    $('fecha').dataset.tocada = '';
     $('error-revisar').textContent = '';
+    ['proveedor', 'nif', 'numero', 'base', 'iva', 'total'].forEach(function (k) { $('c-' + k).value = ''; });
+    $('campos').open = false;
+    $('campos').hidden = modo === 'ia';
+    $('aviso-ia').hidden = modo !== 'ia';
+    $('nota-tipo-ia').hidden = modo !== 'ia';
     pintarTipos();
+  }
+  $('fecha').addEventListener('change', function () { this.dataset.tocada = '1'; });
+
+  function leerCampos() {
+    if (modo === 'ia') return undefined;
+    var c = {}, alguno = false;
+    ['proveedor', 'nif', 'numero', 'base', 'iva', 'total'].forEach(function (k) {
+      var v = $('c-' + k).value.trim();
+      if (v) alguno = true;
+      c[k] = v;
+    });
+    return alguno ? c : undefined;
   }
 
   function recibirArchivo(archivo) {
@@ -146,8 +167,9 @@
       b.addEventListener('click', function () { actual.tipo = t; pintarTipos(); });
       cont.appendChild(b);
     });
-    $('guardar').disabled = !actual.tipo;
-    $('guardar').textContent = actual.tipo ? 'Guardar' : 'Elige qué es para guardar';
+    var listo = actual.tipo || modo === 'ia';
+    $('guardar').disabled = !listo;
+    $('guardar').textContent = listo ? 'Guardar' : 'Elige qué es para guardar';
   }
 
   function idAleatorio() {
@@ -159,12 +181,19 @@
     var boton = $('guardar'); boton.disabled = true; boton.textContent = 'Guardando…';
     try {
       var fecha = /^\d{4}-\d{2}-\d{2}$/.test($('fecha').value) ? $('fecha').value : hoy();
-      var etiqueta = F.TIPOS[actual.tipo] + ' ' + fecha.split('-').reverse().join('/');
+      var campos = leerCampos();
+      var tipo = actual.tipo || 'otro';
+      var etiqueta = (campos && campos.proveedor) || (actual.tipo ? F.TIPOS[actual.tipo] : 'Documento');
+      etiqueta += ' ' + fecha.split('-').reverse().join('/');
       var contenido = actual.pdf ? actual.pdf.bytes : fotosAPdf(actual.paginas);
+      var nombre = actual.pdf ? actual.pdf.nombre : etiqueta;
       var datos = {
-        nombre: actual.pdf ? actual.pdf.nombre : etiqueta,
-        tipo: actual.tipo, fecha: fecha, mime: 'application/pdf',
-        paginas: actual.pdf ? undefined : actual.paginas.length, origen: 'movil'
+        nombre: nombre, nombreAutomatico: actual.pdf ? undefined : nombre,
+        tipo: tipo, fecha: fecha, mime: 'application/pdf',
+        paginas: actual.pdf ? undefined : actual.paginas.length, origen: 'movil',
+        campos: campos,
+        tipoPorIA: modo === 'ia' && !actual.tipo,
+        fechaPorIA: modo === 'ia' && !$('fecha').dataset.tocada
       };
       var caja = F.crearCaja(datos, contenido, F.deBase64Url(conexion.clave));
       var envio = { id: idAleatorio(), carpeta: F.carpetaDe(fecha), caja: caja, etiqueta: etiqueta, creado: Date.now(), estado: 'pendiente' };
@@ -253,8 +282,18 @@
   window.addEventListener('online', enviarPendientes);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) enviarPendientes(); });
 
+  function preguntarModo() {
+    if (!conexion) return;
+    fetch('/api/hola', { headers: { 'X-Caja-Token': conexion.token } }).then(function (r) {
+      if (r.status === 401) return desconectado();
+      return r.json().then(function (d) { ponerModo(d.modo); });
+    }).catch(function () {});
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && $('vista-revisar').hidden) preguntarModo(); });
+
   emparejarSiHaceFalta().then(function (recien) {
     if (!conexion) return mostrar('sin-conectar');
+    preguntarModo();
     $('recien-conectado').hidden = !recien;
     mostrar('inicio');
     pintarEnvios().then(enviarPendientes);

@@ -37,3 +37,13 @@ h2 { font-size: 1.15rem; margin: 1.4rem 0 .6rem; }
 .exito { color: var(--verde-oscuro); font-weight: 700; text-align: center; font-size: 1.1rem; }
 .ayuda { margin-top: 1.6rem; color: var(--suave); }
 .ayuda summary { font-weight: 700; padding: .5rem 0; }
+
+.nota { color: var(--suave); font-size: .95rem; margin: .2rem 0 .6rem; }
+.ia-aviso { background: #eef4ff; border: 1px solid #c9d8f5; border-radius: 12px; padding: .8rem; margin-top: 1rem; }
+.campos { margin-top: 1.2rem; background: #fff; border: 1px solid var(--borde); border-radius: 16px; padding: .8rem 1rem; }
+.campos summary { font-weight: 700; font-size: 1.1rem; padding: .3rem 0; }
+.campos summary span { font-weight: 400; color: var(--suave); }
+.campos label { display: block; font-weight: 600; margin: .7rem 0; }
+.campos input { display: block; width: 100%; margin-top: .25rem; padding: .7rem; font-size: 1.05rem; border: 2px solid var(--borde); border-radius: 12px; background: #fff; }
+.importes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .5rem; }
+.importes label { margin: .3rem 0; }

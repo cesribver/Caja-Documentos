@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const QRCode = require('qrcode');
 const { Vault } = require('./vault');
 const { crearExcel, NOMBRE: NOMBRE_EXCEL } = require('./excel');
+const IA = require('./ia');
 const Formato = require('../public/shared/caja-formato.js');
 
 const PUBLICO = path.join(__dirname, '..', 'public');
@@ -110,9 +111,15 @@ function limpiarDatos(d, origen) {
     fecha,
     mime: MIME_PERMITIDOS.includes(d.mime) ? d.mime : 'application/octet-stream',
     paginas: Number.isInteger(d.paginas) ? d.paginas : undefined,
+    campos: d.campos ? limpiarCamposManual(d.campos) : undefined,
     origen,
     anadido: new Date().toISOString()
   };
+}
+
+function limpiarCamposManual(c) {
+  const l = IA.limpiarCampos(c || {});
+  return { proveedor: l.proveedor, nif: l.nif, numero: l.numero, base: l.base, iva: l.iva, total: l.total };
 }
 
 async function crearServidores(opciones) {
@@ -129,6 +136,7 @@ async function crearServidores(opciones) {
   function marcarCambio() {
     ultimoCambio = Date.now();
     programarExcel(800);
+    setImmediate(() => { try { programarIA(); } catch (e) { console.error(e); } });
   }
 
   // El Excel se rehace poco después de cada cambio (solo con la caja abierta).
@@ -189,6 +197,7 @@ async function crearServidores(opciones) {
         let datos;
         try { datos = Formato.leerDatos(new Uint8Array(fs.readFileSync(ruta)), vault.claveSecreta); }
         catch { datos = { nombre: 'Documento dañado', tipo: 'otro', fecha: '', danado: true }; }
+        if (datos.campos) datos.campos = limpiarCamposManual(datos.campos); // lo que llega del móvil, siempre limpio
         entrada = { mtime: st.mtimeMs, datos };
         cacheDatos.set(ruta, entrada);
       }
@@ -196,7 +205,91 @@ async function crearServidores(opciones) {
       lista.push({ id: path.basename(ruta, '.caja'), anio: partes[0], trimestre: partes[1], tamano: st.size, ...entrada.datos });
     }
     lista.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || (b.anadido || '').localeCompare(a.anadido || ''));
+    for (const d of lista) if (leyendo.has(d.id)) d.leyendo = true;
     return lista;
+  }
+
+  /** Cambia los datos de un documento; si cambia de trimestre, lo mueve de carpeta. */
+  function guardarDatos(ruta, cambios) {
+    const caja = new Uint8Array(fs.readFileSync(ruta));
+    const datos = { ...Formato.leerDatos(caja, vault.claveSecreta), ...cambios };
+    const nueva = Formato.cambiarDatos(caja, datos, vault.clavePublica);
+    const destinoDir = path.join(carpeta, ...Formato.carpetaDe(datos.fecha).split('/'));
+    fs.mkdirSync(destinoDir, { recursive: true });
+    const destino = path.join(destinoDir, path.basename(ruta));
+    fs.writeFileSync(destino + '.tmp', nueva);
+    fs.renameSync(destino + '.tmp', destino);
+    if (destino !== ruta) fs.unlinkSync(ruta);
+    cacheDatos.delete(ruta); cacheDatos.delete(destino);
+    marcarCambio();
+    return datos;
+  }
+
+  // ------------------------------ Ajustes e IA ------------------------------
+  function ajustes() {
+    return (vault.datos && vault.datos.ajustes) || { modo: null, ia: null, nifPropio: '' };
+  }
+
+  function guardarAjustes(nuevos) {
+    vault.datos.ajustes = nuevos;
+    vault.guardar();
+  }
+
+  function configIA() {
+    const a = ajustes();
+    if (!a.ia || !a.ia.proveedor) return null;
+    let clave = '';
+    if (a.ia.claveSellada) {
+      clave = Buffer.from(Formato.leerContenido(new Uint8Array(Buffer.from(a.ia.claveSellada, 'base64')), vault.claveSecreta)).toString('utf8');
+    }
+    return { proveedor: a.ia.proveedor, modelo: a.ia.modelo, clave, nifPropio: a.nifPropio };
+  }
+
+  const leyendo = new Set();
+  let colaIA = Promise.resolve();
+  let iaLocal = { progreso: null, error: null };
+
+  async function leerConIA(ruta) {
+    const id = path.basename(ruta, '.caja');
+    const config = configIA();
+    if (!config) throw Object.assign(new Error('No hay ninguna IA elegida. Ve a Ajustes.'), { paraUsuario: true });
+    leyendo.add(id); ultimoCambio = Date.now();
+    try {
+      const caja = new Uint8Array(fs.readFileSync(ruta));
+      const datos = Formato.leerDatos(caja, vault.claveSecreta);
+      let leido, error = null;
+      try {
+        leido = await IA.leerDocumento(config, { bytes: Formato.leerContenido(caja, vault.claveSecreta), mime: datos.mime });
+      } catch (e) {
+        if (!e.paraUsuario) console.error(e);
+        error = e.paraUsuario ? e.message : 'No se ha podido leer el documento';
+      }
+      const rutaActual = rutaDe(id);
+      if (!rutaActual || !vault.abierta) return null;
+      const ia = { estado: error ? 'error' : 'leido', mensaje: error || undefined, quien: config.proveedor, cuando: new Date().toISOString() };
+      if (error) return guardarDatos(rutaActual, { ia });
+      const cambios = { ia, campos: { proveedor: leido.proveedor, nif: leido.nif, numero: leido.numero, base: leido.base, iva: leido.iva, total: leido.total } };
+      if (datos.tipoPorIA && leido.tipo) { cambios.tipo = leido.tipo; cambios.tipoPorIA = false; }
+      if (datos.fechaPorIA && leido.fecha) { cambios.fecha = leido.fecha; cambios.fechaPorIA = false; }
+      if (leido.proveedor && datos.nombre === datos.nombreAutomatico) cambios.nombre = leido.proveedor;
+      return guardarDatos(rutaActual, cambios);
+    } finally {
+      leyendo.delete(id); ultimoCambio = Date.now();
+    }
+  }
+
+  // Con el modo IA, lee solo los documentos nuevos (uno detrás de otro).
+  function programarIA() {
+    if (!vault.abierta || ajustes().modo !== 'ia' || !configIA()) return;
+    for (const d of documentos()) {
+      if (d.danado || d.campos || d.ia || leyendo.has(d.id)) continue;
+      leyendo.add(d.id);
+      colaIA = colaIA.then(() => {
+        leyendo.delete(d.id);
+        const r = rutaDe(d.id);
+        return r && vault.abierta ? leerConIA(r) : null;
+      }).catch((e) => console.error(e));
+    }
   }
 
   // -------------------------- Panel (solo este ordenador) --------------------------
@@ -220,7 +313,16 @@ async function crearServidores(opciones) {
         creada: vault.creada, abierta: vault.abierta, carpeta,
         moviles: vault.creada ? vault.datos.moviles.map(({ id, nombre, desde }) => ({ id, nombre, desde })) : [],
         ultimoCambio,
-        excel: { ...excel, puedeAbrir: !!opciones.abrirArchivo }
+        excel: { ...excel, puedeAbrir: !!opciones.abrirArchivo },
+        ajustes: vault.creada ? {
+          modo: ajustes().modo,
+          nifPropio: ajustes().nifPropio || '',
+          proveedor: ajustes().ia ? ajustes().ia.proveedor : null,
+          modelo: ajustes().ia ? ajustes().ia.modelo : null,
+          tieneClave: !!(ajustes().ia && ajustes().ia.claveSellada)
+        } : null,
+        iaLocal,
+        proveedores: IA.PROVEEDORES
       });
     }
     if (req.method === 'POST' && ruta === '/api/crear') {
@@ -232,7 +334,7 @@ async function crearServidores(opciones) {
     if (req.method === 'POST' && ruta === '/api/abrir') {
       const { contrasena } = await leerJSON(req);
       const ok = vault.abrir(contrasena);
-      if (ok) programarExcel(0);
+      if (ok) { programarExcel(0); setImmediate(programarIA); }
       return ok ? responder(res, 200, { ok: true })
         : responder(res, 401, { error: 'La contraseña no es correcta' });
     }
@@ -272,11 +374,7 @@ async function crearServidores(opciones) {
       if (!r) return responder(res, 404, { error: 'No existe' });
       const { tipo } = await leerJSON(req);
       if (!Formato.TIPOS[tipo]) return responder(res, 400, { error: 'Tipo no válido' });
-      const caja = new Uint8Array(fs.readFileSync(r));
-      const datos = { ...Formato.leerDatos(caja, vault.claveSecreta), tipo };
-      fs.writeFileSync(r + '.tmp', Formato.cambiarDatos(caja, datos, vault.clavePublica));
-      fs.renameSync(r + '.tmp', r);
-      marcarCambio();
+      guardarDatos(r, { tipo, tipoPorIA: false });
       return responder(res, 200, { ok: true });
     }
     if (req.method === 'POST' && (m = /^\/api\/documento\/([a-f0-9]+)\/papelera$/.exec(ruta))) {
@@ -298,6 +396,65 @@ async function crearServidores(opciones) {
       const id = crypto.randomBytes(12).toString('hex');
       guardarCaja(Formato.crearCaja(datos, new Uint8Array(contenido), vault.clavePublica), Formato.carpetaDe(datos.fecha), id);
       return responder(res, 200, { id });
+    }
+    if (req.method === 'POST' && ruta === '/api/ajustes') {
+      const b = await leerJSON(req);
+      const anterior = ajustes();
+      const modo = b.modo === 'ia' ? 'ia' : 'manual';
+      let ia = null;
+      if (modo === 'ia') {
+        if (!IA.PROVEEDORES[b.proveedor]) return responder(res, 400, { error: 'Elige una IA' });
+        let claveSellada = anterior.ia && anterior.ia.proveedor === b.proveedor ? anterior.ia.claveSellada : undefined;
+        if (typeof b.clave === 'string' && b.clave.trim()) {
+          claveSellada = Buffer.from(Formato.crearCaja({ que: 'clave' }, new TextEncoder().encode(b.clave.trim()), vault.clavePublica)).toString('base64');
+        }
+        if (b.proveedor !== 'local' && !claveSellada) return responder(res, 400, { error: 'Falta la clave de acceso' });
+        ia = { proveedor: b.proveedor, modelo: String(b.modelo || '').trim().slice(0, 80) || IA.PROVEEDORES[b.proveedor].modelo, claveSellada };
+      }
+      guardarAjustes({ modo, ia, nifPropio: String(b.nifPropio || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20) });
+      ultimoCambio = Date.now();
+      setImmediate(programarIA);
+      return responder(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && ruta === '/api/ia/probar') {
+      const b = await leerJSON(req);
+      if (!IA.PROVEEDORES[b.proveedor]) return responder(res, 400, { error: 'Elige una IA' });
+      const guardada = configIA();
+      const clave = (typeof b.clave === 'string' && b.clave.trim()) || (guardada && guardada.proveedor === b.proveedor ? guardada.clave : '');
+      if (b.proveedor !== 'local' && !clave) return responder(res, 400, { error: 'Pega primero la clave de acceso' });
+      await IA.probar({ proveedor: b.proveedor, modelo: String(b.modelo || '').trim() || IA.PROVEEDORES[b.proveedor].modelo, clave });
+      return responder(res, 200, { ok: true });
+    }
+    if (req.method === 'GET' && ruta === '/api/ia/local') {
+      return responder(res, 200, { ...(await IA.estadoLocal(url.searchParams.get('modelo') || undefined)), ...iaLocal });
+    }
+    if (req.method === 'POST' && ruta === '/api/ia/local/preparar') {
+      const { modelo } = await leerJSON(req);
+      if (iaLocal.progreso !== null && iaLocal.progreso < 100 && !iaLocal.error) return responder(res, 200, { ok: true });
+      iaLocal = { progreso: 0, error: null };
+      IA.prepararLocal(modelo || undefined, (p) => { iaLocal.progreso = p; })
+        .then(() => { iaLocal.progreso = 100; })
+        .catch((e) => { iaLocal.error = e.paraUsuario ? e.message : 'No se ha podido descargar la IA. ¿Está abierto Ollama?'; });
+      return responder(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && (m = /^\/api\/documento\/([a-f0-9]+)\/datos$/.exec(ruta))) {
+      const r = rutaDe(m[1]);
+      if (!r) return responder(res, 404, { error: 'No existe' });
+      const b = await leerJSON(req);
+      const cambios = { campos: limpiarCamposManual(b.campos), tipoPorIA: false, fechaPorIA: false };
+      if (Formato.TIPOS[b.tipo]) cambios.tipo = b.tipo;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(b.fecha || '')) cambios.fecha = b.fecha;
+      if (typeof b.nombre === 'string' && b.nombre.trim()) cambios.nombre = b.nombre.trim().slice(0, 120);
+      cambios.revisado = true;
+      guardarDatos(r, cambios);
+      return responder(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && (m = /^\/api\/documento\/([a-f0-9]+)\/leer$/.exec(ruta))) {
+      const r = rutaDe(m[1]);
+      if (!r) return responder(res, 404, { error: 'No existe' });
+      const datos = await leerConIA(r);
+      if (datos && datos.ia && datos.ia.estado === 'error') return responder(res, 502, { error: datos.ia.mensaje });
+      return responder(res, 200, { ok: true });
     }
     if (req.method === 'POST' && ruta === '/api/abrir-excel') {
       const destino = path.join(carpeta, NOMBRE_EXCEL);
@@ -340,12 +497,12 @@ async function crearServidores(opciones) {
       }
       codigoEmparejar = null; // un solo uso
       const { movil, token } = vault.anadirMovil(nombre);
-      marcarCambio();
-      return responder(res, 200, { token, id: movil.id });
+      ultimoCambio = Date.now();
+      return responder(res, 200, { token, id: movil.id, modo: ajustes().modo === 'ia' ? 'ia' : 'manual' });
     }
     const movil = vault.movilDeToken(req.headers['x-caja-token']);
     if (req.method === 'GET' && ruta === '/api/hola') {
-      return movil ? responder(res, 200, { ok: true }) : responder(res, 401, { error: 'Este móvil ya no está conectado' });
+      return movil ? responder(res, 200, { ok: true, modo: ajustes().modo === 'ia' ? 'ia' : 'manual' }) : responder(res, 401, { error: 'Este móvil ya no está conectado' });
     }
     if (req.method === 'POST' && ruta === '/api/subir') {
       if (!movil) return responder(res, 401, { error: 'Este móvil ya no está conectado' });

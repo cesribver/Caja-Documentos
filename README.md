@@ -11,7 +11,17 @@ Proyecto gratuito y sin ánimo de lucro.
 3. En el móvil pulsas **«Hacer foto»**, eliges qué es (factura recibida, factura emitida, ticket u otro) y **Guardar**. La foto se convierte en PDF y se cierra con candado **en el propio móvil**, antes de enviarse.
 4. El móvil muestra **«⏳ Pendiente»** y, cuando llega, **«✅ Guardado en tu ordenador»**.
 
-Los documentos se guardan en `Documentos/Caja Documentos/AÑO/TRIMESTRE/` y se ven desde el programa. En esa misma carpeta está **«Resumen de documentos.xlsx»**, un Excel con la lista de todos los documentos que se actualiza solo cada vez que llega uno.
+## Los datos de cada factura: a mano o con IA
+
+La primera vez, el programa pregunta cómo quieres rellenar el proveedor, el NIF, la base, el IVA y el total (se puede cambiar en **⚙️ Ajustes**):
+
+- **✍️ A mano:** los escribes en el móvil al hacer la foto (es opcional) o después, en el ordenador, con **✏️ Datos**.
+- **🖥️ IA en este ordenador:** gratis y privada. Usa [Ollama](https://ollama.com); el asistente te guía para instalarlo y descarga la IA con un clic. Necesita un ordenador potente y solo lee fotos.
+- **🌐 IA en internet (Claude, ChatGPT o Gemini):** el asistente te lleva a la página para crear tu clave de acceso y la comprueba con el botón **Probar**. Cuesta céntimos por factura y los pagas tú a esa empresa. **El documento se envía a esa empresa para leerlo.** La clave se guarda cifrada.
+
+Con IA, cada documento nuevo se lee solo al llegar al ordenador (también la fecha y el tipo, si no los elegiste en el móvil). Siempre puedes corregir los datos con **✏️ Datos**.
+
+Los documentos se guardan en `Documentos/Caja Documentos/AÑO/TRIMESTRE/` y se ven desde el programa. En esa misma carpeta está **«Resumen de documentos.xlsx»**, un Excel con la lista de todos los documentos y sus datos (proveedor, NIF, base, IVA, total) que se actualiza solo cada vez que llega o cambia uno. La hoja «Resumen» suma, por trimestre, la base y el IVA de las facturas recibidas y emitidas.
 
 > **Copia de seguridad:** copia la carpeta entera «Caja Documentos» (por ejemplo, a un USB). Con esa copia y tu contraseña (o la hoja de rescate) lo recuperas todo en otro ordenador.
 
@@ -44,13 +54,15 @@ El programa no está firmado (cuesta dinero y el proyecto es gratuito), así que
 - Cada documento se cifra con la clave pública del ordenador (sobres sellados de NaCl / `tweetnacl`: X25519 + XSalsa20-Poly1305). La clave secreta se guarda cerrada con tu contraseña (scrypt) y, aparte, con el código de rescate. Ni la contraseña ni el código se guardan en ningún sitio.
 - El móvil solo tiene la clave pública: puede cerrar sobres, pero no abrirlos. Lo pendiente en el móvil ya está cifrado.
 - El emparejamiento usa un código QR de un solo uso que caduca en 10 minutos.
-- El Excel de resumen **no** está cifrado (para poder abrirlo con Excel): contiene fechas, tipos y nombres de los documentos, nunca su contenido.
+- El Excel de resumen **no** está cifrado (para poder abrirlo con Excel): contiene fechas, tipos, nombres e importes de los documentos, nunca el documento en sí.
+- Con la IA en internet, el documento sale de tu ordenador hacia la empresa que elijas. Con «a mano» o con la IA de este ordenador, no sale nada.
 
 ## Limitaciones de esta primera versión
 
 - El móvil necesita estar en la misma wifi que el ordenador, con Caja Documentos abierto. Si no, el documento espera en el móvil como «Pendiente», pero la página tiene que seguir abierta.
 - Si el ordenador cambia de dirección en la wifi, hay que volver a escanear el QR.
-- Todavía no hay: copia cifrada en la nube, acceso con huella o cara, ni lectura automática con IA.
+- Todavía no hay: copia cifrada en la nube ni acceso con huella o cara.
+- Los nombres de modelo de cada IA vienen ya puestos y se pueden cambiar en «Opciones avanzadas».
 
 ## Para desarrolladores
 

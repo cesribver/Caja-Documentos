@@ -93,6 +93,7 @@
         <button class="boton principal" id="boton-movil" type="button">📱 Conectar el móvil</button>
         <button class="boton" id="boton-anadir" type="button">➕ Añadir desde el ordenador</button>
         <button class="boton" id="boton-excel" type="button" hidden>📊 Abrir el Excel</button>
+        <button class="boton suave" id="boton-ajustes" type="button">⚙️ Ajustes</button>
         <button class="boton suave" id="boton-cerrar" type="button">🔒 Cerrar</button>
       </div>
     </header>
@@ -144,6 +145,98 @@
     <div class="fila derecha">
       <button class="boton suave" id="anadir-cancelar" type="button">Cancelar</button>
       <button class="boton principal" id="anadir-guardar" type="button">Guardar</button>
+    </div>
+  </dialog>
+
+  <!-- Ventana: datos de un documento -->
+  <dialog id="dialogo-datos" class="ancho">
+    <h2 id="datos-titulo">Datos del documento</h2>
+    <p class="error" id="datos-ia-error"></p>
+    <form id="form-datos" class="rejilla">
+      <label>Tipo <select id="d-tipo"></select></label>
+      <label>Fecha <input type="date" id="d-fecha" required></label>
+      <label class="doble">Proveedor o cliente <input type="text" id="d-proveedor" maxlength="120"></label>
+      <label>NIF <input type="text" id="d-nif" maxlength="20"></label>
+      <label>Nº de factura <input type="text" id="d-numero" maxlength="40"></label>
+      <label>Base imponible (€) <input type="text" inputmode="decimal" id="d-base"></label>
+      <label>IVA (€) <input type="text" inputmode="decimal" id="d-iva"></label>
+      <label>Total (€) <input type="text" inputmode="decimal" id="d-total"></label>
+      <label class="doble">Nombre en la lista <input type="text" id="d-nombre" maxlength="120"></label>
+    </form>
+    <p class="error" id="datos-error" role="alert"></p>
+    <div class="fila entre">
+      <div class="fila">
+        <button class="boton" id="datos-ver" type="button">👁️ Ver el documento</button>
+        <button class="boton" id="datos-leer" type="button" hidden>🤖 Leer con IA</button>
+      </div>
+      <div class="fila">
+        <button class="boton suave" id="datos-cancelar" type="button">Cancelar</button>
+        <button class="boton principal" id="datos-guardar" type="button">Guardar</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Ventana: ajustes y asistente de IA -->
+  <dialog id="dialogo-ajustes" class="ancho">
+    <h2>¿Cómo quieres rellenar los datos de tus facturas?</h2>
+    <p class="aviso">Proveedor, NIF, base, IVA y total. Lo puedes cambiar cuando quieras en ⚙️ Ajustes.</p>
+    <div class="opciones-ia" id="opciones-ia">
+      <button type="button" class="opcion" data-opcion="manual">
+        <strong>✍️ Yo, a mano</strong>
+        <span>Los escribes en el móvil o aquí. Gratis, y nada sale de tu ordenador.</span>
+      </button>
+      <button type="button" class="opcion" data-opcion="local">
+        <strong>🖥️ Con IA en este ordenador</strong>
+        <span>La IA los lee sola. Gratis y privado. Necesita un ordenador potente (16 GB de memoria) y descargar unos GB una vez.</span>
+      </button>
+      <button type="button" class="opcion" data-opcion="internet">
+        <strong>🌐 Con IA en internet</strong>
+        <span>La que mejor lee y va en cualquier ordenador. Cuesta céntimos por factura, que pagas a la empresa de la IA. Tus documentos se le envían para leerlos.</span>
+      </button>
+    </div>
+
+    <section id="panel-local" class="panel" hidden>
+      <h3>IA en este ordenador</h3>
+      <p id="local-estado">Comprobando…</p>
+      <ol id="local-pasos" class="pasos" hidden>
+        <li>Pulsa <button class="boton pequeno" type="button" id="local-descargar-ollama">Descargar Ollama</button> e instálalo como cualquier programa.</li>
+        <li>Ábrelo una vez (en Mac aparece una llama arriba, junto al reloj).</li>
+        <li>Vuelve aquí y pulsa <button class="boton pequeno" type="button" id="local-comprobar">Comprobar</button></li>
+      </ol>
+      <div id="local-preparar-zona" hidden>
+        <button class="boton principal" type="button" id="local-preparar">⬇️ Preparar la IA (un clic)</button>
+        <progress id="local-progreso" max="100" value="0" hidden></progress>
+      </div>
+    </section>
+
+    <section id="panel-internet" class="panel" hidden>
+      <h3>1. Elige la IA</h3>
+      <div class="proveedores" id="proveedores"></div>
+      <div id="internet-pasos" hidden>
+        <h3>2. Consigue tu clave de acceso</h3>
+        <ol class="pasos">
+          <li>Pulsa <button class="boton pequeno" type="button" id="abrir-claves">Abrir la página de claves</button> y entra con tu cuenta (o créate una y añade unos euros de saldo).</li>
+          <li>Pulsa <strong>«Crear clave»</strong> (o «Create key»), ponle de nombre «Caja Documentos» y <strong>cópiala</strong>.</li>
+          <li>Pégala aquí:</li>
+        </ol>
+        <input type="password" id="clave-ia" autocomplete="off" spellcheck="false" placeholder="Pega aquí la clave">
+        <p class="aviso" id="clave-guardada" hidden>Ya tienes una clave guardada (cifrada). Pega otra solo si quieres cambiarla.</p>
+        <details class="avanzado"><summary>Opciones avanzadas</summary>
+          <label>Modelo <input type="text" id="modelo-ia" spellcheck="false"></label>
+        </details>
+      </div>
+    </section>
+
+    <label id="zona-nif" hidden>Tu NIF <small>(opcional: ayuda a la IA a distinguir tus facturas emitidas)</small>
+      <input type="text" id="nif-propio" maxlength="20">
+    </label>
+
+    <p class="exito" id="probar-ok" hidden>✅ ¡Funciona!</p>
+    <p class="error" id="ajustes-error" role="alert"></p>
+    <div class="fila derecha">
+      <button class="boton suave" id="ajustes-cancelar" type="button">Cancelar</button>
+      <button class="boton" id="probar-ia" type="button" hidden>🔌 Probar</button>
+      <button class="boton principal" id="ajustes-guardar" type="button" disabled>Guardar</button>
     </div>
   </dialog>
 
