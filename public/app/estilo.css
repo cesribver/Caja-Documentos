@@ -183,3 +183,5 @@ dialog h3 { margin: 1.2rem 0 .2rem; }
 .casillas .tipo-campo { color: #5b6470; font-size: .95rem; }
 label.bloque { display: block; font-weight: 600; margin: .9rem 0; }
 label.bloque input, label.bloque select { display: block; width: 100%; margin-top: .3rem; }
+
+#exportar-proyectos label.marca { display: block; margin: .3rem 0; }

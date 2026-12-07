@@ -86,7 +86,12 @@ app.whenReady().then(async () => {
   servidores = await crearServidores({
     carpetaDocumentos: process.env.CAJA_CARPETA || carpetaDeDocumentos(),
     abrirArchivo: (ruta) => shell.openPath(ruta), // devuelve '' si todo va bien
-    mostrar: (id) => ver(id), // enlace «📄 Ver» del Excel (http://127.0.0.1:47801/ver/ID)
+    mostrar: (id) => ver(id), // enlace caja-documentos://ver/ID
+    enfocar: () => { // un enlace «📄 Ver» del Excel con DocuBox cerrado con candado
+      if (!principal || principal.isDestroyed()) { if (servidores) principal = ventanaPrincipal(); return; }
+      if (principal.isMinimized()) principal.restore();
+      principal.show(); principal.focus();
+    },
     elegirCarpeta: async () => {
       const r = await dialog.showOpenDialog(principal, { title: 'Carpeta para la copia del Excel', properties: ['openDirectory', 'createDirectory'] });
       return r.canceled ? null : r.filePaths[0];

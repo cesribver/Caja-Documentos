@@ -376,6 +376,58 @@ async function crearServidores(opciones) {
     marcarCambio();
   }
 
+  /** Contenido sin cifrar de un documento (o de uno de sus otros documentos). */
+  function leerDocumento(ruta) {
+    const caja = new Uint8Array(fs.readFileSync(ruta));
+    return { datos: Formato.leerDatos(caja, vault.claveSecreta), contenido: Formato.leerContenido(caja, vault.claveSecreta) };
+  }
+  const EXTENSIONES = { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic' };
+  const sinBarras = (t) => String(t || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
+
+  /** Copia sin cifrar: los documentos como archivos normales y un Excel que los abre. */
+  async function exportarSinCifrar(destino, { proyectos, periodo } = {}) {
+    const elegidos = documentos().filter((d) => !d.danado)
+      .filter((d) => !Array.isArray(proyectos) || !proyectos.length || proyectos.includes(proyectoDe(d.proyecto).id))
+      .filter((d) => !periodo || periodo === d.anio || periodo === d.anio + '-' + d.trimestre);
+    const hoy = new Date().toISOString().slice(0, 10);
+    let salida = path.join(destino, 'DocuBox exportado ' + hoy), n = 2;
+    while (fs.existsSync(salida)) salida = path.join(destino, 'DocuBox exportado ' + hoy + ' (' + n++ + ')');
+    fs.mkdirSync(salida, { recursive: true });
+    const usados = new Set();
+    const libre = (rel) => { // sin repetir nombres
+      const ext = path.extname(rel), base = rel.slice(0, rel.length - ext.length);
+      let r = rel, i = 2;
+      while (usados.has(r.toLowerCase())) r = base + ' (' + i++ + ')' + ext;
+      usados.add(r.toLowerCase());
+      return r;
+    };
+    const archivos = new Map();
+    for (const d of elegidos) {
+      const r = rutaDe(d.id); if (!r) continue;
+      const p = proyectoDe(d.proyecto);
+      const dir = [sinBarras(p.nombre) || 'Documentos', d.anio, d.trimestre].filter(Boolean);
+      const titulo = sinBarras([d.fecha, (d.campos && (d.campos.proveedor || d.campos.concepto)) || d.nombre].filter(Boolean).join(' ')).slice(0, 90) || d.id;
+      const { datos, contenido } = leerDocumento(r);
+      const varios = (d.adjuntos || []).length > 0;
+      const rel = libre(path.join(...dir, titulo + (varios ? ' - 1' : '') + (EXTENSIONES[datos.mime] || path.extname(datos.nombre || '') || '')));
+      fs.mkdirSync(path.join(salida, ...dir), { recursive: true });
+      fs.writeFileSync(path.join(salida, rel), contenido);
+      archivos.set(d.id, rel);
+      (d.adjuntos || []).forEach((a, i) => {
+        try {
+          const x = leerDocumento(path.join(dirAdjuntos(r), a.id + '.caja'));
+          const ext = EXTENSIONES[x.datos.mime] || path.extname(x.datos.nombre || '') || '';
+          const nombre = sinBarras(path.basename(x.datos.nombre || '', path.extname(x.datos.nombre || ''))).slice(0, 60);
+          fs.writeFileSync(path.join(salida, libre(path.join(...dir, titulo + ' - ' + (i + 2) + (nombre ? ' ' + nombre : '') + ext))), x.contenido);
+        } catch { /* documento dañado: se salta */ }
+      });
+    }
+    const aUrl = (rel) => rel.split(path.sep).map(encodeURIComponent).join('/');
+    const exportados = elegidos.filter((d) => archivos.has(d.id));
+    await crearExcel(exportados, salida, organizacion(), (d) => aUrl(archivos.get(d.id)), { exportado: true, archivoDe: (d) => archivos.get(d.id).split(path.sep).join('/') });
+    return { carpeta: salida, documentos: exportados.length };
+  }
+
   function documentos() {
     const lista = [];
     for (const { ruta, proyecto, anio, trimestre } of listarConProyecto()) {
@@ -955,6 +1007,16 @@ async function crearServidores(opciones) {
       vault.guardar(); cacheDatos.clear(); marcarCambio();
       return responder(res, 200, { ok: true });
     }
+    if (req.method === 'POST' && ruta === '/api/exportar') {
+      const { destino, proyectos, periodo } = await leerJSON(req);
+      let dest = String(destino || '');
+      if (!dest && opciones.elegirCarpeta) dest = (await opciones.elegirCarpeta()) || '';
+      if (!dest) return responder(res, 200, { cancelado: true });
+      if (!path.isAbsolute(dest) || !fs.existsSync(dest) || !fs.statSync(dest).isDirectory()) return responder(res, 400, { error: 'Esa carpeta no existe' });
+      const r = await exportarSinCifrar(dest, { proyectos, periodo: periodo ? String(periodo) : '' });
+      if (opciones.abrirArchivo) opciones.abrirArchivo(r.carpeta);
+      return responder(res, 200, r);
+    }
     if (req.method === 'GET' && ruta === '/api/excel/nubes') {
       return responder(res, 200, { nubes: carpetasNube(opciones.casa) });
     }
@@ -1082,16 +1144,55 @@ async function crearServidores(opciones) {
   // Enlaces «📄 Ver» del Excel. Solo en este ordenador (127.0.0.1) y con un puerto fijo,
   // para que los enlaces sigan valiendo. Funcionan en Excel, Numbers y en el navegador.
   const servidorEnlaces = http.createServer((req, res) => {
-    const m = /^\/ver\/([a-f0-9]{16,40})\/?$/.exec(new URL(req.url, 'http://x').pathname);
-    const pagina = (titulo, texto) => '<!DOCTYPE html><html lang="es"><meta charset="utf-8"><title>DocuBox</title>' +
+    const url = new URL(req.url, 'http://x');
+    const m = /^\/ver\/([a-f0-9]{16,40})(?:\/(archivo|adjunto\/([a-f0-9]{16,40})))?\/?$/.exec(url.pathname);
+    const html = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const pagina = (titulo, texto, extraHead = '') => '<!DOCTYPE html><html lang="es"><meta charset="utf-8"><title>DocuBox</title>' + extraHead +
       '<body style="font:18px system-ui,sans-serif;background:#f6f4ef;color:#1f2328;display:flex;min-height:90vh;align-items:center;justify-content:center;text-align:center">' +
       `<div><div style="font-size:3rem">🗂️</div><h1>${titulo}</h1><p>${texto}</p></div></body></html>`;
-    const cabeceras = { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Cache-Control': 'no-store' };
+    const seguras = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'no-referrer' };
+    const cabeceras = { ...seguras, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'" };
+    // Solo para este ordenador: otra web no puede usar este servidor aunque lo intente.
+    const host = String(req.headers.host || '');
+    if (host !== '127.0.0.1:' + puertoEnlaces && host !== 'localhost:' + puertoEnlaces) { res.writeHead(403, cabeceras); return res.end(); }
     if (req.method !== 'GET' || !m) { res.writeHead(404, cabeceras); return res.end(pagina('No existe', '')); }
-    if (opciones.mostrar) opciones.mostrar(m[1]); // la app de escritorio lo enseña al momento
-    else verPedido = m[1]; // si no, la pantalla lo recoge en su próxima consulta
+    const id = m[1];
+    if (!vault.datos) {
+      // DocuBox está cerrado con candado: se trae su ventana una vez y esta página espera.
+      if (!url.searchParams.has('esperando') && opciones.enfocar) opciones.enfocar();
+      res.writeHead(200, cabeceras);
+      return res.end(pagina('Abriendo el documento…', 'Escribe tu contraseña en la ventana de <strong>DocuBox</strong>.<br>El documento se abrirá aquí solo.',
+        `<meta http-equiv="refresh" content="2;url=/ver/${id}?esperando=1">`));
+    }
+    const r = rutaDe(id);
+    if (!r) { res.writeHead(404, cabeceras); return res.end(pagina('No se encuentra el documento', 'Puede que lo hayas borrado de DocuBox.')); }
+    const enviar = (ruta) => {
+      let x;
+      try { x = leerDocumento(ruta); } catch { res.writeHead(500, cabeceras); return res.end(pagina('No se puede abrir', 'El documento está dañado.')); }
+      const verAqui = MIME_PERMITIDOS.includes(x.datos.mime);
+      res.writeHead(200, { ...seguras, 'Content-Type': verAqui ? x.datos.mime : 'application/octet-stream',
+        'Content-Disposition': `${verAqui ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(x.datos.nombre || 'documento')}` });
+      return res.end(Buffer.from(x.contenido));
+    };
+    if (m[2] === 'archivo') return enviar(r);
+    if (m[3]) {
+      const ra = path.join(dirAdjuntos(r), m[3] + '.caja');
+      if (!fs.existsSync(ra)) { res.writeHead(404, cabeceras); return res.end(pagina('No existe', '')); }
+      return enviar(ra);
+    }
+    const adjuntos = adjuntosDe(r);
+    if (!adjuntos.length) return enviar(r); // un solo documento: se abre directamente
+    // Varios documentos: botones arriba y el documento debajo.
+    let datos = {};
+    try { datos = leerDocumento(r).datos; } catch { /* dañado */ }
+    const botones = [{ href: `/ver/${id}/archivo`, nombre: '📄 ' + (datos.nombre || 'Documento') }]
+      .concat(adjuntos.map((a) => ({ href: `/ver/${id}/adjunto/${a.id}`, nombre: '📎 ' + (a.nombre || 'Otro documento') })));
     res.writeHead(200, cabeceras);
-    res.end(pagina('Abriendo el documento…', 'Mira la ventana de <strong>DocuBox</strong>. Si está cerrada con candado, escribe tu contraseña.<br>Ya puedes cerrar esta pestaña.'));
+    return res.end('<!DOCTYPE html><html lang="es"><meta charset="utf-8"><title>' + html(datos.nombre || 'DocuBox') + '</title>' +
+      '<body style="margin:0;font:16px system-ui,sans-serif;background:#f6f4ef;display:flex;flex-direction:column;height:100vh">' +
+      '<nav style="display:flex;flex-wrap:wrap;gap:.5rem;padding:.6rem .8rem;border-bottom:1px solid #d8d4c8">' +
+      botones.map((b) => `<a href="${b.href}" target="doc" style="padding:.45rem .8rem;border-radius:10px;background:#fff;border:1px solid #d8d4c8;color:#1f2328;text-decoration:none">${html(b.nombre)}</a>`).join('') +
+      '</nav><iframe name="doc" src="' + botones[0].href + '" style="flex:1;border:0;width:100%"></iframe></body></html>');
   });
   await new Promise((ok) => {
     servidorEnlaces.once('error', (e) => { console.error('Enlaces del Excel no disponibles:', e.code); ok(); });

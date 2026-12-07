@@ -59,7 +59,11 @@ function columnaDe(c) {
   return col;
 }
 
-async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE) {
+/**
+ * enlace: texto al que se añade el id, o función (documento) -> enlace.
+ * extra.exportado: Excel de una copia sin cifrar (los enlaces abren los PDF de al lado).
+ */
+async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, extra = {}) {
   const org = organizacion || { proyectos: [], pagos: [], categorias: [] };
   const campos = org.campos && org.campos.length ? org.campos : Campos.CAMPOS;
   const nombres = Object.fromEntries(campos.map((c) => [c.clave, c.etiqueta]));
@@ -101,7 +105,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE) {
       { header: 'Otros documentos', key: 'extra', width: 11 },
       { header: 'Llegó desde', key: 'origen', width: 12 },
       { header: 'Añadido el', key: 'anadido', width: 17, style: { numFmt: 'dd/mm/yyyy hh:mm' } },
-      { header: 'Archivo (cifrado)', key: 'archivo', width: 40 }
+      { header: extra.exportado ? 'Archivo' : 'Archivo (cifrado)', key: 'archivo', width: 40 }
     ];
     for (const d of orden.filter((x) => proyectoDe(x.proyecto) === p)) {
       const valores = Campos.limpiar(d.campos, campos);
@@ -109,7 +113,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE) {
       const fila = {
         // Abre DocuBox y enseña la factura y sus otros documentos (pide la contraseña si hace falta).
         // Enlace normal de celda (no fórmula): Numbers, Excel y Proton Sheets lo importan como enlace pulsable.
-        ver: { text: extra ? '📄 Ver (' + (extra + 1) + ')' : '📄 Ver', hyperlink: enlace + d.id },
+        ver: { text: extra ? '📄 Ver (' + (extra + 1) + ')' : '📄 Ver', hyperlink: typeof enlace === 'function' ? enlace(d) : enlace + d.id },
         fecha: aFecha(d.fecha),
         anio: Number(d.anio),
         trimestre: TRIMESTRES[d.trimestre] || d.trimestre,
@@ -118,7 +122,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE) {
         extra: (d.adjuntos || []).length || null,
         origen: d.origen === 'movil' ? 'Móvil' : 'Ordenador',
         anadido: d.anadido ? horaLocal(new Date(d.anadido)) : null,
-        archivo: [p.carpeta, d.anio, d.trimestre, d.id + '.caja'].filter(Boolean).join('/')
+        archivo: extra.archivoDe ? extra.archivoDe(d) : [p.carpeta, d.anio, d.trimestre, d.id + '.caja'].filter(Boolean).join('/')
       };
       for (const c of campos) fila['c_' + c.clave] = valorDe(c, valores[c.clave]);
       const r = hoja.addRow(fila);
@@ -186,16 +190,22 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE) {
 
   const nota = libro.addWorksheet('Léeme');
   nota.getColumn(1).width = 100;
-  [
+  (extra.exportado ? [
+    'Copia exportada desde DocuBox el ' + new Date().toLocaleString('es-ES') + '.',
+    'Hay una hoja por proyecto y una hoja "Resumen" con los totales.',
+    'Pulsa «📄 Ver» en una fila para abrir el documento. Los documentos están en las carpetas de al lado de este Excel, ordenados por proyecto, año y trimestre.',
+    'Si un gasto tiene varios documentos, están juntos con el mismo nombre y un número al final.',
+    'Estos archivos NO están cifrados: cualquiera que tenga esta carpeta puede verlos.'
+  ] : [
     'Este Excel lo rellena DocuBox automáticamente cada vez que guardas un documento.',
     'Hay una hoja por proyecto y una hoja "Resumen" con los totales.',
     'Si lo cambias a mano, tus cambios se perderán la próxima vez que se actualice.',
     'Los importes salen de los datos que rellenas tú o que lee la app: revísalos antes de usarlos.',
     'De las tarjetas solo se guardan los 4 últimos números.',
-    'Para ver un documento, pulsa «📄 Ver» en su fila: se abre DocuBox (con tu contraseña) y te enseña la factura y sus otros documentos.',
+    'Para ver un documento, pulsa «📄 Ver» en su fila: se abre en el navegador (DocuBox tiene que estar abierto, y te pide la contraseña si hace falta).',
     'El enlace «📄 Ver» funciona en el ordenador donde está DocuBox, con la app abierta (también desde la web de Proton Drive en ese ordenador). Desde el móvil u otro ordenador no se puede abrir: los documentos solo se abren con tu llave.',
     'Actualizado el ' + new Date().toLocaleString('es-ES')
-  ].forEach((t) => nota.addRow([t]));
+  ]).forEach((t) => nota.addRow([t]));
 
   const destino = path.join(carpeta, NOMBRE);
   const tmp = path.join(carpeta, '~' + NOMBRE + '.tmp');

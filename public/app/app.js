@@ -923,6 +923,44 @@
     });
   }
 
+  // ----- Exportar sin cifrar -----
+  var NOMBRES_TRIMESTRE = { T1: '1.º trimestre (ene-mar)', T2: '2.º trimestre (abr-jun)', T3: '3.º trimestre (jul-sep)', T4: '4.º trimestre (oct-dic)' };
+  $('boton-exportar').addEventListener('click', function () {
+    var cont = $('exportar-proyectos'); cont.textContent = '';
+    org().proyectos.forEach(function (p) {
+      var l = document.createElement('label'); l.className = 'marca';
+      var c = document.createElement('input'); c.type = 'checkbox'; c.value = p.id; c.checked = true;
+      l.appendChild(c); l.appendChild(document.createTextNode(' ' + p.nombre));
+      cont.appendChild(l);
+    });
+    var sel = $('exportar-periodo'); sel.textContent = '';
+    sel.appendChild(new Option('Todo', ''));
+    var periodos = {};
+    estado.documentos.forEach(function (d) { if (d.anio) { periodos[d.anio] = periodos[d.anio] || {}; if (d.trimestre) periodos[d.anio][d.trimestre] = true; } });
+    Object.keys(periodos).sort().reverse().forEach(function (a) {
+      sel.appendChild(new Option('Año ' + a + ' completo', a));
+      Object.keys(periodos[a]).sort().forEach(function (t) { sel.appendChild(new Option(a + ' · ' + (NOMBRES_TRIMESTRE[t] || t), a + '-' + t)); });
+    });
+    $('exportar-error').textContent = '';
+    $('exportar-hacer').disabled = false; $('exportar-hacer').textContent = 'Elegir dónde guardarla…';
+    $('dialogo-exportar').showModal();
+  });
+  $('exportar-cancelar').addEventListener('click', function () { $('dialogo-exportar').close(); });
+  $('exportar-hacer').addEventListener('click', function () {
+    var proyectos = Array.prototype.filter.call(document.querySelectorAll('#exportar-proyectos input'), function (c) { return c.checked; }).map(function (c) { return c.value; });
+    if (!proyectos.length) { $('exportar-error').textContent = 'Marca al menos un proyecto.'; return; }
+    var boton = this; boton.disabled = true; boton.textContent = 'Exportando…';
+    api('/api/exportar', { json: { proyectos: proyectos, periodo: $('exportar-periodo').value } }).then(function (r) {
+      boton.disabled = false; boton.textContent = 'Elegir dónde guardarla…';
+      if (r.cancelado) return;
+      $('dialogo-exportar').close();
+      alert('Listo: ' + r.documentos + ' documento' + (r.documentos === 1 ? '' : 's') + ' en la carpeta\n' + r.carpeta);
+    }).catch(function (e) {
+      boton.disabled = false; boton.textContent = 'Elegir dónde guardarla…';
+      $('exportar-error').textContent = e.message;
+    });
+  });
+
   // ----- Ventana para crear o cambiar una casilla -----
   var campoEnEdicion = null; // null = casilla nueva
   function rellenarListasCampo(valor) {

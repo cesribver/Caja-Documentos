@@ -276,13 +276,27 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     const urlVer = `http://127.0.0.1:${s.puertoEnlaces}/ver/${id}`;
     assert.strictEqual(enlace.text, '📄 Ver (3)', 'la factura y sus 2 documentos más');
     assert.strictEqual(enlace.hyperlink, urlVer);
+    // El enlace enseña los documentos en el navegador (sin abrir el formulario de DocuBox)
     const respuestaVer = await fetch(urlVer);
     assert.strictEqual(respuestaVer.status, 200);
-    assert.match(await respuestaVer.text(), /Abriendo el documento/);
-    await pc.waitForSelector('#dialogo-datos[open]');
-    assert.strictEqual(await pc.inputValue('#c-proveedor'), 'Ferretería López');
-    assert.strictEqual(await pc.$$eval('#lista-adjuntos li', (l) => l.length), 2);
-    await pc.click('#datos-cancelar');
+    const paginaVer = await respuestaVer.text();
+    assert.strictEqual((paginaVer.match(/target="doc"/g) || []).length, 3, 'la factura y sus 2 documentos más');
+    const pdfVer = await fetch(urlVer + '/archivo');
+    assert.strictEqual(pdfVer.headers.get('content-type'), 'application/pdf');
+    assert.ok(await pc.isHidden('#dialogo-datos'), 'no se abre el formulario');
+    assert.strictEqual((await fetch(urlVer, { headers: { Host: 'malo.example:' + s.puertoEnlaces } })).status, 403, 'otra web no puede usarlo');
+
+    // ---- Exportar sin cifrar: PDF normales y un Excel que los abre ----
+    const destinoExport = fs.mkdtempSync(path.join(os.tmpdir(), 'caja-export-'));
+    const exp = await (await fetch(`${s.origenPanel}/api/exportar`, { method: 'POST', headers: { 'X-Caja-Llave': llave, 'Content-Type': 'application/json' }, body: JSON.stringify({ destino: destinoExport }) })).json();
+    assert.ok(exp.documentos >= 2, JSON.stringify(exp));
+    const libroExp = new ExcelJS.Workbook(); await libroExp.xlsx.readFile(path.join(exp.carpeta, 'Resumen de documentos.xlsx'));
+    const enlaceExp = libroExp.getWorksheet('Reformas').getRow(2).getCell(1).value;
+    const archivoExp = path.join(exp.carpeta, ...decodeURIComponent(enlaceExp.hyperlink).split('/'));
+    assert.ok(fs.existsSync(archivoExp), 'el enlace del Excel exportado apunta al PDF: ' + enlaceExp.hyperlink);
+    assert.strictEqual(fs.readFileSync(archivoExp).subarray(0, 4).toString(), '%PDF', 'el PDF no está cifrado');
+    const baseExp = path.basename(archivoExp).replace(/ - 1\.pdf$/, '');
+    assert.strictEqual(fs.readdirSync(path.dirname(archivoExp)).filter((f) => f.startsWith(baseExp + ' - ')).length, 3, 'con sus 2 documentos más');
     const textoResumen = [];
     libro.getWorksheet('Resumen').eachRow((f) => textoResumen.push(f.values.slice(1).join('|')));
     assert.ok(textoResumen.some((t) => t.startsWith('Visa BBVA|||1|0|0|121')), textoResumen.join('\n'));

@@ -96,6 +96,7 @@
         <button class="boton" id="boton-anadir" type="button">➕ Añadir desde el ordenador</button>
         <button class="boton" id="boton-organizar" type="button">🗂️ Proyectos, casillas y listas</button>
         <button class="boton" id="boton-excel" type="button" hidden>📊 Abrir el Excel</button>
+        <button class="boton" id="boton-exportar" type="button">📦 Exportar sin cifrar</button>
         <button class="boton suave" id="boton-ajustes" type="button">⚙️ Ajustes</button>
         <button class="boton suave" id="boton-cerrar" type="button">🔒 Cerrar</button>
       </div>
@@ -204,6 +205,23 @@
         <button class="boton suave" id="datos-cancelar" type="button">Cancelar</button>
         <button class="boton principal" id="datos-guardar" type="button">Guardar</button>
       </div>
+    </div>
+  </dialog>
+
+  <!-- Ventana: copia sin cifrar (para el gestor, una auditoría…) -->
+  <dialog id="dialogo-exportar">
+    <h2>📦 Exportar sin cifrar</h2>
+    <p>Crea una carpeta con tus documentos como archivos normales (PDF) y un Excel que los abre con un clic. Cualquiera puede verla sin DocuBox ni contraseña: útil para enviársela a tu gestor o para una auditoría.</p>
+    <p class="nota">⚠️ Esa copia no está protegida. Tus documentos de DocuBox siguen cifrados.</p>
+    <p><strong>¿Qué proyectos?</strong></p>
+    <div id="exportar-proyectos"></div>
+    <label class="bloque">¿Qué periodo?
+      <select id="exportar-periodo"></select>
+    </label>
+    <p class="error" id="exportar-error" role="alert"></p>
+    <div class="fila entre">
+      <button class="boton suave" id="exportar-cancelar" type="button">Cancelar</button>
+      <button class="boton principal" id="exportar-hacer" type="button">Elegir dónde guardarla…</button>
     </div>
   </dialog>
 
