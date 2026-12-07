@@ -56,3 +56,27 @@ test('DocuBox importa los PDF de la carpeta de Proton Drive', async () => {
     await s.cerrar();
   }
 });
+
+test('DocuBox encuentra Proton Drive solo, sin configurar nada', async () => {
+  const { crearServidores } = require('../src/server');
+  const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'caja-proton2-'));
+  const casa = fs.mkdtempSync(path.join(os.tmpdir(), 'casa-'));
+  const proton = path.join(casa, 'Library', 'CloudStorage', 'ProtonDrive-cesar@proton.me-folder');
+  fs.mkdirSync(proton, { recursive: true });
+  const s = await crearServidores({ carpetaDocumentos: carpeta, puertoMovil: 0, casa });
+  try {
+    const llave = new URLSearchParams(new URL(s.direccionPanel).hash.slice(1)).get('llave');
+    const cab = { 'X-Caja-Llave': llave, 'Content-Type': 'application/json' };
+    const post = (ruta, json) => fetch(s.origenPanel + ruta, { method: 'POST', headers: cab, body: JSON.stringify(json || {}) });
+    assert.strictEqual((await post('/api/crear', { contrasena: 'contraseña-segura' })).status, 200);
+    // uno en la raíz de Proton Drive y otro en la carpeta DocuBox
+    fs.writeFileSync(path.join(proton, 'Uno.pdf'), fotosAPdf([{ bytes: JPEG, ancho: 10, alto: 10 }], { v: 1, id: 'd'.repeat(32), fecha: '2026-12-01', tipo: 'factura', nombre: 'Uno', campos: {} }));
+    const r1 = await (await post('/api/importar-proton')).json();
+    assert.strictEqual(r1.importados, 1);
+    assert.ok(fs.existsSync(path.join(proton, 'DocuBox')), 'crea la carpeta DocuBox en Proton Drive');
+    fs.writeFileSync(path.join(proton, 'DocuBox', 'Dos.pdf'), fotosAPdf([{ bytes: JPEG, ancho: 10, alto: 10 }], { v: 1, id: 'e'.repeat(32), fecha: '2026-12-02', tipo: 'factura', nombre: 'Dos', campos: {} }));
+    assert.strictEqual((await (await post('/api/importar-proton')).json()).importados, 1);
+  } finally {
+    await s.cerrar();
+  }
+});

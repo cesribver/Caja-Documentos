@@ -226,12 +226,20 @@ async function crearServidores(opciones) {
   // El móvil comparte un PDF con los datos dentro («Asunto»: DocuBox:<datos>). Aquí se leen, se guardan
   // cifrados en su proyecto y se borra el PDF de la carpeta de Proton Drive (ya está en DocuBox).
   const MAX_ENTRADA = 60 * 1024 * 1024;
+  // Dónde se buscan los PDF que llegan del móvil: la raíz de cada Proton Drive de este ordenador
+  // y su carpeta «DocuBox» (se crea si no existe), y también la carpeta de la copia del Excel.
   function carpetasDeEntrada() {
+    const lista = [];
+    for (const n of carpetasNube(opciones.casa)) {
+      if (!n.nombre.startsWith('Proton')) continue;
+      const docubox = path.join(n.ruta, 'DocuBox');
+      try { fs.mkdirSync(docubox, { recursive: true }); } catch { /* sin permiso: solo la raíz */ }
+      lista.push(n.ruta, docubox);
+    }
     const c = copiaExcel();
-    if (!c) return [];
-    const lista = [c];
-    if (path.basename(c) === 'DocuBox') lista.push(path.dirname(c)); // por si lo subió a la raíz de Proton Drive
-    return lista.filter((d) => fs.existsSync(d) && fs.statSync(d).isDirectory());
+    if (c) { lista.push(c); if (path.basename(c) === 'DocuBox') lista.push(path.dirname(c)); }
+    const vistas = new Set();
+    return lista.filter((d) => { try { return !vistas.has(d) && vistas.add(d) && fs.statSync(d).isDirectory(); } catch { return false; } });
   }
   function datosDelPdf(bytes) {
     const m = /\/Subject\s*\(DocuBox:([A-Za-z0-9_-]+)\)/g;
@@ -286,8 +294,8 @@ async function crearServidores(opciones) {
     } finally { importando = false; }
     return importados;
   }
-  // Mientras DocuBox está abierto y desbloqueado, mira la carpeta cada 20 segundos.
-  const vigilante = setInterval(() => { try { importarDeProton(); } catch { /* sigue */ } }, 20000);
+  // Mientras DocuBox está abierto y desbloqueado, mira Proton Drive cada 10 segundos.
+  const vigilante = setInterval(() => { try { if (importarDeProton()) marcarCambio(); } catch { /* sigue */ } }, 10000);
   if (vigilante.unref) vigilante.unref();
 
   const rutaDe = (id) => {
@@ -967,7 +975,9 @@ async function crearServidores(opciones) {
       return responder(res, 200, { copia: destino });
     }
     if (req.method === 'POST' && ruta === '/api/importar-proton') {
-      return responder(res, 200, { importados: importarDeProton(), carpeta: copiaExcel() });
+      const importados = importarDeProton();
+      if (importados) marcarCambio();
+      return responder(res, 200, { importados, carpetas: carpetasDeEntrada() });
     }
     if (req.method === 'POST' && ruta === '/api/abrir-excel') {
       const destino = path.join(carpeta, NOMBRE_EXCEL);
