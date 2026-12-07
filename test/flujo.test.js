@@ -284,7 +284,8 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     const pdfVer = await fetch(urlVer + '/archivo');
     assert.strictEqual(pdfVer.headers.get('content-type'), 'application/pdf');
     assert.ok(await pc.isHidden('#dialogo-datos'), 'no se abre el formulario');
-    assert.strictEqual((await fetch(urlVer, { headers: { Host: 'malo.example:' + s.puertoEnlaces } })).status, 403, 'otra web no puede usarlo');
+    const estadoOtraWeb = await new Promise((ok, mal) => require('http').get({ host: '127.0.0.1', port: s.puertoEnlaces, path: '/ver/' + id, headers: { Host: 'malo.example:' + s.puertoEnlaces } }, (r) => { r.resume(); ok(r.statusCode); }).on('error', mal));
+    assert.strictEqual(estadoOtraWeb, 403, 'otra web no puede usarlo');
 
     // ---- Exportar sin cifrar: PDF normales y un Excel que los abre ----
     const destinoExport = fs.mkdtempSync(path.join(os.tmpdir(), 'caja-export-'));
