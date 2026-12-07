@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -33,13 +33,13 @@ jobs:
       - name: Probar la lectura rápida con el lector de texto del sistema
         run: node test/ocr-sistema.js
       - name: Crear instalador (sin firmar)
-        run: npx electron-builder --publish never ${{ matrix.os == 'macos-latest' && '--mac --x64 --arm64' || '--win' }}
+        run: npx electron-builder --publish never ${{ startsWith(matrix.os, 'macos') && '--mac --x64 --arm64' || '--win' }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           # Firma ad-hoc (sin certificado ni secretos): también en las propuestas de cambios.
           CSC_FOR_PULL_REQUEST: 'true'
       - name: Comprobar la firma del Mac
-        if: matrix.os == 'macos-latest'
+        if: startsWith(matrix.os, 'macos')
         run: |
           for app in dist/mac*/*.app; do
             codesign --verify --deep --strict --verbose=2 "$app"
