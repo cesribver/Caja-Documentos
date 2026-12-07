@@ -15,7 +15,6 @@ const ENLACE = 'caja-documentos://ver/';
 const EUROS = '#,##0.00 "€"';
 const PORCENTAJE = '0.##" %"';
 const TRIMESTRES = { T1: '1.º (ene-mar)', T2: '2.º (abr-jun)', T3: '3.º (jul-sep)', T4: '4.º (oct-dic)' };
-const NOMBRES_CAMPO = Object.fromEntries([['fecha', 'Fecha'], ...Campos.CAMPOS.map((c) => [c.clave, c.etiqueta])]);
 
 function aFecha(texto) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texto || '');
@@ -26,10 +25,10 @@ function aFecha(texto) {
 function horaLocal(d) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000); }
 const redondear = (n) => Math.round(n * 100) / 100;
 
-function estadoDatos(d) {
+function estadoDatos(d, nombres = {}) {
   if (d.leyendo) return 'Leyendo…';
   if (d.revisado) return 'Revisado a mano';
-  if (d.ia && d.ia.estado === 'leido' && d.ia.faltan && d.ia.faltan.length) return 'Falta: ' + d.ia.faltan.map((k) => NOMBRES_CAMPO[k] || k).join(', ');
+  if (d.ia && d.ia.estado === 'leido' && d.ia.faltan && d.ia.faltan.length) return 'Falta: ' + d.ia.faltan.map((k) => (k === 'fecha' ? 'Fecha' : nombres[k] || k)).join(', ');
   if (d.ia && d.ia.estado === 'leido') return d.ia.quien === 'rapida' ? 'Lectura rápida' : 'Leído con IA';
   if (d.ia && d.ia.estado === 'error') return 'No se pudo leer';
   return d.campos ? 'Escrito a mano' : 'Sin rellenar';
@@ -52,22 +51,28 @@ function cabecera(hoja, fila = 1) {
 }
 
 function columnaDe(c) {
-  const anchos = { texto: 26, textoLargo: 40, euros: 14, porcentaje: 9, lista: 20 };
+  const anchos = { texto: 26, textoLargo: 40, numero: 12, euros: 14, porcentaje: 9, fecha: 12, lista: 20 };
   const col = { header: c.etiqueta, key: 'c_' + c.clave, width: anchos[c.tipo] || 20 };
   if (c.tipo === 'euros') col.style = { numFmt: EUROS };
   if (c.tipo === 'porcentaje') col.style = { numFmt: PORCENTAJE };
+  if (c.tipo === 'fecha') col.style = { numFmt: 'dd/mm/yyyy' };
   return col;
 }
 
 async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE) {
   const org = organizacion || { proyectos: [], pagos: [], categorias: [] };
+  const campos = org.campos && org.campos.length ? org.campos : Campos.CAMPOS;
+  const nombres = Object.fromEntries(campos.map((c) => [c.clave, c.etiqueta]));
+  // Todas las listas de opciones: id de lista -> (id de opción -> nombre)
   const listas = {
     pagos: new Map((org.pagos || []).map((p) => [p.id, p.nombre + (p.ultimos4 ? ' ····' + p.ultimos4 : '')])),
     categorias: new Map((org.categorias || []).map((c) => [c.id, c.nombre]))
   };
+  for (const l of org.listas || []) listas[l.id] = new Map((l.opciones || []).map((o) => [o.id, o.nombre]));
   const valorDe = (c, v) => {
-    if (c.tipo === 'euros' || c.tipo === 'porcentaje') return typeof v === 'number' ? v : null;
-    if (c.tipo === 'lista') return v ? listas[c.lista].get(v) || '(borrado)' : '';
+    if (c.tipo === 'euros' || c.tipo === 'porcentaje' || c.tipo === 'numero') return typeof v === 'number' ? v : null;
+    if (c.tipo === 'fecha') return aFecha(v);
+    if (c.tipo === 'lista') return v ? (listas[c.lista] && listas[c.lista].get(v)) || '(borrado)' : '';
     return v || '';
   };
 
@@ -91,7 +96,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE) {
       { header: 'Año', key: 'anio', width: 7 },
       { header: 'Trimestre', key: 'trimestre', width: 14 },
       { header: 'Tipo', key: 'tipo', width: 10 },
-      ...Campos.CAMPOS.map(columnaDe),
+      ...campos.map(columnaDe),
       { header: 'Datos', key: 'estado', width: 24 },
       { header: 'Otros documentos', key: 'extra', width: 11 },
       { header: 'Llegó desde', key: 'origen', width: 12 },
@@ -99,7 +104,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE) {
       { header: 'Archivo (cifrado)', key: 'archivo', width: 40 }
     ];
     for (const d of orden.filter((x) => proyectoDe(x.proyecto) === p)) {
-      const campos = Campos.limpiar(d.campos);
+      const valores = Campos.limpiar(d.campos, campos);
       const extra = (d.adjuntos || []).length;
       const fila = {
         // Abre Caja Documentos y enseña la factura y sus otros documentos (pide la contraseña si hace falta).
@@ -109,13 +114,13 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE) {
         anio: Number(d.anio),
         trimestre: TRIMESTRES[d.trimestre] || d.trimestre,
         tipo: Formato.TIPOS[d.tipo] || 'Otro',
-        estado: estadoDatos(d),
+        estado: estadoDatos(d, nombres),
         extra: (d.adjuntos || []).length || null,
         origen: d.origen === 'movil' ? 'Móvil' : 'Ordenador',
         anadido: d.anadido ? horaLocal(new Date(d.anadido)) : null,
         archivo: [p.carpeta, d.anio, d.trimestre, d.id + '.caja'].filter(Boolean).join('/')
       };
-      for (const c of Campos.CAMPOS) fila['c_' + c.clave] = valorDe(c, campos[c.clave]);
+      for (const c of campos) fila['c_' + c.clave] = valorDe(c, valores[c.clave]);
       const r = hoja.addRow(fila);
       r.getCell('ver').font = { color: { argb: 'FF1F5FBF' }, underline: true };
       if (d.ia && d.ia.faltan && d.ia.faltan.length && !d.revisado) r.getCell('estado').font = { color: { argb: 'FFC0392B' }, bold: true };
@@ -141,34 +146,41 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE) {
       formatos.forEach((fmt, i) => { if (fmt) r.getCell(i + 1).numFmt = fmt; });
     }
   };
+  // Totales: salen de «Importe total» (y «Importe sin IVA» para el IVA); si no existen, del primer campo en euros.
+  const campoTotal = campos.find((c) => c.clave === 'importe') || campos.find((c) => c.tipo === 'euros');
+  const campoBase = campos.find((c) => c.clave === 'base' && c.tipo === 'euros');
   const sumar = (mapa, clave, inicial, d) => {
     if (!mapa.has(clave)) mapa.set(clave, { ...inicial, docs: 0, base: 0, iva: 0, total: 0, sinImporte: 0 });
     const g = mapa.get(clave);
-    const c = Campos.limpiar(d.campos);
+    const c = Campos.limpiar(d.campos, campos);
+    const total = campoTotal ? c[campoTotal.clave] : null, base = campoBase ? c[campoBase.clave] : null;
     g.docs += 1;
-    if (typeof c.importe === 'number') g.total = redondear(g.total + c.importe); else g.sinImporte += 1;
-    if (typeof c.base === 'number') { g.base = redondear(g.base + c.base); if (typeof c.importe === 'number') g.iva = redondear(g.iva + c.importe - c.base); }
+    if (typeof total === 'number') g.total = redondear(g.total + total); else g.sinImporte += 1;
+    if (typeof base === 'number') { g.base = redondear(g.base + base); if (typeof total === 'number') g.iva = redondear(g.iva + total - base); }
   };
 
-  const porTrimestre = new Map(), porPago = new Map(), porCategoria = new Map();
+  const porTrimestre = new Map();
+  const camposLista = campos.filter((c) => c.tipo === 'lista');
+  const porLista = new Map(camposLista.map((c) => [c.clave, new Map()]));
   for (const d of orden) {
     const p = proyectoDe(d.proyecto);
-    const c = Campos.limpiar(d.campos);
+    const c = Campos.limpiar(d.campos, campos);
     sumar(porTrimestre, [proyectos.indexOf(p), d.anio, d.trimestre].join('|'), { nombre: p.nombre, anio: Number(d.anio), trimestre: TRIMESTRES[d.trimestre] || d.trimestre }, d);
-    sumar(porPago, c.pago || '', { nombre: c.pago ? listas.pagos.get(c.pago) || '(borrado)' : 'Sin método de pago' }, d);
-    sumar(porCategoria, c.categoria || '', { nombre: c.categoria ? listas.categorias.get(c.categoria) || '(borrada)' : 'Sin categoría' }, d);
+    for (const k of camposLista) {
+      const v = c[k.clave];
+      sumar(porLista.get(k.clave), v || '', { nombre: v ? (listas[k.lista] && listas[k.lista].get(v)) || '(borrado)' : 'Sin ' + k.etiqueta.toLowerCase() }, d);
+    }
   }
   const E = EUROS;
   bloque('Gastos por proyecto y trimestre',
     ['Proyecto', 'Año', 'Trimestre', 'Documentos', 'Sin IVA', 'IVA', 'Total', 'Sin importe'],
     [...porTrimestre.values()].map((g) => [g.nombre, g.anio, g.trimestre, g.docs, g.base, g.iva, g.total, g.sinImporte]),
     [null, null, null, null, E, E, E, null]);
-  bloque('Por método de pago', ['Método de pago', '', '', 'Documentos', '', '', 'Total', 'Sin importe'],
-    [...porPago.values()].map((g) => [g.nombre, '', '', g.docs, '', '', g.total, g.sinImporte]),
-    [null, null, null, null, null, null, E, null]);
-  bloque('Por categoría', ['Categoría', '', '', 'Documentos', 'Sin IVA', 'IVA', 'Total', 'Sin importe'],
-    [...porCategoria.values()].map((g) => [g.nombre, '', '', g.docs, g.base, g.iva, g.total, g.sinImporte]),
-    [null, null, null, null, E, E, E, null]);
+  for (const k of camposLista) {
+    bloque('Por ' + k.etiqueta.toLowerCase(), [k.etiqueta, '', '', 'Documentos', 'Sin IVA', 'IVA', 'Total', 'Sin importe'],
+      [...porLista.get(k.clave).values()].map((g) => [g.nombre, '', '', g.docs, g.base, g.iva, g.total, g.sinImporte]),
+      [null, null, null, null, E, E, E, null]);
+  }
   resumen.addRow([]);
   resumen.addRow(['El IVA se calcula con "Importe total" menos "Importe sin IVA" cuando están los dos.']).font = { italic: true, color: { argb: 'FF666666' } };
 

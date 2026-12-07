@@ -61,3 +61,9 @@ h2 { font-size: 1.15rem; margin: 1.4rem 0 .6rem; }
 .lista-extra li { display: flex; justify-content: space-between; align-items: center; gap: .5rem; background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: .6rem .8rem; margin: .4rem 0; }
 .lista-extra li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .extra .boton { margin-top: .4rem; }
+
+/* Opciones nuevas en las listas */
+.nueva-opcion { display: block; margin-top: .4rem; padding: .5rem .8rem; font-size: 1rem; border-radius: 12px; border: 2px dashed var(--borde); background: #fff; color: inherit; }
+.fila-nueva { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .4rem; align-items: center; }
+.fila-nueva input { flex: 1; min-width: 8rem; }
+.fila-nueva .error { flex-basis: 100%; }

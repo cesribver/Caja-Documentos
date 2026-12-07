@@ -55,7 +55,7 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await pc.click('#ajustes-guardar');
     await pc.waitForSelector('#dialogo-ajustes', { state: 'hidden' });
 
-    // ---- Ordenador: proyectos, una tarjeta (solo 4 últimos números) ----
+    // ---- Ordenador: proyectos y una tarjeta (una opción de la lista «Métodos de pago») ----
     await pc.click('#boton-organizar');
     await pc.waitForSelector('#dialogo-organizar[open]');
     await pc.fill('#org-proyectos li input', 'Bar Pepe');
@@ -65,19 +65,18 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await pc.fill('#nuevo-proyecto', 'Reformas');
     await pc.click('#anadir-proyecto');
     await pc.waitForFunction(() => document.querySelectorAll('#org-proyectos li').length === 2);
-    await pc.selectOption('#nuevo-pago-tipo', 'tarjeta');
-    await pc.fill('#nuevo-pago-nombre', 'Visa BBVA');
-    await pc.fill('#nuevo-pago-4', 'ab12');
-    assert.strictEqual(await pc.inputValue('#nuevo-pago-4'), '12', 'solo números');
-    await pc.fill('#nuevo-pago-4', '1234');
-    await pc.click('#anadir-pago');
-    await pc.waitForFunction(() => Array.from(document.querySelectorAll('#org-pagos li input')).some((i) => i.value === 'Visa BBVA'));
+    // Listas compartidas: una opción nueva en «Métodos de pago»
+    const pagos = '#org-listas details:has-text("Métodos de pago")';
+    await pc.click(pagos + ' summary');
+    await pc.fill(pagos + ' .nuevo input', 'Visa BBVA');
+    await pc.click(pagos + ' .nuevo button');
+    await pc.waitForFunction(() => Array.from(document.querySelectorAll('#org-listas li input')).some((i) => i.value === 'Visa BBVA'));
     await pc.click('#cerrar-organizar');
     await pc.waitForSelector('#dialogo-organizar', { state: 'hidden' });
     const llave = new URLSearchParams(new URL(s.direccionPanel).hash.slice(1)).get('llave');
     const estadoPc = await (await fetch(`${s.origenPanel}/api/estado`, { headers: { 'X-Caja-Llave': llave } })).json();
     assert.deepStrictEqual(estadoPc.organizacion.proyectos.map((p) => p.nombre), ['Bar Pepe', 'Reformas']);
-    assert.ok(estadoPc.organizacion.pagos.some((p) => p.nombre === 'Visa BBVA' && p.ultimos4 === '1234'));
+    assert.ok(estadoPc.organizacion.pagos.some((p) => p.nombre === 'Visa BBVA'));
 
     // ---- Ordenador: mostrar QR ----
     await pc.click('#boton-movil');
@@ -175,7 +174,7 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     assert.match(await pc.textContent('.trimestre h2'), /2\.º trimestre/);
     assert.match(await pc.textContent('.doc'), /Ferretería López/);
     assert.match(await pc.textContent('.doc'), /121,00/);
-    assert.match(await pc.textContent('.doc'), /Visa BBVA ····1234/);
+    assert.match(await pc.textContent('.doc'), /Visa BBVA/);
     assert.match(await pc.textContent('.doc'), /Reformas/);
     const id = path.basename(cajas[0], '.caja');
     // Un proyecto con documentos no se puede borrar
@@ -277,7 +276,7 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     const luz = libro.getWorksheet('Bar Pepe').getRow(2).values;
     assert.deepStrictEqual([luz[6], luz[12], luz[13], luz[14], luz[15], luz[17]], ['Eléctrica del Sur', 45.79, 21, 55.4, 'Recibo de la luz', 1]);
     const ferreteria = libro.getWorksheet('Reformas').getRow(2).values;
-    assert.deepStrictEqual([ferreteria[6], ferreteria[7], ferreteria[9], ferreteria[11], ferreteria[14], ferreteria[17]], ['Ferretería López', 'Material de obra', 'Material', 'Visa BBVA ····1234', 121, 2]);
+    assert.deepStrictEqual([ferreteria[6], ferreteria[7], ferreteria[9], ferreteria[11], ferreteria[14], ferreteria[17]], ['Ferretería López', 'Material de obra', 'Material', 'Visa BBVA', 121, 2]);
     assert.strictEqual(libro.getWorksheet('Reformas').rowCount, 3, 'la ferretería y el ticket enviado con la caja cerrada');
     // Enlace «📄 Ver» que abre la app con ese documento
     const enlace = ferreteria[1];
@@ -293,7 +292,7 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await pc.click('#datos-cancelar');
     const textoResumen = [];
     libro.getWorksheet('Resumen').eachRow((f) => textoResumen.push(f.values.slice(1).join('|')));
-    assert.ok(textoResumen.some((t) => t.startsWith('Visa BBVA ····1234|||1|||121')), textoResumen.join('\n'));
+    assert.ok(textoResumen.some((t) => t.startsWith('Visa BBVA|||1|||121')), textoResumen.join('\n'));
     assert.ok(textoResumen.some((t) => t.startsWith('Bar Pepe|2026|3.º (jul-sep)|1|45.79|9.61|55.4')), textoResumen.join('\n'));
 
     // ---- Copia del Excel en Proton Drive ----

@@ -94,7 +94,7 @@
       <div class="acciones">
         <button class="boton principal" id="boton-movil" type="button">📱 Conectar el móvil</button>
         <button class="boton" id="boton-anadir" type="button">➕ Añadir desde el ordenador</button>
-        <button class="boton" id="boton-organizar" type="button">🗂️ Proyectos y pagos</button>
+        <button class="boton" id="boton-organizar" type="button">🗂️ Proyectos, casillas y listas</button>
         <button class="boton" id="boton-excel" type="button" hidden>📊 Abrir el Excel</button>
         <button class="boton suave" id="boton-ajustes" type="button">⚙️ Ajustes</button>
         <button class="boton suave" id="boton-cerrar" type="button">🔒 Cerrar</button>
@@ -207,9 +207,9 @@
     </div>
   </dialog>
 
-  <!-- Ventana: proyectos, métodos de pago y categorías -->
+  <!-- Ventana: proyectos, casillas del formulario y listas de opciones -->
   <dialog id="dialogo-organizar" class="ancho">
-    <h2>Proyectos, pagos y categorías</h2>
+    <h2>Proyectos, casillas y listas</h2>
     <p class="aviso">Los cambios se guardan solos.</p>
 
     <h3>🗂️ Proyectos o empresas</h3>
@@ -220,21 +220,23 @@
       <button class="boton" type="button" id="anadir-proyecto">➕ Añadir proyecto</button>
     </div>
 
-    <h3>💳 Métodos de pago</h3>
-    <p class="nota">Puedes tener varias tarjetas. De cada tarjeta guarda <strong>solo los 4 últimos números</strong>, nunca el número entero: así la app la reconoce en el ticket.</p>
-    <ul class="lista-editable" id="org-pagos"></ul>
+    <h3>📋 Listas de opciones</h3>
+    <p class="nota">Listas que puedes usar en cualquier casilla de cualquier proyecto: tarjetas, proveedores, categorías… Se crean una vez y se reutilizan.</p>
+    <div id="org-listas"></div>
     <div class="fila nuevo">
-      <select id="nuevo-pago-tipo" aria-label="Tipo de pago"></select>
-      <input type="text" id="nuevo-pago-nombre" maxlength="60" placeholder="Nombre (p. ej. Visa BBVA)">
-      <input type="text" id="nuevo-pago-4" class="ultimos4" maxlength="4" inputmode="numeric" placeholder="4 últimos nº" aria-label="4 últimos números de la tarjeta">
-      <button class="boton" type="button" id="anadir-pago">➕ Añadir</button>
+      <input type="text" id="nueva-lista" maxlength="60" placeholder="Nombre de la lista nueva (p. ej. Proveedores)">
+      <button class="boton" type="button" id="anadir-lista">➕ Añadir lista</button>
     </div>
 
-    <h3>🏷️ Categorías</h3>
-    <ul class="lista-editable" id="org-categorias"></ul>
+    <h3>🧩 Casillas del formulario</h3>
+    <p class="nota">Son las casillas que rellenas en cada documento. El móvil enseña exactamente las mismas cuando se conecta con el ordenador.</p>
+    <ul class="lista-editable" id="org-campos"></ul>
     <div class="fila nuevo">
-      <input type="text" id="nueva-categoria" maxlength="60" placeholder="Nombre de la categoría nueva">
-      <button class="boton" type="button" id="anadir-categoria">➕ Añadir categoría</button>
+      <input type="text" id="nuevo-campo-nombre" maxlength="60" placeholder="Nombre de la casilla nueva">
+      <select id="nuevo-campo-tipo" aria-label="Tipo de casilla"></select>
+      <select id="nuevo-campo-lista" aria-label="Lista de opciones" hidden></select>
+      <label class="marca"><input type="checkbox" id="nuevo-campo-requerida"> Hay que rellenarla</label>
+      <button class="boton" type="button" id="anadir-campo">➕ Añadir casilla</button>
     </div>
 
     <p class="error" id="organizar-error" role="alert"></p>

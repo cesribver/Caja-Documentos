@@ -141,7 +141,7 @@ function fechaHoy() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function limpiarDatos(d, origen) {
+function limpiarDatos(d, origen, camposCaja) {
   const fecha = /^\d{4}-\d{2}-\d{2}$/.test(d.fecha) ? d.fecha : fechaHoy();
   return {
     nombre: String(d.nombre || 'Documento').slice(0, 120),
@@ -150,7 +150,7 @@ function limpiarDatos(d, origen) {
     mime: MIME_PERMITIDOS.includes(d.mime) ? d.mime : 'application/octet-stream',
     paginas: Number.isInteger(d.paginas) ? d.paginas : undefined,
     proyecto: typeof d.proyecto === 'string' ? d.proyecto.slice(0, 40) : undefined,
-    campos: d.campos ? Campos.limpiar(d.campos) : undefined,
+    campos: d.campos ? Campos.limpiar(d.campos, camposCaja) : undefined,
     tipoPorIA: d.tipoPorIA === true || undefined,
     fechaPorIA: d.fechaPorIA === true || undefined,
     nombreAutomatico: typeof d.nombreAutomatico === 'string' ? d.nombreAutomatico.slice(0, 120) : undefined,
@@ -308,7 +308,7 @@ async function crearServidores(opciones) {
         let datos;
         try { datos = Formato.leerDatos(new Uint8Array(fs.readFileSync(ruta)), vault.claveSecreta); }
         catch { datos = { nombre: 'Documento dañado', tipo: 'otro', fecha: '', danado: true }; }
-        if (datos.campos) datos.campos = Campos.limpiar(datos.campos); // lo que llega del móvil, siempre limpio
+        if (datos.campos) datos.campos = Campos.limpiar(datos.campos, camposDe()); // lo que llega del móvil, siempre limpio
         entrada = { mtime: st.mtimeMs, datos };
         cacheDatos.set(ruta, entrada);
       }
@@ -350,17 +350,34 @@ async function crearServidores(opciones) {
 
   // ------------------------- Proyectos y métodos de pago -------------------------
   function organizacion() {
-    if (!vault.datos) return { proyectos: [], pagos: [], categorias: [] };
+    if (!vault.datos) return { proyectos: [], pagos: [], categorias: [], listas: [], campos: Campos.camposIniciales() };
+    let cambio = false;
     if (!vault.datos.organizacion) {
       vault.datos.organizacion = { proyectos: [{ id: 'general', nombre: 'General', carpeta: 'General' }], pagos: PAGOS_INICIALES.map((p) => ({ ...p })) };
-      vault.guardar();
+      cambio = true;
     }
-    if (!vault.datos.organizacion.categorias) {
-      vault.datos.organizacion.categorias = Campos.CATEGORIAS_INICIALES.map((nombre) => ({ id: nombreCarpeta(nombre).toLowerCase(), nombre }));
-      vault.guardar();
-    }
-    return vault.datos.organizacion;
+    const o = vault.datos.organizacion;
+    if (!o.categorias) { o.categorias = Campos.CATEGORIAS_INICIALES.map((nombre) => ({ id: nombreCarpeta(nombre).toLowerCase(), nombre })); cambio = true; }
+    // Listas propias del usuario (además de «pagos» y «categorias», que ya existían).
+    if (!o.listas) { o.listas = []; cambio = true; }
+    // Casillas del formulario (las mismas en el ordenador y en el móvil).
+    if (!o.campos) { o.campos = Campos.camposIniciales(); cambio = true; }
+    if (cambio) vault.guardar();
+    return o;
   }
+  const camposDe = () => organizacion().campos;
+
+  // Todas las listas de opciones: las dos de siempre y las que cree el usuario.
+  function todasLasListas() {
+    const o = organizacion();
+    return [
+      { id: 'pagos', nombre: 'Métodos de pago', opciones: o.pagos },
+      { id: 'categorias', nombre: 'Categorías', opciones: o.categorias },
+      ...o.listas
+    ];
+  }
+  const listaPorId = (id) => todasLasListas().find((l) => l.id === id);
+  const listasParaEnviar = () => todasLasListas().map((l) => ({ id: l.id, nombre: l.nombre, opciones: l.opciones.map(({ id, nombre }) => ({ id, nombre })) }));
   const nuevoId = () => crypto.randomBytes(5).toString('hex');
   function proyectoDe(id) {
     const o = organizacion();
@@ -430,13 +447,13 @@ async function crearServidores(opciones) {
       const ia = { estado: error ? 'error' : 'leido', mensaje: error || undefined, quien: config.proveedor, cuando: new Date().toISOString() };
       if (error) return guardarDatos(rutaActual, { ia, revisado: false });
       // Se rellena solo lo que está vacío (lo que el usuario escribió en el móvil se respeta).
-      const anteriores = Campos.limpiar(datos.campos);
-      const leidos = Campos.limpiar({ ...leido, pago: elegirPago(leido.pagoTipo, leido.ultimos4), categoria: elegirCategoria(leido.categoria) });
+      const anteriores = Campos.limpiar(datos.campos, camposDe());
+      const leidos = Campos.limpiar({ ...leido, pago: elegirPago(leido.pagoTipo, leido.ultimos4), categoria: elegirCategoria(leido.categoria) }, camposDe());
       const campos = {};
-      for (const c of Campos.CAMPOS) campos[c.clave] = Campos.vacio(c, anteriores[c.clave]) ? leidos[c.clave] : anteriores[c.clave];
+      for (const c of camposDe()) campos[c.clave] = Campos.vacio(c, anteriores[c.clave]) ? leidos[c.clave] : anteriores[c.clave];
       Campos.completar(campos);
       // Lo que sigue vacío: la app lo marcará en rojo para rellenarlo a mano.
-      ia.faltan = Campos.CAMPOS.filter((c) => c.obligatoria && Campos.vacio(c, campos[c.clave])).map((c) => c.clave);
+      ia.faltan = camposDe().filter((c) => c.obligatoria && Campos.vacio(c, campos[c.clave])).map((c) => c.clave);
       if (datos.fechaPorIA && !leido.fecha) ia.faltan.unshift('fecha');
       const cambios = { ia, revisado: false, campos };
       if (datos.tipoPorIA && leido.tipo) { cambios.tipo = leido.tipo; cambios.tipoPorIA = false; }
@@ -469,7 +486,7 @@ async function crearServidores(opciones) {
   function programarIA() {
     if (!vault.abierta || ajustes().modo !== 'ia' || !configIA()) return;
     for (const d of documentos()) {
-      const completo = d.campos && Campos.CAMPOS.every((c) => !c.obligatoria || !Campos.vacio(c, d.campos[c.clave]));
+      const completo = d.campos && camposDe().every((c) => !c.obligatoria || !Campos.vacio(c, d.campos[c.clave]));
       if (d.danado || completo || d.ia || d.revisado || leyendo.has(d.id)) continue;
       leyendo.add(d.id);
       colaIA = colaIA.then(() => {
@@ -618,7 +635,7 @@ async function crearServidores(opciones) {
       let datos;
       try { datos = JSON.parse(decodeURIComponent(req.headers['x-caja-datos'] || '{}')); }
       catch { return responder(res, 400, { error: 'Datos no válidos' }); }
-      datos = limpiarDatos(datos, 'ordenador');
+      datos = limpiarDatos(datos, 'ordenador', camposDe());
       const id = crypto.randomBytes(12).toString('hex');
       datos.proyecto = proyectoDe(datos.proyecto).id;
       guardarCaja(Formato.crearCaja(datos, new Uint8Array(contenido), vault.clavePublica), datos.proyecto, Formato.carpetaDe(datos.fecha), id);
@@ -668,7 +685,7 @@ async function crearServidores(opciones) {
       const r = rutaDe(m[1]);
       if (!r) return responder(res, 404, { error: 'No existe' });
       const b = await leerJSON(req);
-      const cambios = { campos: Campos.limpiar(b.campos), tipoPorIA: false, fechaPorIA: false };
+      const cambios = { campos: Campos.limpiar(b.campos, camposDe()), tipoPorIA: false, fechaPorIA: false };
       if (organizacion().proyectos.some((p) => p.id === b.proyecto)) cambios.proyecto = b.proyecto;
       if (Formato.TIPOS[b.tipo]) cambios.tipo = b.tipo;
       if (/^\d{4}-\d{2}-\d{2}$/.test(b.fecha || '')) cambios.fecha = b.fecha;
@@ -757,6 +774,102 @@ async function crearServidores(opciones) {
       vault.guardar(); marcarCambio();
       return responder(res, 200, { ok: true });
     }
+    // ----- Listas de opciones (compartidas entre proyectos) -----
+    if (req.method === 'POST' && ruta === '/api/listas') {
+      const nombre = String((await leerJSON(req)).nombre || '').trim().slice(0, 60);
+      if (!nombre) return responder(res, 400, { error: 'Escribe un nombre' });
+      const lista = { id: nuevoId(), nombre, opciones: [] };
+      organizacion().listas.push(lista); vault.guardar(); marcarCambio();
+      return responder(res, 200, lista);
+    }
+    if (req.method === 'POST' && (m = /^\/api\/listas\/([a-z0-9-]+)\/renombrar$/.exec(ruta))) {
+      const nombre = String((await leerJSON(req)).nombre || '').trim().slice(0, 60);
+      const lista = organizacion().listas.find((x) => x.id === m[1]);
+      if (!lista) return responder(res, 404, { error: 'No existe' });
+      if (!nombre) return responder(res, 400, { error: 'Escribe un nombre' });
+      lista.nombre = nombre; vault.guardar(); marcarCambio();
+      return responder(res, 200, lista);
+    }
+    if (req.method === 'POST' && (m = /^\/api\/listas\/([a-z0-9-]+)\/borrar$/.exec(ruta))) {
+      const o = organizacion();
+      const lista = o.listas.find((x) => x.id === m[1]);
+      if (!lista) return responder(res, 404, { error: 'No existe' });
+      const uso = o.campos.find((c) => c.tipo === 'lista' && c.lista === lista.id);
+      if (uso) return responder(res, 400, { error: 'La casilla «' + uso.etiqueta + '» usa esta lista. Cámbiala o bórrala antes.' });
+      o.listas = o.listas.filter((x) => x !== lista); vault.guardar(); marcarCambio();
+      return responder(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && (m = /^\/api\/listas\/([a-z0-9-]+)\/opciones$/.exec(ruta))) {
+      const lista = listaPorId(m[1]);
+      if (!lista) return responder(res, 404, { error: 'No existe' });
+      const nombre = String((await leerJSON(req)).nombre || '').trim().slice(0, 60);
+      if (!nombre) return responder(res, 400, { error: 'Escribe un nombre' });
+      const igual = lista.opciones.find((x) => x.nombre.toLowerCase() === nombre.toLowerCase());
+      if (igual) return responder(res, 200, { id: igual.id, nombre: igual.nombre });
+      const opcion = { id: nuevoId(), nombre };
+      lista.opciones.push(opcion); vault.guardar(); marcarCambio();
+      return responder(res, 200, opcion);
+    }
+    if (req.method === 'POST' && (m = /^\/api\/listas\/([a-z0-9-]+)\/opciones\/([a-z0-9-]+)$/.exec(ruta))) {
+      const lista = listaPorId(m[1]);
+      const opcion = lista && lista.opciones.find((x) => x.id === m[2]);
+      if (!opcion) return responder(res, 404, { error: 'No existe' });
+      const nombre = String((await leerJSON(req)).nombre || '').trim().slice(0, 60);
+      if (!nombre) return responder(res, 400, { error: 'Escribe un nombre' });
+      opcion.nombre = nombre; vault.guardar(); marcarCambio();
+      return responder(res, 200, opcion);
+    }
+    if (req.method === 'POST' && (m = /^\/api\/listas\/([a-z0-9-]+)\/opciones\/([a-z0-9-]+)\/borrar$/.exec(ruta))) {
+      const o = organizacion();
+      const lista = listaPorId(m[1]);
+      if (!lista) return responder(res, 404, { error: 'No existe' });
+      const nuevas = lista.opciones.filter((x) => x.id !== m[2]);
+      if (m[1] === 'pagos') o.pagos = nuevas; else if (m[1] === 'categorias') o.categorias = nuevas; else lista.opciones = nuevas;
+      vault.guardar(); marcarCambio();
+      return responder(res, 200, { ok: true });
+    }
+    // ----- Casillas del formulario (las mismas en el ordenador y en el móvil) -----
+    if (req.method === 'POST' && (ruta === '/api/campos' || (m = /^\/api\/campos\/([a-z0-9-]+)$/.exec(ruta)))) {
+      const b = await leerJSON(req);
+      const o = organizacion();
+      const etiqueta = String(b.etiqueta || '').trim().slice(0, 60);
+      if (!etiqueta) return responder(res, 400, { error: 'Escribe el nombre de la casilla' });
+      if (!Campos.TIPOS_CAMPO[b.tipo]) return responder(res, 400, { error: 'Elige qué tipo de casilla es' });
+      let lista;
+      if (b.tipo === 'lista') {
+        lista = String(b.lista || '');
+        if (!listaPorId(lista)) return responder(res, 400, { error: 'Elige la lista de opciones' });
+      }
+      let campo;
+      if (ruta === '/api/campos') {
+        campo = { clave: Campos.claveNueva(etiqueta, o.campos.map((c) => c.clave)), etiqueta, tipo: b.tipo, obligatoria: false, requerida: b.requerida === true };
+        if (lista) campo.lista = lista;
+        o.campos.push(campo);
+      } else {
+        campo = o.campos.find((c) => c.clave === m[1]);
+        if (!campo) return responder(res, 404, { error: 'No existe' });
+        Object.assign(campo, { etiqueta, tipo: b.tipo, requerida: b.requerida === true });
+        if (lista) campo.lista = lista; else delete campo.lista;
+      }
+      vault.guardar(); cacheDatos.clear(); marcarCambio();
+      return responder(res, 200, campo);
+    }
+    if (req.method === 'POST' && (m = /^\/api\/campos\/([a-z0-9-]+)\/mover$/.exec(ruta))) {
+      const { direccion } = await leerJSON(req);
+      const o = organizacion();
+      const i = o.campos.findIndex((c) => c.clave === m[1]);
+      if (i < 0) return responder(res, 404, { error: 'No existe' });
+      const j = direccion === 'arriba' ? i - 1 : i + 1;
+      if (j >= 0 && j < o.campos.length) { [o.campos[i], o.campos[j]] = [o.campos[j], o.campos[i]]; vault.guardar(); marcarCambio(); }
+      return responder(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && (m = /^\/api\/campos\/([a-z0-9-]+)\/borrar$/.exec(ruta))) {
+      const o = organizacion();
+      if (o.campos.length === 1) return responder(res, 400, { error: 'Tiene que quedar al menos una casilla' });
+      o.campos = o.campos.filter((c) => c.clave !== m[1]);
+      vault.guardar(); cacheDatos.clear(); marcarCambio();
+      return responder(res, 200, { ok: true });
+    }
     if (req.method === 'GET' && ruta === '/api/excel/nubes') {
       return responder(res, 200, { nubes: carpetasNube(opciones.casa) });
     }
@@ -804,8 +917,8 @@ async function crearServidores(opciones) {
       version: versionMovil,
       modo: ajustes().modo === 'ia' ? 'ia' : 'manual',
       proyectos: o.proyectos.map(({ id, nombre }) => ({ id, nombre })),
-      pagos: o.pagos.map(({ id, nombre, tipo }) => ({ id, nombre, tipo })),
-      categorias: o.categorias.map(({ id, nombre }) => ({ id, nombre }))
+      listas: listasParaEnviar(),
+      campos: o.campos
     };
   }
 
@@ -836,6 +949,16 @@ async function crearServidores(opciones) {
     const movil = vault.movilDeToken(req.headers['x-caja-token']);
     if (req.method === 'GET' && ruta === '/api/hola') {
       return movil ? responder(res, 200, { ok: true, ...paraMovil() }) : responder(res, 401, { error: 'Este móvil ya no está conectado' });
+    }
+    if (req.method === 'POST' && ruta === '/api/opcion') {
+      if (!movil) return responder(res, 401, { error: 'Este móvil ya no está conectado' });
+      const b = await leerJSON(req);
+      const lista = listaPorId(String(b.lista || ''));
+      const nombre = String(b.nombre || '').trim().slice(0, 60);
+      if (!lista || !nombre) return responder(res, 400, { error: 'Petición no válida' });
+      let opcion = lista.opciones.find((x) => x.nombre.toLowerCase() === nombre.toLowerCase());
+      if (!opcion) { opcion = { id: nuevoId(), nombre }; lista.opciones.push(opcion); vault.guardar(); marcarCambio(); }
+      return responder(res, 200, { id: opcion.id, nombre: opcion.nombre });
     }
     if (req.method === 'POST' && ruta === '/api/subir') {
       if (!movil) return responder(res, 401, { error: 'Este móvil ya no está conectado' });

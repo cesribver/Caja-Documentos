@@ -7,7 +7,6 @@
   history.replaceState(null, '', location.pathname);
 
   var TIPOS = CajaFormato.TIPOS;
-  var CAMPOS = CajaCampos.CAMPOS;
   var $ = function (id) { return document.getElementById(id); };
   var estado = { documentos: [], ultimoCambio: 0, moviles: 0, archivos: [], tipoAnadir: 'factura-recibida' };
 
@@ -203,14 +202,24 @@
     return typeof n === 'number' ? n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) : '';
   }
 
-  var NOMBRES_CAMPO = { fecha: 'fecha' };
-  CAMPOS.forEach(function (c) { NOMBRES_CAMPO[c.clave] = c.etiqueta.toLowerCase(); });
-
-  function org() { return estado.org || { proyectos: [], pagos: [], categorias: [] }; }
+  function org() { return estado.org || { proyectos: [], pagos: [], categorias: [], listas: [], campos: CajaCampos.CAMPOS }; }
+  // Las casillas del formulario son las de la caja (las mismas que ve el móvil).
+  function campos() { return org().campos || CajaCampos.CAMPOS; }
+  function nombreCampo(clave) {
+    if (clave === 'fecha') return 'fecha';
+    var c = campos().filter(function (x) { return x.clave === clave; })[0];
+    return c ? c.etiqueta.toLowerCase() : clave;
+  }
   function nombrePago(p) { return p.nombre + (p.ultimos4 ? ' ····' + p.ultimos4 : ''); }
+  // Todas las listas de opciones: «pagos», «categorias» y las que crea el usuario.
+  function todasListas() {
+    var o = org();
+    return [{ id: 'pagos', nombre: 'Métodos de pago', opciones: o.pagos || [] },
+            { id: 'categorias', nombre: 'Categorías', opciones: o.categorias || [] }].concat(o.listas || []);
+  }
   function opcionesDe(lista) {
-    if (lista === 'pagos') return org().pagos.map(function (p) { return { id: p.id, nombre: nombrePago(p) }; });
-    return (org()[lista] || []).map(function (x) { return { id: x.id, nombre: x.nombre }; });
+    var l = todasListas().filter(function (x) { return x.id === lista; })[0];
+    return l ? l.opciones.map(function (x) { return { id: x.id, nombre: lista === 'pagos' ? nombrePago(x) : x.nombre }; }) : [];
   }
   function nombreEnLista(lista, id) {
     var o = opcionesDe(lista).filter(function (x) { return x.id === id; })[0];
@@ -229,7 +238,7 @@
     if (d.leyendo) return { texto: '⚡ Leyendo…' };
     if (d.ia && d.ia.estado === 'error' && !d.revisado) return { texto: '⚠️ No se pudo leer: pulsa ✏️ Datos y rellénalo', alerta: true };
     var faltan = faltanDe(d);
-    if (faltan.length) return { texto: '⚠️ Falta: ' + faltan.map(function (k) { return NOMBRES_CAMPO[k]; }).join(', ') + ' — pulsa ✏️ Datos', alerta: true };
+    if (faltan.length) return { texto: '⚠️ Falta: ' + faltan.map(nombreCampo).join(', ') + ' — pulsa ✏️ Datos', alerta: true };
     var partes = [];
     if (c.concepto && c.proveedor) partes.push(c.concepto);
     if (c.categoria) partes.push(nombreEnLista('categorias', c.categoria));
@@ -312,25 +321,56 @@
 
   function aTexto(n) { return typeof n === 'number' ? n.toFixed(2).replace('.', ',') : ''; }
 
-  // Las casillas salen de CajaCampos: para añadir una, basta con añadirla allí.
-  CAMPOS.forEach(function (c) {
-    var label = document.createElement('label');
-    if (c.tipo === 'textoLargo') label.className = 'doble';
-    label.appendChild(document.createTextNode(c.etiqueta + (c.tipo === 'euros' ? ' (€)' : '') + ' '));
-    var campo;
-    if (c.tipo === 'textoLargo') { campo = document.createElement('textarea'); campo.maxLength = 1000; campo.rows = 2; }
-    else if (c.tipo === 'lista') campo = document.createElement('select');
-    else {
-      campo = document.createElement('input'); campo.type = 'text';
-      if (c.tipo === 'euros' || c.tipo === 'porcentaje') campo.inputMode = 'decimal';
-      if (c.tipo === 'porcentaje') campo.placeholder = '21';
-      if (c.tipo === 'texto') campo.maxLength = 160;
-    }
-    if (c.ayuda) campo.title = c.ayuda;
-    campo.id = 'c-' + c.clave;
-    label.appendChild(campo);
-    $('d-campos').appendChild(label);
-  });
+  // Las casillas salen de la caja ("Casillas y listas"): se vuelven a construir cada vez que se abre la ventana.
+  function construirCampos() {
+    var cont = $('d-campos'); cont.textContent = '';
+    campos().forEach(function (c) {
+      var label = document.createElement('label');
+      if (c.tipo === 'textoLargo') label.className = 'doble';
+      label.appendChild(document.createTextNode(c.etiqueta + (c.requerida ? ' *' : '') + (c.tipo === 'euros' ? ' (€)' : '') + ' '));
+      var campo;
+      if (c.tipo === 'textoLargo') { campo = document.createElement('textarea'); campo.maxLength = 1000; campo.rows = 2; }
+      else if (c.tipo === 'lista') campo = document.createElement('select');
+      else {
+        campo = document.createElement('input');
+        campo.type = c.tipo === 'fecha' ? 'date' : 'text';
+        if (c.tipo === 'euros' || c.tipo === 'porcentaje' || c.tipo === 'numero') campo.inputMode = 'decimal';
+        if (c.tipo === 'porcentaje') campo.placeholder = '21';
+        if (c.tipo === 'texto') campo.maxLength = 160;
+      }
+      if (c.ayuda) campo.title = c.ayuda;
+      campo.id = 'c-' + c.clave;
+      label.appendChild(campo);
+      if (c.tipo === 'lista') label.appendChild(botonNuevaOpcion(c, campo));
+      cont.appendChild(label);
+    });
+  }
+
+  // «➕» junto a una lista: añade una opción nueva sin salir del formulario.
+  function botonNuevaOpcion(c, select) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'boton pequeno suave'; b.textContent = '➕ Nueva opción';
+    b.addEventListener('click', function () {
+      var fila = document.createElement('div'); fila.className = 'fila nuevo';
+      var i = document.createElement('input'); i.type = 'text'; i.maxLength = 60; i.placeholder = 'Nombre de la opción nueva';
+      var ok = document.createElement('button'); ok.type = 'button'; ok.className = 'boton pequeno'; ok.textContent = 'Añadir';
+      var hacer = function () {
+        var nombre = i.value.trim(); if (!nombre) return;
+        api('/api/listas/' + c.lista + '/opciones', { json: { nombre: nombre } }).then(function (op) {
+          return api('/api/estado').then(function (e) {
+            if (e.organizacion) estado.org = e.organizacion;
+            rellenarSelect(select, opcionesDe(c.lista), op.id, '— Elige —');
+            fila.remove(); b.hidden = false;
+          });
+        }).catch(function (e) { $('datos-error').textContent = e.message; });
+      };
+      ok.addEventListener('click', hacer);
+      i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); hacer(); } });
+      fila.appendChild(i); fila.appendChild(ok);
+      b.hidden = true; b.parentNode.appendChild(fila); i.focus();
+    });
+    return b;
+  }
 
   function rellenarSelect(sel, opciones, valor, vacio) {
     sel.textContent = '';
@@ -348,11 +388,12 @@
     $('d-tipo').value = TIPOS[d.tipo] ? d.tipo : 'otro';
     $('d-fecha').value = d.fecha || '';
     var faltan = faltanDe(d);
-    CAMPOS.forEach(function (k) {
+    construirCampos();
+    campos().forEach(function (k) {
       var campo = $('c-' + k.clave), v = c[k.clave];
       if (k.tipo === 'lista') rellenarSelect(campo, opcionesDe(k.lista), v, '— Elige —');
       else if (k.tipo === 'euros') campo.value = aTexto(v);
-      else if (k.tipo === 'porcentaje') campo.value = typeof v === 'number' ? String(v).replace('.', ',') : '';
+      else if (k.tipo === 'porcentaje' || k.tipo === 'numero') campo.value = typeof v === 'number' ? String(v).replace('.', ',') : '';
       else campo.value = v || '';
       campo.classList.toggle('falta', faltan.indexOf(k.clave) >= 0);
     });
@@ -361,7 +402,7 @@
     $('datos-error').textContent = '';
     var aviso = '';
     if (d.ia && d.ia.estado === 'error' && !d.revisado) aviso = '⚠️ ' + d.ia.mensaje;
-    else if (faltan.length) aviso = '⚠️ No se ha podido leer: ' + faltan.map(function (k) { return NOMBRES_CAMPO[k]; }).join(', ') + '. Rellénalo a mano mirando el documento (botón 👁️ Ver).';
+    else if (faltan.length) aviso = '⚠️ No se ha podido leer: ' + faltan.map(nombreCampo).join(', ') + '. Rellénalo a mano mirando el documento (botón 👁️ Ver).';
     $('datos-ia-error').textContent = aviso;
     $('datos-ia-error').className = aviso ? 'aviso-faltan' : '';
     $('datos-leer').hidden = !(estado.ajustes && estado.ajustes.proveedor);
@@ -424,10 +465,12 @@
   $('datos-guardar').addEventListener('click', function () {
     var boton = this;
     if (!$('d-fecha').value) { $('datos-error').textContent = 'Pon la fecha del documento.'; return; }
+    var sinRellenar = campos().filter(function (c) { return c.requerida && !$('c-' + c.clave).value.trim(); });
+    if (sinRellenar.length) { $('datos-error').textContent = 'Falta rellenar: ' + sinRellenar.map(function (c) { return c.etiqueta; }).join(', ') + '.'; return; }
     boton.disabled = true;
     api('/api/documento/' + docAbierto.id + '/datos', { json: {
       tipo: $('d-tipo').value, fecha: $('d-fecha').value, nombre: $('d-nombre').value, proyecto: $('d-proyecto').value,
-      campos: CAMPOS.reduce(function (o, c) { o[c.clave] = $('c-' + c.clave).value; return o; }, {})
+      campos: campos().reduce(function (o, c) { o[c.clave] = $('c-' + c.clave).value; return o; }, {})
     } }).then(function () {
       $('dialogo-datos').close();
       return cargarDocumentos();
@@ -725,10 +768,9 @@
       .then(function () { boton.disabled = false; boton.textContent = 'Guardar'; });
   });
 
-  // ---------- Proyectos, métodos de pago y categorías ----------
-  var TIPOS_PAGO = CajaCampos.TIPOS_PAGO;
-  Object.keys(TIPOS_PAGO).forEach(function (t) { $('nuevo-pago-tipo').appendChild(new Option(TIPOS_PAGO[t], t)); });
-  $('nuevo-pago-tipo').value = 'tarjeta';
+  // ---------- Proyectos, casillas del formulario y listas de opciones ----------
+  var TIPOS_CAMPO = CajaCampos.TIPOS_CAMPO;
+  Object.keys(TIPOS_CAMPO).forEach(function (t) { $('nuevo-campo-tipo').appendChild(new Option(TIPOS_CAMPO[t], t)); });
 
   function recargarOrg() {
     return api('/api/estado').then(function (e) {
@@ -775,75 +817,129 @@
       ul.appendChild(li);
     });
 
-    ul = $('org-pagos'); ul.textContent = '';
-    o.pagos.forEach(function (p) {
-      var li = document.createElement('li');
-      var tipo = document.createElement('select');
-      tipo.setAttribute('aria-label', 'Tipo de pago');
-      Object.keys(TIPOS_PAGO).forEach(function (t) { tipo.appendChild(new Option(TIPOS_PAGO[t], t)); });
-      tipo.value = p.tipo;
-      var nombre = campoTexto(p.nombre);
-      nombre.setAttribute('aria-label', 'Nombre del método de pago');
-      var cuatro = campoTexto(p.ultimos4 || '', 4);
-      cuatro.className = 'ultimos4'; cuatro.inputMode = 'numeric'; cuatro.placeholder = '4 últimos nº';
-      cuatro.setAttribute('aria-label', '4 últimos números de la tarjeta');
-      cuatro.hidden = p.tipo !== 'tarjeta';
-      soloNumeros(cuatro);
-      var guardar = function () {
-        if (cuatro.value && cuatro.value.length !== 4) { $('organizar-error').textContent = 'De la tarjeta, escribe solo los 4 últimos números.'; return; }
-        guardarOrg('/api/pagos/' + p.id, { tipo: tipo.value, nombre: nombre.value, ultimos4: tipo.value === 'tarjeta' ? cuatro.value : '' });
-      };
-      tipo.addEventListener('change', guardar); nombre.addEventListener('change', guardar); cuatro.addEventListener('change', guardar);
-      [tipo, nombre, cuatro].forEach(function (e) { li.appendChild(e); });
-      li.appendChild(botonBorrar(function () {
-        if (!confirm('¿Borrar «' + nombrePago(p) + '»?')) return;
-        guardarOrg('/api/pagos/' + p.id + '/borrar');
-      }));
-      ul.appendChild(li);
-    });
-
-    ul = $('org-categorias'); ul.textContent = '';
-    o.categorias.forEach(function (c) {
-      var li = document.createElement('li');
-      var nombre = campoTexto(c.nombre);
-      nombre.setAttribute('aria-label', 'Nombre de la categoría');
-      nombre.addEventListener('change', function () { guardarOrg('/api/categorias/' + c.id, { nombre: nombre.value }); });
-      li.appendChild(nombre);
-      li.appendChild(botonBorrar(function () {
-        if (!confirm('¿Borrar la categoría «' + c.nombre + '»?')) return;
-        guardarOrg('/api/categorias/' + c.id + '/borrar');
-      }));
-      ul.appendChild(li);
-    });
-    $('nuevo-pago-4').hidden = $('nuevo-pago-tipo').value !== 'tarjeta';
+    pintarListas();
+    pintarCampos();
   }
 
-  soloNumeros($('nuevo-pago-4'));
-  $('nuevo-pago-tipo').addEventListener('change', function () {
-    $('nuevo-pago-4').hidden = this.value !== 'tarjeta';
-    if (!$('nuevo-pago-nombre').value) $('nuevo-pago-nombre').placeholder = this.value === 'tarjeta' ? 'Nombre (p. ej. Visa BBVA)' : TIPOS_PAGO[this.value];
+  function selectListas(valor) {
+    var sel = document.createElement('select');
+    sel.appendChild(new Option('— Elige la lista —', ''));
+    todasListas().forEach(function (l) { sel.appendChild(new Option(l.nombre, l.id)); });
+    sel.value = valor || '';
+    return sel;
+  }
+
+  function pintarListas() {
+    var cont = $('org-listas'); cont.textContent = '';
+    todasListas().forEach(function (l) {
+      var propia = l.id !== 'pagos' && l.id !== 'categorias';
+      var det = document.createElement('details');
+      det.open = !!estado.listaAbierta && estado.listaAbierta === l.id;
+      det.addEventListener('toggle', function () { if (det.open) estado.listaAbierta = l.id; });
+      var sum = document.createElement('summary');
+      sum.textContent = l.nombre + ' (' + l.opciones.length + ')';
+      det.appendChild(sum);
+      if (propia) {
+        var filaNombre = document.createElement('div'); filaNombre.className = 'fila';
+        var n = campoTexto(l.nombre); n.setAttribute('aria-label', 'Nombre de la lista');
+        n.addEventListener('change', function () { guardarOrg('/api/listas/' + l.id + '/renombrar', { nombre: n.value }); });
+        filaNombre.appendChild(n);
+        filaNombre.appendChild(botonBorrar(function () {
+          if (!confirm('¿Borrar la lista «' + l.nombre + '» y todas sus opciones?')) return;
+          guardarOrg('/api/listas/' + l.id + '/borrar');
+        }));
+        det.appendChild(filaNombre);
+      }
+      var ul = document.createElement('ul'); ul.className = 'lista-editable';
+      l.opciones.forEach(function (op) {
+        var li = document.createElement('li');
+        var nombre = campoTexto(op.nombre); nombre.setAttribute('aria-label', 'Nombre de la opción');
+        nombre.addEventListener('change', function () { guardarOrg('/api/listas/' + l.id + '/opciones/' + op.id, { nombre: nombre.value }); });
+        li.appendChild(nombre);
+        li.appendChild(botonBorrar(function () {
+          if (!confirm('¿Borrar «' + op.nombre + '»?')) return;
+          guardarOrg('/api/listas/' + l.id + '/opciones/' + op.id + '/borrar');
+        }));
+        ul.appendChild(li);
+      });
+      det.appendChild(ul);
+      var nueva = document.createElement('div'); nueva.className = 'fila nuevo';
+      var i = campoTexto('', 60); i.placeholder = 'Opción nueva';
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'boton'; b.textContent = '➕ Añadir opción';
+      var anadir = function () {
+        if (!i.value.trim()) { $('organizar-error').textContent = 'Escribe el nombre de la opción.'; return; }
+        estado.listaAbierta = l.id;
+        guardarOrg('/api/listas/' + l.id + '/opciones', { nombre: i.value.trim() });
+      };
+      b.addEventListener('click', anadir);
+      i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); anadir(); } });
+      nueva.appendChild(i); nueva.appendChild(b);
+      det.appendChild(nueva);
+      cont.appendChild(det);
+    });
+  }
+
+  function pintarCampos() {
+    var ul = $('org-campos'); ul.textContent = '';
+    var lista = campos();
+    lista.forEach(function (c, idx) {
+      var li = document.createElement('li');
+      var nombre = campoTexto(c.etiqueta); nombre.setAttribute('aria-label', 'Nombre de la casilla');
+      var tipo = document.createElement('select'); tipo.setAttribute('aria-label', 'Tipo de casilla');
+      Object.keys(TIPOS_CAMPO).forEach(function (t) { tipo.appendChild(new Option(TIPOS_CAMPO[t], t)); });
+      tipo.value = c.tipo;
+      var lst = selectListas(c.lista); lst.hidden = c.tipo !== 'lista'; lst.setAttribute('aria-label', 'Lista de opciones');
+      var marca = document.createElement('label'); marca.className = 'marca';
+      var req = document.createElement('input'); req.type = 'checkbox'; req.checked = !!c.requerida;
+      marca.appendChild(req); marca.appendChild(document.createTextNode(' Hay que rellenarla'));
+      var guardar = function () {
+        if (tipo.value === 'lista' && !lst.value) { lst.hidden = false; return; }
+        guardarOrg('/api/campos/' + c.clave, { etiqueta: nombre.value, tipo: tipo.value, lista: lst.value, requerida: req.checked });
+      };
+      tipo.addEventListener('change', function () { lst.hidden = tipo.value !== 'lista'; guardar(); });
+      [nombre, lst, req].forEach(function (e) { e.addEventListener('change', guardar); });
+      var mover = function (dir, texto) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'boton pequeno suave'; b.textContent = texto;
+        b.setAttribute('aria-label', dir === 'arriba' ? 'Subir la casilla' : 'Bajar la casilla');
+        b.disabled = dir === 'arriba' ? idx === 0 : idx === lista.length - 1;
+        b.addEventListener('click', function () { guardarOrg('/api/campos/' + c.clave + '/mover', { direccion: dir }); });
+        return b;
+      };
+      [nombre, tipo, lst, marca, mover('arriba', '↑'), mover('abajo', '↓')].forEach(function (e) { li.appendChild(e); });
+      li.appendChild(botonBorrar(function () {
+        if (!confirm('¿Quitar la casilla «' + c.etiqueta + '»? Los datos que ya escribiste en ella dejan de verse (no se borran de los documentos hasta que los guardes de nuevo).')) return;
+        guardarOrg('/api/campos/' + c.clave + '/borrar');
+      }));
+      ul.appendChild(li);
+    });
+    var tipoNuevo = $('nuevo-campo-tipo');
+    var sel = $('nuevo-campo-lista'), previa = sel.value;
+    sel.textContent = ''; sel.appendChild(new Option('— Elige la lista —', ''));
+    todasListas().forEach(function (l) { sel.appendChild(new Option(l.nombre, l.id)); });
+    sel.value = previa; sel.hidden = tipoNuevo.value !== 'lista';
+  }
+
+  $('nuevo-campo-tipo').addEventListener('change', function () { $('nuevo-campo-lista').hidden = this.value !== 'lista'; });
+  $('anadir-campo').addEventListener('click', function () {
+    var etiqueta = $('nuevo-campo-nombre').value.trim(), tipo = $('nuevo-campo-tipo').value, lista = $('nuevo-campo-lista').value;
+    if (!etiqueta) { $('organizar-error').textContent = 'Escribe el nombre de la casilla.'; return; }
+    if (tipo === 'lista' && !lista) { $('organizar-error').textContent = 'Elige la lista de opciones de esta casilla.'; return; }
+    guardarOrg('/api/campos', { etiqueta: etiqueta, tipo: tipo, lista: lista, requerida: $('nuevo-campo-requerida').checked }).then(function () {
+      $('nuevo-campo-nombre').value = ''; $('nuevo-campo-requerida').checked = false;
+    });
   });
+  $('anadir-lista').addEventListener('click', function () {
+    var nombre = $('nueva-lista').value.trim();
+    if (!nombre) { $('organizar-error').textContent = 'Escribe el nombre de la lista.'; return; }
+    guardarOrg('/api/listas', { nombre: nombre }).then(function () { $('nueva-lista').value = ''; });
+  });
+
   $('anadir-proyecto').addEventListener('click', function () {
     var nombre = $('nuevo-proyecto').value.trim();
     if (!nombre) { $('organizar-error').textContent = 'Escribe el nombre del proyecto.'; return; }
     guardarOrg('/api/proyectos', { nombre: nombre }).then(function () { $('nuevo-proyecto').value = ''; });
   });
-  $('anadir-pago').addEventListener('click', function () {
-    var tipo = $('nuevo-pago-tipo').value;
-    var nombre = $('nuevo-pago-nombre').value.trim() || (tipo === 'tarjeta' ? '' : TIPOS_PAGO[tipo]);
-    var cuatro = tipo === 'tarjeta' ? $('nuevo-pago-4').value : '';
-    if (!nombre) { $('organizar-error').textContent = 'Ponle un nombre a la tarjeta, por ejemplo «Visa BBVA».'; return; }
-    if (cuatro && cuatro.length !== 4) { $('organizar-error').textContent = 'De la tarjeta, escribe solo los 4 últimos números.'; return; }
-    guardarOrg('/api/pagos', { tipo: tipo, nombre: nombre, ultimos4: cuatro }).then(function () {
-      $('nuevo-pago-nombre').value = ''; $('nuevo-pago-4').value = '';
-    });
-  });
-  $('anadir-categoria').addEventListener('click', function () {
-    var nombre = $('nueva-categoria').value.trim();
-    if (!nombre) { $('organizar-error').textContent = 'Escribe el nombre de la categoría.'; return; }
-    guardarOrg('/api/categorias', { nombre: nombre }).then(function () { $('nueva-categoria').value = ''; });
-  });
-  [['nuevo-proyecto', 'anadir-proyecto'], ['nuevo-pago-nombre', 'anadir-pago'], ['nuevo-pago-4', 'anadir-pago'], ['nueva-categoria', 'anadir-categoria']].forEach(function (par) {
+  [['nuevo-proyecto', 'anadir-proyecto'], ['nueva-lista', 'anadir-lista'], ['nuevo-campo-nombre', 'anadir-campo']].forEach(function (par) {
     $(par[0]).addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); $(par[1]).click(); } });
   });
   $('boton-organizar').addEventListener('click', function () {

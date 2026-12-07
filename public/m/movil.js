@@ -27,14 +27,16 @@
   var modo = localStorage.getItem('caja-modo') || 'manual'; // 'manual' o 'ia' (lo decide el ordenador)
   function ponerModo(m) { if (m) { modo = m; localStorage.setItem('caja-modo', m); } }
   var actual = { paginas: [], pdf: null, tipo: null, proyecto: null };
-  // Proyectos, métodos de pago y categorías del ordenador (copia para usarlos sin conexión).
-  var org = JSON.parse(localStorage.getItem('caja-org') || 'null') || { proyectos: [], pagos: [], categorias: [] };
+  // Proyectos, casillas del formulario y listas del ordenador (copia para usarlos sin conexión).
+  var org = JSON.parse(localStorage.getItem('caja-org') || 'null') || {};
+  org = { proyectos: org.proyectos || [], listas: org.listas || [], campos: org.campos || CajaCampos.CAMPOS };
   function ponerOrg(d) {
     if (!d || !Array.isArray(d.proyectos)) return;
-    org = { proyectos: d.proyectos, pagos: d.pagos || [], categorias: d.categorias || [] };
+    org = { proyectos: d.proyectos, listas: d.listas || [], campos: d.campos && d.campos.length ? d.campos : CajaCampos.CAMPOS };
     localStorage.setItem('caja-org', JSON.stringify(org));
   }
-  var CAMPOS_MOVIL = CajaCampos.CAMPOS.filter(function (c) { return c.movil; });
+  function campos() { return org.campos; }
+  function listaPorId(id) { return org.listas.filter(function (l) { return l.id === id; })[0]; }
 
   function mostrar(nombre) {
     document.querySelectorAll('.vista').forEach(function (v) { v.hidden = v.id !== 'vista-' + nombre; });
@@ -153,38 +155,89 @@
   }
   $('fecha').addEventListener('change', function () { this.dataset.tocada = '1'; });
 
-  // Las casillas salen de CajaCampos (las marcadas para el móvil).
+  // Las casillas son las del ordenador: el móvil las recibe al conectar y enseña el mismo formulario.
   function pintarCampos() {
     var cont = $('lista-campos'); cont.textContent = '';
-    CAMPOS_MOVIL.forEach(function (c) {
+    campos().forEach(function (c) {
       var label = document.createElement('label');
-      label.textContent = c.etiqueta + (c.tipo === 'euros' ? ' (€)' : '') + ' ';
+      label.textContent = c.etiqueta + (c.requerida ? ' *' : '') + (c.tipo === 'euros' ? ' (€)' : '') + ' ';
       var campo;
       if (c.tipo === 'lista') {
         campo = document.createElement('select');
-        campo.appendChild(new Option('— Elige —', ''));
-        (org[c.lista] || []).forEach(function (x) { campo.appendChild(new Option(x.nombre, x.id)); });
+        rellenarLista(campo, c.lista, '');
       } else if (c.tipo === 'textoLargo') {
         campo = document.createElement('textarea'); campo.maxLength = 1000; campo.rows = 2;
       } else {
-        campo = document.createElement('input'); campo.type = 'text';
-        if (c.tipo === 'euros' || c.tipo === 'porcentaje') { campo.inputMode = 'decimal'; campo.placeholder = c.tipo === 'euros' ? '0,00' : '21'; }
-        else { campo.maxLength = 160; if (c.ayuda) campo.placeholder = c.ayuda; }
+        campo = document.createElement('input');
+        campo.type = c.tipo === 'fecha' ? 'date' : 'text';
+        if (c.tipo === 'euros' || c.tipo === 'porcentaje' || c.tipo === 'numero') { campo.inputMode = 'decimal'; campo.placeholder = c.tipo === 'euros' ? '0,00' : c.tipo === 'porcentaje' ? '21' : ''; }
+        else if (c.tipo === 'texto') { campo.maxLength = 160; if (c.ayuda) campo.placeholder = c.ayuda; }
       }
       campo.id = 'c-' + c.clave;
       label.appendChild(campo);
+      if (c.tipo === 'lista') label.appendChild(botonNuevaOpcion(c, campo));
       cont.appendChild(label);
     });
   }
 
+  function rellenarLista(select, listaId, valor) {
+    select.textContent = '';
+    select.appendChild(new Option('— Elige —', ''));
+    var l = listaPorId(listaId);
+    (l ? l.opciones : []).forEach(function (x) { select.appendChild(new Option(x.nombre, x.id)); });
+    select.value = valor || '';
+  }
+
+  // «➕ Nueva opción»: se añade en el ordenador (hace falta tenerlo conectado) y aparece en la lista.
+  function botonNuevaOpcion(c, select) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'nueva-opcion'; b.textContent = '➕ Nueva opción';
+    b.addEventListener('click', function () {
+      var fila = document.createElement('span'); fila.className = 'fila-nueva';
+      var i = document.createElement('input'); i.type = 'text'; i.maxLength = 60; i.placeholder = 'Nombre de la opción';
+      var ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Añadir';
+      var aviso = document.createElement('small'); aviso.className = 'error';
+      ok.addEventListener('click', function () {
+        var nombre = i.value.trim(); if (!nombre) return;
+        if (!conexion) { aviso.textContent = 'Primero conecta el móvil con el ordenador.'; return; }
+        ok.disabled = true;
+        fetch('/api/opcion', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Caja-Token': conexion.token },
+          body: JSON.stringify({ lista: c.lista, nombre: nombre })
+        }).then(function (r) {
+          if (!r.ok) throw new Error('fallo');
+          return r.json();
+        }).then(function (op) {
+          var l = listaPorId(c.lista);
+          if (l && !l.opciones.some(function (x) { return x.id === op.id; })) l.opciones.push(op);
+          localStorage.setItem('caja-org', JSON.stringify(org));
+          rellenarLista(select, c.lista, op.id);
+          fila.remove(); b.hidden = false;
+        }).catch(function () {
+          aviso.textContent = 'No se ha podido añadir. Para añadir opciones, el ordenador tiene que estar encendido, con DocBox abierto y en la misma wifi.';
+          ok.disabled = false;
+        });
+      });
+      fila.appendChild(i); fila.appendChild(ok); fila.appendChild(aviso);
+      b.hidden = true; b.parentNode.appendChild(fila); i.focus();
+    });
+    return b;
+  }
+
   function leerCampos() {
     var c = {}, alguno = false;
-    CAMPOS_MOVIL.forEach(function (k) {
+    campos().forEach(function (k) {
       var v = $('c-' + k.clave).value.trim();
       if (v) alguno = true;
       c[k.clave] = v;
     });
     return alguno ? c : undefined;
+  }
+
+  // Casillas marcadas «Hay que rellenarla» que siguen vacías.
+  function faltanRequeridas() {
+    return campos().filter(function (k) { return k.requerida && !$('c-' + k.clave).value.trim(); });
   }
 
   function recibirArchivo(archivo) {
@@ -280,6 +333,12 @@
   }
 
   function guardar() {
+    var faltan = faltanRequeridas();
+    if (faltan.length) {
+      $('error-revisar').textContent = 'Falta rellenar: ' + faltan.map(function (k) { return k.etiqueta; }).join(', ') + '.';
+      return;
+    }
+    $('error-revisar').textContent = '';
     var boton = $('guardar'); boton.disabled = true; boton.textContent = 'Guardando…';
     try {
       var fecha = /^\d{4}-\d{2}-\d{2}$/.test($('fecha').value) ? $('fecha').value : hoy();
