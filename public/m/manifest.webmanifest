@@ -1,6 +1,6 @@
 {
-  "name": "Caja Documentos",
-  "short_name": "Caja Docs",
+  "name": "DocuBox",
+  "short_name": "DocuBox",
   "scope": "/m/",
   "display": "standalone",
   "background_color": "#f6f4ef",

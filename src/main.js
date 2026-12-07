@@ -41,7 +41,7 @@ function ventanaPrincipal() {
     height: 800,
     minWidth: 720,
     minHeight: 560,
-    title: 'Caja Documentos',
+    title: 'DocuBox',
     backgroundColor: '#f6f4ef',
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
@@ -73,10 +73,18 @@ function ventanaPrincipal() {
 // Mac: el enlace llega con este aviso (también si la app estaba cerrada).
 app.on('open-url', (e, url) => { e.preventDefault(); ver(idDeEnlace(url)); });
 
+// Carpeta donde se guardan los documentos: «Documentos/DocuBox». Quien ya usaba la app con su
+// antiguo nombre conserva su carpeta «Caja Documentos» (así no se pierde nada).
+function carpetaDeDocumentos() {
+  const docs = app.getPath('documents');
+  const antigua = path.join(docs, 'Caja Documentos');
+  return require('fs').existsSync(antigua) ? antigua : path.join(docs, 'DocuBox');
+}
+
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   servidores = await crearServidores({
-    carpetaDocumentos: process.env.CAJA_CARPETA || path.join(app.getPath('documents'), 'Caja Documentos'),
+    carpetaDocumentos: process.env.CAJA_CARPETA || carpetaDeDocumentos(),
     abrirArchivo: (ruta) => shell.openPath(ruta), // devuelve '' si todo va bien
     mostrar: (id) => ver(id), // enlace «📄 Ver» del Excel (http://127.0.0.1:47801/ver/ID)
     elegirCarpeta: async () => {

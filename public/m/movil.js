@@ -215,7 +215,7 @@
           rellenarLista(select, c.lista, op.id);
           fila.remove(); b.hidden = false;
         }).catch(function () {
-          aviso.textContent = 'No se ha podido añadir. Para añadir opciones, el ordenador tiene que estar encendido, con DocBox abierto y en la misma wifi.';
+          aviso.textContent = 'No se ha podido añadir. Para añadir opciones, el ordenador tiene que estar encendido, con DocuBox abierto y en la misma wifi.';
           ok.disabled = false;
         });
       });

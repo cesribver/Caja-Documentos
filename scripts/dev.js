@@ -4,7 +4,7 @@
 const path = require('path');
 const { crearServidores } = require('../src/server');
 
-const carpeta = path.resolve(process.argv[2] || path.join(__dirname, '..', '.tmp', 'Caja Documentos'));
+const carpeta = path.resolve(process.argv[2] || path.join(__dirname, '..', '.tmp', 'DocuBox'));
 crearServidores({ carpetaDocumentos: carpeta, puertoMovil: Number(process.env.PUERTO_MOVIL || 47800) }).then((s) => {
   console.log('Carpeta:', carpeta);
   console.log('Panel:', s.direccionPanel);

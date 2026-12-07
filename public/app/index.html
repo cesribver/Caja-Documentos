@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Caja Documentos</title>
+  <title>DocuBox</title>
   <link rel="stylesheet" href="estilo.css">
   <script src="/shared/caja-formato.js" defer></script>
   <script src="/shared/campos.js" defer></script>
@@ -18,7 +18,7 @@
   <main id="pantalla-bienvenida" class="pantalla centro" hidden>
     <div class="tarjeta estrecha">
       <div class="logo" aria-hidden="true">🗂️</div>
-      <h1>Bienvenido a Caja Documentos</h1>
+      <h1>Bienvenido a DocuBox</h1>
       <p>Aquí guardarás tus facturas y tickets. Todo queda <strong>cerrado con candado</strong> en este ordenador y solo se abre con tu contraseña.</p>
       <form id="form-crear">
         <label>Elige una contraseña <small>(mínimo 8 letras o números)</small>
@@ -90,7 +90,7 @@
   <!-- Pantalla principal -->
   <div id="pantalla-principal" class="pantalla" hidden>
     <header class="cabecera">
-      <h1>🗂️ Caja Documentos</h1>
+      <h1>🗂️ DocuBox</h1>
       <div class="acciones">
         <button class="boton principal" id="boton-movil" type="button">📱 Conectar el móvil</button>
         <button class="boton" id="boton-anadir" type="button">➕ Añadir desde el ordenador</button>
@@ -246,7 +246,7 @@
   <!-- Ventana: copia del Excel en la nube -->
   <dialog id="dialogo-excel">
     <h2>☁️ Copia del Excel en la nube</h2>
-    <p>El Excel se guarda siempre en tu carpeta de Caja Documentos. Además, la app puede dejar una <strong>copia</strong> en la carpeta de <strong>Proton Drive</strong> (u otra nube) de este ordenador, y se subirá sola cada vez que cambie.</p>
+    <p>El Excel se guarda siempre en tu carpeta de DocuBox. Además, la app puede dejar una <strong>copia</strong> en la carpeta de <strong>Proton Drive</strong> (u otra nube) de este ordenador, y se subirá sola cada vez que cambie.</p>
     <p class="estado-copia" id="estado-copia"></p>
     <div id="nubes" class="nubes"></div>
     <div id="sin-proton" class="panel" hidden>
@@ -257,7 +257,7 @@
         <li>Vuelve aquí y pulsa <button class="boton pequeno" type="button" id="buscar-nubes">Buscar otra vez</button></li>
       </ol>
     </div>
-    <p class="nota">El Excel no lleva candado de Caja Documentos (para poder abrirlo con Excel). Proton Drive lo guarda cifrado; otras nubes pueden ver su contenido. Los documentos (.caja) nunca se copian.</p>
+    <p class="nota">El Excel no lleva candado de DocuBox (para poder abrirlo con Excel). Proton Drive lo guarda cifrado; otras nubes pueden ver su contenido. Los documentos (.caja) nunca se copian.</p>
     <p class="error" id="excel-copia-error" role="alert"></p>
     <div class="fila entre">
       <div class="fila">
@@ -318,7 +318,7 @@
         <h3>2. Consigue tu clave de acceso</h3>
         <ol class="pasos">
           <li>Pulsa <button class="boton pequeno" type="button" id="abrir-claves">Abrir la página de claves</button> y entra con tu cuenta (o créate una y añade unos euros de saldo).</li>
-          <li>Pulsa <strong>«Crear clave»</strong> (o «Create key»), ponle de nombre «Caja Documentos» y <strong>cópiala</strong>.</li>
+          <li>Pulsa <strong>«Crear clave»</strong> (o «Create key»), ponle de nombre «DocuBox» y <strong>cópiala</strong>.</li>
           <li>Pégala aquí:</li>
         </ol>
         <input type="password" id="clave-ia" autocomplete="off" spellcheck="false" placeholder="Pega aquí la clave">
@@ -344,11 +344,11 @@
 
   <!-- Solo para imprimir -->
   <section id="hoja-imprimir" class="solo-imprimir">
-    <h1>Hoja de rescate · Caja Documentos</h1>
+    <h1>Hoja de rescate · DocuBox</h1>
     <p>Fecha: <span id="imprimir-fecha"></span></p>
     <p>Este código abre tus documentos si olvidas la contraseña. Guárdalo en un lugar seguro y no lo compartas con nadie.</p>
     <p class="codigo-rescate" id="imprimir-codigo"></p>
-    <p>Para usarlo: abre Caja Documentos, pulsa «He olvidado mi contraseña» y escribe este código.</p>
+    <p>Para usarlo: abre DocuBox, pulsa «He olvidado mi contraseña» y escribe este código.</p>
   </section>
 </body>
 </html>

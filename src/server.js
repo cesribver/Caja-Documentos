@@ -882,7 +882,7 @@ async function crearServidores(opciones) {
       destino = String(destino || '');
       if (destino) {
         if (!path.isAbsolute(destino) || !fs.existsSync(destino) || !fs.statSync(destino).isDirectory()) return responder(res, 400, { error: 'Esa carpeta no existe' });
-        if (subcarpeta) destino = path.join(destino, 'Caja Documentos');
+        if (subcarpeta) destino = path.join(destino, 'DocuBox');
       }
       vault.datos.copiaExcel = destino;
       vault.guardar();
@@ -993,7 +993,7 @@ async function crearServidores(opciones) {
   // para que los enlaces sigan valiendo. Funcionan en Excel, Numbers y en el navegador.
   const servidorEnlaces = http.createServer((req, res) => {
     const m = /^\/ver\/([a-f0-9]{16,40})\/?$/.exec(new URL(req.url, 'http://x').pathname);
-    const pagina = (titulo, texto) => '<!DOCTYPE html><html lang="es"><meta charset="utf-8"><title>Caja Documentos</title>' +
+    const pagina = (titulo, texto) => '<!DOCTYPE html><html lang="es"><meta charset="utf-8"><title>DocuBox</title>' +
       '<body style="font:18px system-ui,sans-serif;background:#f6f4ef;color:#1f2328;display:flex;min-height:90vh;align-items:center;justify-content:center;text-align:center">' +
       `<div><div style="font-size:3rem">🗂️</div><h1>${titulo}</h1><p>${texto}</p></div></body></html>`;
     const cabeceras = { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Cache-Control': 'no-store' };
@@ -1001,7 +1001,7 @@ async function crearServidores(opciones) {
     if (opciones.mostrar) opciones.mostrar(m[1]); // la app de escritorio lo enseña al momento
     else verPedido = m[1]; // si no, la pantalla lo recoge en su próxima consulta
     res.writeHead(200, cabeceras);
-    res.end(pagina('Abriendo el documento…', 'Mira la ventana de <strong>Caja Documentos</strong>. Si está cerrada con candado, escribe tu contraseña.<br>Ya puedes cerrar esta pestaña.'));
+    res.end(pagina('Abriendo el documento…', 'Mira la ventana de <strong>DocuBox</strong>. Si está cerrada con candado, escribe tu contraseña.<br>Ya puedes cerrar esta pestaña.'));
   });
   await new Promise((ok) => {
     servidorEnlaces.once('error', (e) => { console.error('Enlaces del Excel no disponibles:', e.code); ok(); });

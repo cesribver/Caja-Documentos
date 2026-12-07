@@ -1,4 +1,4 @@
-# Caja Documentos
+# DocuBox
 
 Guarda tus facturas y tickets al momento, haciendo una foto con el móvil. Todo queda **cifrado (cerrado con candado) en tu propio ordenador** y solo se abre con tu contraseña.
 
@@ -6,9 +6,9 @@ Proyecto gratuito y sin ánimo de lucro.
 
 ## Cómo funciona
 
-1. **En el ordenador** instalas Caja Documentos. La primera vez eliges una contraseña y el programa te da una **hoja de rescate** para imprimir (sirve para recuperar todo si olvidas la contraseña).
+1. **En el ordenador** instalas DocuBox. La primera vez eliges una contraseña y el programa te da una **hoja de rescate** para imprimir (sirve para recuperar todo si olvidas la contraseña).
 2. Pulsas **«📱 Conectar el móvil»** y escaneas el código QR con la cámara del móvil (los dos en la misma wifi).
-3. El móvil te enseña cómo **poner el icono de Caja Documentos en la pantalla de inicio** (en iPhone: Compartir ⬆️ → «Añadir a pantalla de inicio»; en Android: menú ⋮ → «Añadir a pantalla de inicio»). A partir de ahí lo abres desde el icono.
+3. El móvil te enseña cómo **poner el icono de DocuBox en la pantalla de inicio** (en iPhone: Compartir ⬆️ → «Añadir a pantalla de inicio»; en Android: menú ⋮ → «Añadir a pantalla de inicio»). A partir de ahí lo abres desde el icono.
 4. En el móvil pulsas **«Hacer foto»**, eliges el **proyecto** y qué es (factura, ticket u otro), y **Guardar**. Si quieres, rellenas ahí mismo proveedor, concepto, categoría, método de pago e importe. La foto se convierte en PDF y se cierra con candado **en el propio móvil**, antes de enviarse.
 5. El móvil muestra **«⏳ Pendiente»** y, cuando llega, **«✅ Guardado en tu ordenador»**.
 
@@ -18,9 +18,9 @@ La app es para **gastos**. Cada documento tiene estas casillas: Proveedor, Conce
 
 En **🗂️ Proyectos y pagos** creas, renombras y borras tus **proyectos o empresas** (cada uno con su carpeta y su hoja en el Excel), tus **métodos de pago** (efectivo, transferencia, Bizum, domiciliación y las tarjetas que quieras, cada una con su nombre, por ejemplo «Visa BBVA») y tus **categorías**. De las tarjetas solo se guardan los **4 últimos números**, nunca el número entero; si el ticket dice `****1234`, la app propone esa tarjeta.
 
-**Excel en Proton Drive:** pulsa «☁️ Guardar una copia del Excel en Proton Drive u otra nube» (abajo en la pantalla principal). La app busca Proton Drive (y Google Drive, OneDrive, Dropbox o iCloud) en el ordenador y deja ahí una copia del Excel en la carpeta «Caja Documentos», que se actualiza sola. También puedes elegir cualquier otra carpeta. Proton Drive se descarga en https://proton.me/drive/download.
+**Excel en Proton Drive:** pulsa «☁️ Guardar una copia del Excel en Proton Drive u otra nube» (abajo en la pantalla principal). La app busca Proton Drive (y Google Drive, OneDrive, Dropbox o iCloud) en el ordenador y deja ahí una copia del Excel en la carpeta «DocuBox», que se actualiza sola. También puedes elegir cualquier otra carpeta. Proton Drive se descarga en https://proton.me/drive/download.
 
-**Ver el documento desde el Excel:** la primera columna de cada fila es un enlace «📄 Ver» (`http://127.0.0.1:47801/ver/ID`, con la fórmula HIPERVINCULO). Al pulsarlo en el ordenador donde está la app, con la app abierta, Caja Documentos enseña la factura y sus otros documentos (y pide la contraseña si está cerrada). Funciona en Excel, Numbers, LibreOffice y en el navegador (también en la web de Proton Drive en ese ordenador). Desde el móvil u otro ordenador no, porque los documentos solo se abren con tu llave.
+**Ver el documento desde el Excel:** la primera columna de cada fila es un enlace «📄 Ver» (`http://127.0.0.1:47801/ver/ID`, con la fórmula HIPERVINCULO). Al pulsarlo en el ordenador donde está la app, con la app abierta, DocuBox enseña la factura y sus otros documentos (y pide la contraseña si está cerrada). Funciona en Excel, Numbers, LibreOffice y en el navegador (también en la web de Proton Drive en ese ordenador). Desde el móvil u otro ordenador no, porque los documentos solo se abren con tu llave.
 
 Al abrir el programa ves **Mis proyectos**, una tarjeta por proyecto con cuántos documentos tiene, cuánto suman y cuántos faltan por completar. Al entrar en uno aparecen todos sus documentos.
 
@@ -35,9 +35,9 @@ La primera vez, el programa pregunta cómo quieres rellenar los datos (se puede 
 
 Con lectura rápida o IA, cada documento nuevo se lee solo al llegar al ordenador (también la fecha y el tipo, si no los elegiste en el móvil). Siempre puedes corregir los datos con **✏️ Datos**.
 
-Los documentos se guardan en `Documentos/Caja Documentos/PROYECTO/AÑO/TRIMESTRE/` y se ven desde el programa. En esa misma carpeta está **«Resumen de documentos.xlsx»**, un Excel que se actualiza solo cada vez que llega o cambia un documento: **una hoja por proyecto** con todas las casillas, y una hoja **«Resumen»** con los gastos por proyecto y trimestre (sin IVA, IVA y total), por método de pago y por categoría.
+Los documentos se guardan en `Documentos/DocuBox/PROYECTO/AÑO/TRIMESTRE/` y se ven desde el programa. En esa misma carpeta está **«Resumen de documentos.xlsx»**, un Excel que se actualiza solo cada vez que llega o cambia un documento: **una hoja por proyecto** con todas las casillas, y una hoja **«Resumen»** con los gastos por proyecto y trimestre (sin IVA, IVA y total), por método de pago y por categoría.
 
-> **Copia de seguridad:** copia la carpeta entera «Caja Documentos» (por ejemplo, a un USB). Con esa copia y tu contraseña (o la hoja de rescate) lo recuperas todo en otro ordenador.
+> **Copia de seguridad:** copia la carpeta entera «DocuBox» (por ejemplo, a un USB). Con esa copia y tu contraseña (o la hoja de rescate) lo recuperas todo en otro ordenador.
 
 ## Descargar
 
@@ -47,16 +47,16 @@ El programa no está firmado (cuesta dinero y el proyecto es gratuito), así que
 
 - **Windows:** «Windows protegió su PC» → pulsa **Más información** → **Ejecutar de todas formas**. Después, si pregunta por la red, pulsa **Permitir** (es para que el móvil pueda enviar los documentos).
 - **Mac:**
-  1. Abre el archivo `.dmg` y arrastra **Caja Documentos** a la carpeta **Aplicaciones**.
-  2. Abre **Caja Documentos** desde Aplicaciones. Saldrá un aviso de que no se puede comprobar el programa: pulsa **Aceptar** (o **Hecho**).
-  3. Abre el menú  → **Ajustes del Sistema** → **Privacidad y seguridad**. Baja hasta el final y, junto a «Se ha bloqueado Caja Documentos», pulsa **Abrir igualmente**. Escribe la contraseña del Mac si la pide.
-  4. Vuelve a abrir Caja Documentos y pulsa **Abrir**. Solo hay que hacerlo la primera vez.
+  1. Abre el archivo `.dmg` y arrastra **DocuBox** a la carpeta **Aplicaciones**.
+  2. Abre **DocuBox** desde Aplicaciones. Saldrá un aviso de que no se puede comprobar el programa: pulsa **Aceptar** (o **Hecho**).
+  3. Abre el menú  → **Ajustes del Sistema** → **Privacidad y seguridad**. Baja hasta el final y, junto a «Se ha bloqueado DocuBox», pulsa **Abrir igualmente**. Escribe la contraseña del Mac si la pide.
+  4. Vuelve a abrir DocuBox y pulsa **Abrir**. Solo hay que hacerlo la primera vez.
   5. Si pregunta si quieres permitir conexiones de red, pulsa **Permitir** (es para el móvil).
 
   ¿Te dice que **«está dañado y no se puede abrir»**? Pasa con versiones antiguas del instalador. Descarga la más reciente; si sigue saliendo, abre la app **Terminal** (está en Aplicaciones → Utilidades), copia esta línea, pégala y pulsa Intro:
 
   ```
-  xattr -cr "/Applications/Caja Documentos.app"
+  xattr -cr "/Applications/DocuBox.app"
   ```
 
   Después vuelve al paso 2.
@@ -73,7 +73,7 @@ El programa no está firmado (cuesta dinero y el proyecto es gratuito), así que
 
 ## Limitaciones de esta primera versión
 
-- El móvil necesita estar en la misma wifi que el ordenador, con Caja Documentos abierto. Si no, el documento espera en el móvil como «Pendiente», pero la página tiene que seguir abierta.
+- El móvil necesita estar en la misma wifi que el ordenador, con DocuBox abierto. Si no, el documento espera en el móvil como «Pendiente», pero la página tiene que seguir abierta.
 - Si el ordenador cambia de dirección en la wifi, hay que volver a escanear el QR.
 - Todavía no hay: copia cifrada en la nube ni acceso con huella o cara.
 - Los nombres de modelo de cada IA vienen ya puestos y se pueden cambiar en «Opciones avanzadas».

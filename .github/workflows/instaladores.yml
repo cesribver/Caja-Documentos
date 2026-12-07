@@ -50,7 +50,7 @@ jobs:
         timeout-minutes: 3
       - uses: actions/upload-artifact@v4
         with:
-          name: Caja-Documentos-${{ runner.os }}
+          name: DocuBox-${{ runner.os }}
           path: |
             dist/*.exe
             dist/*.dmg

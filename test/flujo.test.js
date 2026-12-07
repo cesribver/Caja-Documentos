@@ -292,7 +292,7 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await pc.click('#datos-cancelar');
     const textoResumen = [];
     libro.getWorksheet('Resumen').eachRow((f) => textoResumen.push(f.values.slice(1).join('|')));
-    assert.ok(textoResumen.some((t) => t.startsWith('Visa BBVA|||1|||121')), textoResumen.join('\n'));
+    assert.ok(textoResumen.some((t) => t.startsWith('Visa BBVA|||1|0|0|121')), textoResumen.join('\n'));
     assert.ok(textoResumen.some((t) => t.startsWith('Bar Pepe|2026|3.º (jul-sep)|1|45.79|9.61|55.4')), textoResumen.join('\n'));
 
     // ---- Copia del Excel en Proton Drive ----
@@ -301,7 +301,7 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     assert.ok(await pc.isHidden('#sin-proton'), 'Proton Drive está instalado');
     await pc.click('#nubes .tipo-boton:has-text("Proton Drive (cesar@proton.me)")');
     await pc.waitForFunction(() => /Ahora se copia en/.test(document.getElementById('estado-copia').textContent));
-    const copia = path.join(proton, 'Caja Documentos', 'Resumen de documentos.xlsx');
+    const copia = path.join(proton, 'DocuBox', 'Resumen de documentos.xlsx');
     for (let i = 0; i < 40 && !fs.existsSync(copia); i++) await new Promise((ok) => setTimeout(ok, 250));
     assert.ok(fs.existsSync(copia), 'la copia está en Proton Drive');
     await pc.screenshot({ path: path.join(__dirname, '..', '.tmp', 'excel-nube.png') }).catch(() => {});

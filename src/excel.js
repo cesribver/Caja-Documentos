@@ -77,7 +77,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE) {
   };
 
   const libro = new ExcelJS.Workbook();
-  libro.creator = 'Caja Documentos';
+  libro.creator = 'DocuBox';
   libro.created = new Date();
 
   const orden = documentos.filter((d) => !d.danado)
@@ -107,7 +107,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE) {
       const valores = Campos.limpiar(d.campos, campos);
       const extra = (d.adjuntos || []).length;
       const fila = {
-        // Abre Caja Documentos y enseña la factura y sus otros documentos (pide la contraseña si hace falta).
+        // Abre DocuBox y enseña la factura y sus otros documentos (pide la contraseña si hace falta).
         // Enlace normal de celda (no fórmula): Numbers, Excel y Proton Sheets lo importan como enlace pulsable.
         ver: { text: extra ? '📄 Ver (' + (extra + 1) + ')' : '📄 Ver', hyperlink: enlace + d.id },
         fecha: aFecha(d.fecha),
@@ -187,13 +187,13 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE) {
   const nota = libro.addWorksheet('Léeme');
   nota.getColumn(1).width = 100;
   [
-    'Este Excel lo rellena Caja Documentos automáticamente cada vez que guardas un documento.',
+    'Este Excel lo rellena DocuBox automáticamente cada vez que guardas un documento.',
     'Hay una hoja por proyecto y una hoja "Resumen" con los totales.',
     'Si lo cambias a mano, tus cambios se perderán la próxima vez que se actualice.',
     'Los importes salen de los datos que rellenas tú o que lee la app: revísalos antes de usarlos.',
     'De las tarjetas solo se guardan los 4 últimos números.',
-    'Para ver un documento, pulsa «📄 Ver» en su fila: se abre Caja Documentos (con tu contraseña) y te enseña la factura y sus otros documentos.',
-    'El enlace «📄 Ver» funciona en el ordenador donde está Caja Documentos, con la app abierta (también desde la web de Proton Drive en ese ordenador). Desde el móvil u otro ordenador no se puede abrir: los documentos solo se abren con tu llave.',
+    'Para ver un documento, pulsa «📄 Ver» en su fila: se abre DocuBox (con tu contraseña) y te enseña la factura y sus otros documentos.',
+    'El enlace «📄 Ver» funciona en el ordenador donde está DocuBox, con la app abierta (también desde la web de Proton Drive en ese ordenador). Desde el móvil u otro ordenador no se puede abrir: los documentos solo se abren con tu llave.',
     'Actualizado el ' + new Date().toLocaleString('es-ES')
   ].forEach((t) => nota.addRow([t]));
 

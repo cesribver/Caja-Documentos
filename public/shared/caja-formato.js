@@ -55,7 +55,7 @@
   }
 
   function partes(caja) {
-    if (!esCaja(caja)) throw new Error('No es un archivo de Caja Documentos');
+    if (!esCaja(caja)) throw new Error('No es un archivo de DocuBox');
     var largo = new DataView(caja.buffer, caja.byteOffset, caja.byteLength).getUint32(6, false);
     if (10 + largo > caja.length) throw new Error('Archivo dañado');
     return { datos: caja.subarray(10, 10 + largo), contenido: caja.subarray(10 + largo) };

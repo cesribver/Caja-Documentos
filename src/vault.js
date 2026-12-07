@@ -9,7 +9,7 @@
  *   (cada una pasa por scrypt, que hace muy lento probar contraseñas a ciegas).
  * - La contraseña y el código nunca se guardan.
  * - El archivo caja.json vive junto a los documentos: copiando la carpeta
- *   "Caja Documentos" se tiene una copia de seguridad completa.
+ *   "DocuBox" se tiene una copia de seguridad completa.
  */
 const fs = require('fs');
 const path = require('path');

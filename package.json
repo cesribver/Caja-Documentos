@@ -1,6 +1,6 @@
 {
   "name": "caja-documentos",
-  "productName": "Caja Documentos",
+  "productName": "DocuBox",
   "version": "0.1.0",
   "description": "Guarda tus facturas y tickets cifrados en tu ordenador, haciendo una foto con el móvil.",
   "main": "src/main.js",
@@ -23,8 +23,8 @@
     "electron-builder": "^26.0.0"
   },
   "build": {
-    "appId": "io.github.cesribver.cajadocumentos",
-    "productName": "Caja Documentos",
+    "appId": "io.github.cesribver.docubox",
+    "productName": "DocuBox",
     "files": [
       "src/**",
       "public/**",
@@ -33,7 +33,7 @@
     ],
     "win": {
       "target": "nsis",
-      "artifactName": "Caja-Documentos-Windows.${ext}"
+      "artifactName": "DocuBox-Windows.${ext}"
     },
     "nsis": {
       "oneClick": true,
@@ -44,17 +44,17 @@
       "target": "dmg",
       "identity": "-",
       "category": "public.app-category.productivity",
-      "artifactName": "Caja-Documentos-Mac-${arch}.${ext}",
+      "artifactName": "DocuBox-Mac-${arch}.${ext}",
       "hardenedRuntime": false,
       "gatekeeperAssess": false
     },
     "linux": {
       "target": "AppImage",
-      "artifactName": "Caja-Documentos-Linux.${ext}"
+      "artifactName": "DocuBox-Linux.${ext}"
     },
     "protocols": [
       {
-        "name": "Caja Documentos",
+        "name": "DocuBox",
         "schemes": [
           "caja-documentos"
         ]

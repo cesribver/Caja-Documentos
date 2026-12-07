@@ -7,9 +7,9 @@ const os = require('os');
 const path = require('path');
 
 const ejecutable = process.platform === 'darwin'
-  ? fs.readdirSync('dist').filter((d) => /^mac/.test(d)).map((d) => path.join('dist', d, 'Caja Documentos.app', 'Contents', 'MacOS', 'Caja Documentos'))
+  ? fs.readdirSync('dist').filter((d) => /^mac/.test(d)).map((d) => path.join('dist', d, 'DocuBox.app', 'Contents', 'MacOS', 'DocuBox'))
     .find((r) => fs.existsSync(r) && (process.arch !== 'arm64' || r.includes('arm64')))
-  : path.join('dist', 'win-unpacked', 'Caja Documentos.exe');
+  : path.join('dist', 'win-unpacked', 'DocuBox.exe');
 if (!ejecutable || !fs.existsSync(ejecutable)) throw new Error('No encuentro el programa: ' + ejecutable);
 
 const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'caja-arranque-'));
