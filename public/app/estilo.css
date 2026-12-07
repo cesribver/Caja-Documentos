@@ -173,3 +173,13 @@ dialog h3 { margin: 1.2rem 0 .2rem; }
 #org-listas details { border: 1px solid #d8d4c8; border-radius: 10px; padding: .4rem .8rem; margin: .5rem 0; background: #fff; }
 #org-listas summary { cursor: pointer; font-weight: 700; padding: .3rem 0; }
 #d-campos .fila.nuevo { grid-column: 1 / -1; }
+
+/* Casillas del formulario: una línea por casilla */
+.casillas { list-style: none; padding: 0; margin: .4rem 0 .8rem; }
+.casillas li { display: flex; align-items: center; gap: .8rem; padding: .55rem .8rem; margin: .35rem 0; background: #fff; border: 1px solid #d8d4c8; border-radius: 12px; }
+.casillas li.arrastrando { opacity: .4; }
+.casillas .asa { cursor: grab; color: #8a8f98; font-size: 1.3rem; line-height: 1; user-select: none; }
+.casillas .nombre { font-weight: 700; flex: 1; }
+.casillas .tipo-campo { color: #5b6470; font-size: .95rem; }
+label.bloque { display: block; font-weight: 600; margin: .9rem 0; }
+label.bloque input, label.bloque select { display: block; width: 100%; margin-top: .3rem; }

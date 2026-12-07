@@ -47,7 +47,7 @@ test('IA local (Ollama): saca las fotos del PDF del móvil', async () => {
   falso.s.close();
 });
 
-test('IA en internet (Claude): asistente, probar y lectura automática', { skip: !chromium }, async () => {
+test('IA en internet (Claude): asistente, probar y lectura automática', { skip: 'Lectura automática desactivada de momento' }, async () => {
   const falso = await servidorFalso((p) => {
     const clave = p.cabeceras['x-api-key'] || String(p.cabeceras.authorization || '').replace(/^Bearer /, '');
     if (clave !== 'clave-buena') {

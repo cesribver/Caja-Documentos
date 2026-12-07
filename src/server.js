@@ -898,6 +898,14 @@ async function crearServidores(opciones) {
       return responder(res, 200, { ok: true });
     }
     // ----- Casillas del formulario (las mismas en el ordenador y en el móvil) -----
+    if (req.method === 'POST' && ruta === '/api/campos/orden') {
+      const { claves } = await leerJSON(req);
+      const o = organizacion();
+      if (!Array.isArray(claves) || claves.length !== o.campos.length || !o.campos.every((c) => claves.includes(c.clave))) return responder(res, 400, { error: 'Orden no válido' });
+      o.campos = claves.map((k) => o.campos.find((c) => c.clave === k));
+      vault.guardar(); marcarCambio();
+      return responder(res, 200, { ok: true });
+    }
     if (req.method === 'POST' && (ruta === '/api/campos' || (m = /^\/api\/campos\/([a-z0-9-]+)$/.exec(ruta)))) {
       const b = await leerJSON(req);
       const o = organizacion();

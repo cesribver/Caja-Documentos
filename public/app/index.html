@@ -207,6 +207,35 @@
     </div>
   </dialog>
 
+  <!-- Ventana: crear o cambiar una casilla del formulario -->
+  <dialog id="dialogo-campo">
+    <h2 id="campo-titulo">Casilla</h2>
+    <label class="bloque">Nombre de la casilla
+      <input type="text" id="campo-nombre" maxlength="60" placeholder="Por ejemplo: Nº de obra">
+    </label>
+    <label class="bloque">¿Qué vas a escribir en ella?
+      <select id="campo-tipo"></select>
+    </label>
+    <div id="campo-lista-zona" hidden>
+      <label class="bloque">¿De qué lista se elige?
+        <select id="campo-lista"></select>
+      </label>
+      <div class="fila nuevo">
+        <input type="text" id="campo-lista-nueva" maxlength="60" placeholder="…o crea una lista nueva (p. ej. Proveedores)">
+        <button class="boton" type="button" id="campo-lista-crear">Crear lista</button>
+      </div>
+    </div>
+    <label class="marca"><input type="checkbox" id="campo-requerida"> Hay que rellenarla para poder guardar un documento</label>
+    <p class="error" id="campo-error" role="alert"></p>
+    <div class="fila entre">
+      <button class="boton suave" id="campo-borrar" type="button">🗑️ Quitar casilla</button>
+      <div class="fila">
+        <button class="boton suave" id="campo-cancelar" type="button">Cancelar</button>
+        <button class="boton principal" id="campo-guardar" type="button">Guardar</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Ventana: proyectos, casillas del formulario y listas de opciones -->
   <dialog id="dialogo-organizar" class="ancho">
     <h2>Proyectos, casillas y listas</h2>
@@ -229,15 +258,9 @@
     </div>
 
     <h3>🧩 Casillas del formulario</h3>
-    <p class="nota">Son las casillas que rellenas en cada documento. El móvil enseña exactamente las mismas cuando se conecta con el ordenador.</p>
-    <ul class="lista-editable" id="org-campos"></ul>
-    <div class="fila nuevo">
-      <input type="text" id="nuevo-campo-nombre" maxlength="60" placeholder="Nombre de la casilla nueva">
-      <select id="nuevo-campo-tipo" aria-label="Tipo de casilla"></select>
-      <select id="nuevo-campo-lista" aria-label="Lista de opciones" hidden></select>
-      <label class="marca"><input type="checkbox" id="nuevo-campo-requerida"> Hay que rellenarla</label>
-      <button class="boton" type="button" id="anadir-campo">➕ Añadir casilla</button>
-    </div>
+    <p class="nota">Son las casillas que rellenas en cada documento. El móvil enseña las mismas. Arrastra ⠿ para cambiar el orden y pulsa «Cambiar» para modificar una casilla.</p>
+    <ul class="casillas" id="org-campos"></ul>
+    <button class="boton" type="button" id="anadir-campo">➕ Añadir casilla</button>
 
     <p class="error" id="organizar-error" role="alert"></p>
     <div class="fila derecha"><button class="boton principal" id="cerrar-organizar" type="button">Hecho</button></div>

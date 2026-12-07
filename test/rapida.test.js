@@ -18,7 +18,7 @@ test('agrupar trozos en líneas', () => {
   assert.strictEqual(texto, 'FERRETERÍA\nTOTAL   12,50 €');
 });
 
-test('lectura rápida: rellena lo que encuentra y avisa de lo que falta', { skip: !chromium }, async () => {
+test('lectura rápida: rellena lo que encuentra y avisa de lo que falta', { skip: 'Lectura automática desactivada de momento' }, async () => {
   // Ticket sin NIF ni desglose de IVA
   process.env.CAJA_OCR_FALSO = 'BAR EL RINCÓN\nFecha 20/11/2026\nCAFÉ   1,40\nTOSTADA   2,10\nTOTAL   3,50 €\nGRACIAS POR SU VISITA';
   const { crearServidores } = require('../src/server');

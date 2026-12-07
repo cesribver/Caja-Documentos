@@ -48,13 +48,6 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await pc.check('#rescate-ok');
     await pc.click('#rescate-continuar');
     await pc.waitForSelector('#pantalla-principal:not([hidden])');
-    // Asistente de primera vez: a mano
-    await pc.waitForSelector('#dialogo-ajustes[open]');
-    assert.ok(await pc.isDisabled('#ajustes-guardar'));
-    await pc.click('.opcion[data-opcion="manual"]');
-    await pc.click('#ajustes-guardar');
-    await pc.waitForSelector('#dialogo-ajustes', { state: 'hidden' });
-
     // ---- Ordenador: proyectos y una tarjeta (una opción de la lista «Métodos de pago») ----
     await pc.click('#boton-organizar');
     await pc.waitForSelector('#dialogo-organizar[open]');
