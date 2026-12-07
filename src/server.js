@@ -1157,7 +1157,7 @@ async function crearServidores(opciones) {
     if (host !== '127.0.0.1:' + puertoEnlaces && host !== 'localhost:' + puertoEnlaces) { res.writeHead(403, cabeceras); return res.end(); }
     if (req.method !== 'GET' || !m) { res.writeHead(404, cabeceras); return res.end(pagina('No existe', '')); }
     const id = m[1];
-    if (!vault.datos) {
+    if (!vault.abierta) {
       // DocuBox está cerrado con candado: se trae su ventana una vez y esta página espera.
       if (!url.searchParams.has('esperando') && opciones.enfocar) opciones.enfocar();
       res.writeHead(200, cabeceras);

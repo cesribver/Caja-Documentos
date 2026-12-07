@@ -318,13 +318,14 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     // Con la caja cerrada, el enlace pide la contraseña y después enseña el documento
     await pc.click('#boton-cerrar');
     await pc.waitForSelector('#pantalla-cerrada:not([hidden])');
-    await fetch(urlVer);
-    await pc.waitForSelector('#aviso-ver:not([hidden])', { timeout: 8000 });
+    const esperando = await (await fetch(urlVer)).text();
+    assert.match(esperando, /Escribe tu contraseña/);
+    assert.match(esperando, /http-equiv="refresh"/, 'la página espera sola');
     await pc.fill('#abrir-contrasena', 'otra-contraseña');
     await pc.click('#form-abrir button[type=submit]');
-    await pc.waitForSelector('#dialogo-datos[open]');
-    assert.strictEqual(await pc.inputValue('#c-proveedor'), 'Ferretería López');
-    await pc.click('#datos-cancelar');
+    await pc.waitForSelector('#pantalla-principal:not([hidden])');
+    const yaAbierto = await (await fetch(urlVer + '?esperando=1')).text();
+    assert.strictEqual((yaAbierto.match(/target="doc"/g) || []).length, 3, 'después de la contraseña se ve el documento');
 
     await pc.screenshot({ path: path.join(__dirname, '..', '.tmp', 'pc.png') }).catch(() => {});
     await movil.screenshot({ path: path.join(__dirname, '..', '.tmp', 'movil.png') }).catch(() => {});
