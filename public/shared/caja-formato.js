@@ -67,6 +67,10 @@
     return true;
   }
 
+  function esPdf(b) {
+    return !!b && b.length > 8 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46; // «%PDF»
+  }
+
   function leerDatos(caja, claveSecreta) {
     return JSON.parse(dec.decode(abrirSobre(partes(caja).datos, claveSecreta)));
   }
@@ -115,6 +119,7 @@
     leerContenido: leerContenido,
     cambiarDatos: cambiarDatos,
     esCaja: esCaja,
+    esPdf: esPdf,
     carpetaDe: carpetaDe,
     aBase64Url: aBase64Url,
     deBase64Url: deBase64Url,

@@ -67,3 +67,6 @@ h2 { font-size: 1.15rem; margin: 1.4rem 0 .6rem; }
 .fila-nueva { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .4rem; align-items: center; }
 .fila-nueva input { flex: 1; min-width: 8rem; }
 .fila-nueva .error { flex-basis: 100%; }
+
+/* Enviar a Proton Drive */
+.envios .enviar-proton { display: block; margin-top: .5rem; padding: .6rem .9rem; font-size: 1rem; font-weight: 700; border-radius: 12px; border: 2px solid var(--borde); background: #fff; color: inherit; }

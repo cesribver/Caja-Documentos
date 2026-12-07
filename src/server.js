@@ -221,6 +221,75 @@ async function crearServidores(opciones) {
     }
   }
 
+
+  // ----- Documentos que llegan por Proton Drive (los manda el móvil con «Enviar a Proton Drive») -----
+  // El móvil comparte un PDF con los datos dentro («Asunto»: DocuBox:<datos>). Aquí se leen, se guardan
+  // cifrados en su proyecto y se borra el PDF de la carpeta de Proton Drive (ya está en DocuBox).
+  const MAX_ENTRADA = 60 * 1024 * 1024;
+  function carpetasDeEntrada() {
+    const c = copiaExcel();
+    if (!c) return [];
+    const lista = [c];
+    if (path.basename(c) === 'DocuBox') lista.push(path.dirname(c)); // por si lo subió a la raíz de Proton Drive
+    return lista.filter((d) => fs.existsSync(d) && fs.statSync(d).isDirectory());
+  }
+  function datosDelPdf(bytes) {
+    const m = /\/Subject\s*\(DocuBox:([A-Za-z0-9_-]+)\)/g;
+    const texto = Buffer.from(bytes).toString('latin1');
+    let ultimo = null, x;
+    while ((x = m.exec(texto))) ultimo = x[1];
+    if (!ultimo) return null;
+    try { return JSON.parse(Buffer.from(ultimo, 'base64url').toString('utf8')); } catch { return null; }
+  }
+  let importando = false;
+  function importarDeProton() {
+    if (importando || !vault.datos) return 0;
+    importando = true;
+    let importados = 0;
+    try {
+      const ficheros = [];
+      for (const dir of carpetasDeEntrada()) {
+        for (const f of fs.readdirSync(dir)) {
+          const r = path.join(dir, f);
+          let st; try { st = fs.statSync(r); } catch { continue; }
+          if (st.isFile() && st.size <= MAX_ENTRADA && (/\.pdf$/i.test(f) || f.startsWith('DocuBox-adj-'))) ficheros.push(r);
+        }
+      }
+      // Primero los documentos principales; luego sus otros documentos.
+      for (const r of ficheros.filter((x) => /\.pdf$/i.test(x) && !path.basename(x).startsWith('DocuBox-adj-'))) {
+        let bytes;
+        try { bytes = fs.readFileSync(r); } catch { continue; }
+        if (!Formato.esPdf(bytes)) continue;
+        const meta = datosDelPdf(bytes);
+        if (!meta || meta.v !== 1 || !/^[a-f0-9]{24,40}$/.test(String(meta.id))) continue; // no es de DocuBox
+        if (!rutaDe(meta.id)) {
+          const datos = limpiarDatos({ ...meta, mime: 'application/pdf', nombreAutomatico: undefined }, 'movil', camposDe());
+          datos.proyecto = proyectoDe(datos.proyecto).id;
+          guardarCaja(Formato.crearCaja(datos, new Uint8Array(bytes), vault.clavePublica), datos.proyecto, Formato.carpetaDe(datos.fecha), meta.id);
+          importados++;
+        }
+        try { fs.unlinkSync(r); } catch { /* si no se puede borrar, la próxima vez ya estará y solo se borra */ }
+      }
+      for (const r of ficheros.filter((x) => path.basename(x).startsWith('DocuBox-adj-'))) {
+        const m = /^DocuBox-adj-([a-f0-9]{24,40})-\d+-(.+)$/.exec(path.basename(r));
+        const ruta = m && rutaDe(m[1]);
+        if (!ruta) continue; // el principal todavía no ha llegado: se reintenta
+        let bytes;
+        try { bytes = fs.readFileSync(r); } catch { continue; }
+        const mime = /\.pdf$/i.test(m[2]) ? 'application/pdf' : /\.png$/i.test(m[2]) ? 'image/png' : /\.(jpe?g)$/i.test(m[2]) ? 'image/jpeg' : 'application/octet-stream';
+        guardarAdjunto(ruta, crypto.randomBytes(12).toString('hex'), Formato.crearCaja({ nombre: m[2].slice(0, 120), mime: MIME_PERMITIDOS.includes(mime) ? mime : 'application/octet-stream', origen: 'movil', anadido: new Date().toISOString() }, new Uint8Array(bytes), vault.clavePublica));
+        try { fs.unlinkSync(r); } catch { /* ya se ha guardado */ }
+        importados++;
+      }
+    } catch (e) {
+      console.error('Importar de Proton Drive:', e.message);
+    } finally { importando = false; }
+    return importados;
+  }
+  // Mientras DocuBox está abierto y desbloqueado, mira la carpeta cada 20 segundos.
+  const vigilante = setInterval(() => { try { importarDeProton(); } catch { /* sigue */ } }, 20000);
+  if (vigilante.unref) vigilante.unref();
+
   const rutaDe = (id) => {
     if (!/^[a-f0-9]{16,40}$/.test(id)) return null;
     for (const r of listarArchivos()) if (path.basename(r, '.caja') === id) return r;
@@ -888,6 +957,9 @@ async function crearServidores(opciones) {
       vault.guardar();
       programarExcel(0);
       return responder(res, 200, { copia: destino });
+    }
+    if (req.method === 'POST' && ruta === '/api/importar-proton') {
+      return responder(res, 200, { importados: importarDeProton(), carpeta: copiaExcel() });
     }
     if (req.method === 'POST' && ruta === '/api/abrir-excel') {
       const destino = path.join(carpeta, NOMBRE_EXCEL);
