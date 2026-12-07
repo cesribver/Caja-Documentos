@@ -413,7 +413,7 @@
           // Después, los otros documentos del mismo gasto, uno a uno.
           return subirPrincipal.then(function siguiente() {
             if (!e.adjuntos || !e.adjuntos.length) {
-              e.estado = 'guardado'; e.guardado = Date.now(); e.proton = null;
+              e.estado = 'guardado'; e.guardado = Date.now(); // el PDF para Proton Drive se conserva
               return guardarEnvio(e).then(pintarEnvios);
             }
             var a = e.adjuntos[0];
@@ -463,7 +463,8 @@
   function marcarEnviadosAProton(items) {
     return items.reduce(function (p, e) {
       return p.then(function () {
-        e.estado = 'proton'; e.guardado = Date.now(); e.proton = null; e.caja = null; e.adjuntos = [];
+        if (e.estado === 'pendiente') { e.estado = 'proton'; e.caja = null; e.adjuntos = []; }
+        e.enviadoProton = true; e.guardado = Date.now(); e.proton = null;
         return guardarEnvio(e);
       });
     }, Promise.resolve()).then(pintarEnvios);
@@ -471,7 +472,7 @@
 
   // Importante: se llama directamente al pulsar el botón (el móvil solo abre «Compartir» si es así).
   function enviarAProton(items) {
-    items = items.filter(function (e) { return e && e.proton && e.estado === 'pendiente'; });
+    items = items.filter(function (e) { return e && e.proton && (e.estado === 'pendiente' || e.estado === 'guardado'); });
     if (!items.length) return;
     $('error-inicio').textContent = '';
     var datos = { files: archivosDe(items), title: 'DocuBox' };
@@ -515,18 +516,18 @@
         li.className = e.estado === 'proton' ? 'guardado' : e.estado;
         var n = document.createElement('span'); n.className = 'etiqueta'; n.textContent = e.etiqueta;
         var s = document.createElement('span'); s.className = 'estado';
-        s.textContent = e.estado === 'guardado' ? '✅ Guardado en tu ordenador' : e.estado === 'proton' ? '📤 Enviado a Proton Drive' : '⏳ Pendiente';
+        s.textContent = e.estado === 'guardado' ? '✅ Guardado en tu ordenador' + (e.enviadoProton ? ' · 📤 Enviado a Proton Drive' : '') : e.estado === 'proton' ? '📤 Enviado a Proton Drive' : '⏳ Pendiente';
         li.appendChild(n); li.appendChild(s);
-        if (e.estado === 'pendiente' && e.proton) {
+        if (e.proton && e.estado !== 'proton') {
           var b = document.createElement('button'); b.type = 'button'; b.className = 'enviar-proton'; b.textContent = '📤 Enviar a Proton Drive';
           b.addEventListener('click', function () { enviarAProton([envioPorId[e.id]]); });
           li.appendChild(b);
         }
         ul.appendChild(li);
       });
-      var pendientes = lista.filter(function (e) { return e.estado === 'pendiente' && e.proton; });
+      var pendientes = lista.filter(function (e) { return e.proton && e.estado !== 'proton'; });
       $('enviar-proton-todos').hidden = pendientes.length < 2;
-      $('enviar-proton-todos').textContent = '📤 Enviar los ' + pendientes.length + ' pendientes a Proton Drive';
+      $('enviar-proton-todos').textContent = '📤 Enviar los ' + pendientes.length + ' documentos a Proton Drive';
       $('sin-envios').hidden = lista.length > 0;
     });
   }
@@ -546,7 +547,7 @@
   $('entrada-extra').addEventListener('change', function () { var f = Array.from(this.files); this.value = ''; recibirExtra(f); });
   $('guardar').addEventListener('click', guardar);
   $('enviar-proton-todos').addEventListener('click', function () {
-    enviarAProton(Object.keys(envioPorId).map(function (k) { return envioPorId[k]; }).filter(function (e) { return e.estado === 'pendiente' && e.proton; }));
+    enviarAProton(Object.keys(envioPorId).map(function (k) { return envioPorId[k]; }).filter(function (e) { return e.proton && e.estado !== 'proton'; }));
   });
 
   setInterval(enviarPendientes, 15000);
