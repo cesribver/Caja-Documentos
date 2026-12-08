@@ -185,3 +185,72 @@ label.bloque { display: block; font-weight: 600; margin: .9rem 0; }
 label.bloque input, label.bloque select { display: block; width: 100%; margin-top: .3rem; }
 
 #exportar-proyectos label.marca { display: block; margin: .3rem 0; }
+
+/* ===================== Rediseño: sobrio y elegante ===================== */
+:root {
+  --tinta: #1F2A37; --pino: #2E4A42; --pino-oscuro: #233a33; --salvia: #9DB4A6; --salvia-clara: #E8EEEA;
+  --marfil: #F4F1EA; --arena: #C9A86A; --linea: #E3DED3;
+  --fondo: var(--marfil); --texto: var(--tinta); --suave: #6B7280; --borde: var(--linea);
+  --verde: var(--pino); --verde-oscuro: var(--pino-oscuro); --rojo: #A23B32;
+  font-size: 16px;
+}
+body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; letter-spacing: -.005em; }
+h1, h2, h3 { font-weight: 600; letter-spacing: -.015em; color: var(--tinta); }
+h1 { font-size: 1.6rem; } h2 { font-size: 1.15rem; }
+label { font-weight: 500; }
+.tarjeta { border: 1px solid var(--linea); border-radius: 20px; box-shadow: 0 1px 2px rgba(31,42,55,.04), 0 8px 30px rgba(31,42,55,.06); }
+.logo { font-size: 0; width: 64px; height: 64px; margin: 0 auto 1rem; background: url(icono.svg) center / contain no-repeat; }
+input[type=password], input[type=text], input[type=date], input[type=number], select, textarea {
+  border: 1px solid var(--linea); border-radius: 10px; font-size: 1rem; padding: .65rem .8rem; background: #fff; transition: border-color .15s, box-shadow .15s;
+}
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--pino); box-shadow: 0 0 0 3px rgba(46,74,66,.15); }
+button:focus-visible { outline: 2px solid var(--salvia); outline-offset: 2px; }
+.boton { font-weight: 500; font-size: .95rem; padding: .6rem 1.05rem; border: 1px solid var(--linea); border-radius: 10px; background: #fff; color: var(--tinta); transition: background .15s, border-color .15s; }
+.boton:hover { border-color: #cfc8b9; background: #FBFAF7; }
+.boton.principal { background: var(--pino); border-color: var(--pino); color: #fff; }
+.boton.principal:hover { background: var(--pino-oscuro); border-color: var(--pino-oscuro); }
+.boton.principal:disabled { background: #b7c4be; border-color: #b7c4be; }
+.boton.suave { background: transparent; border-color: transparent; color: var(--suave); }
+.boton.suave:hover { background: rgba(31,42,55,.05); }
+.boton.pequeno { padding: .35rem .7rem; font-size: .85rem; }
+.enlace { color: var(--pino); text-decoration: none; font-size: .9rem; font-weight: 500; }
+.enlace:hover { text-decoration: underline; }
+.error { font-weight: 500; }
+.exito { color: var(--pino); font-weight: 600; font-size: 1rem; }
+.cabecera { background: rgba(255,255,255,.85); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--linea); padding: .8rem 1.6rem; }
+.cabecera h1 { font-size: 1.15rem; display: flex; align-items: center; gap: .55rem; }
+.cabecera h1::before { content: ""; width: 26px; height: 26px; background: url(icono.svg) center / contain no-repeat; flex: none; }
+.trimestre h2 { border-bottom: 1px solid var(--linea); font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--suave); font-weight: 600; }
+.doc { border: 1px solid var(--linea); border-radius: 12px; padding: .6rem .9rem; transition: border-color .15s, box-shadow .15s; }
+.doc:hover { border-color: #d3ccbd; box-shadow: 0 2px 10px rgba(31,42,55,.05); }
+.doc .nombre { font-weight: 500; }
+.doc .importe { font-weight: 600; }
+.tipo-factura-recibida, .tipo-factura-emitida, .tipo-ticket { border-color: var(--linea) !important; }
+.tipo-factura-recibida { box-shadow: inset 3px 0 0 #7C93A8; }
+.tipo-factura-emitida { box-shadow: inset 3px 0 0 var(--salvia); }
+.tipo-ticket { box-shadow: inset 3px 0 0 var(--arena); }
+.pie { font-size: .8rem; }
+dialog { border-radius: 18px; padding: 1.6rem 1.8rem; box-shadow: 0 24px 60px rgba(31,42,55,.22); color: var(--tinta); }
+dialog::backdrop { background: rgba(31,42,55,.35); backdrop-filter: blur(2px); }
+.tipo-boton, .opcion { border: 1px solid var(--linea); border-radius: 12px; font-weight: 500; }
+.tipo-boton[aria-pressed=true], .opcion[aria-pressed=true] { border-color: var(--pino); background: var(--salvia-clara); color: var(--pino-oscuro); }
+.panel { background: #FBFAF7; border-color: var(--linea); }
+.codigo-rescate { background: #FBF6EA; border: 1px dashed var(--arena); }
+.casillas li { border-color: var(--linea); }
+.recomendada { background: var(--pino); }
+.tarjeta-proyecto { border: 1px solid var(--linea); border-radius: 16px; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.tarjeta-proyecto:hover, .tarjeta-proyecto:focus-visible { border-color: #cfc8b9; background: #fff; box-shadow: 0 6px 22px rgba(31,42,55,.08); transform: translateY(-1px); }
+.tarjeta-proyecto .icono { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--salvia-clara); color: var(--pino-oscuro); font-size: 1.05rem; font-weight: 600; }
+.tarjeta-proyecto strong { font-size: 1.05rem; font-weight: 600; }
+.tarjeta-proyecto .aviso-falta { color: #8a6a2a; font-weight: 500; }
+.tarjeta-proyecto.todos { background: #FBFAF7; border-style: solid; }
+.tarjeta-proyecto.nuevo { color: var(--pino); font-weight: 500; border-style: dashed; border-color: #cfc8b9; }
+.tarjeta-proyecto.nuevo .icono { background: transparent; border: 1px dashed #cfc8b9; }
+.doc .detalle.alerta { color: #8a6a2a; font-weight: 500; }
+.tipo-factura-recibida, .tipo-factura-emitida, .tipo-ticket { box-shadow: none; }
+.doc .fecha { display: flex; align-items: center; gap: .5rem; }
+.doc .fecha::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #c9c3b6; flex: none; }
+.tipo-factura-recibida .fecha::before { background: #7C93A8; }
+.tipo-factura-emitida .fecha::before { background: var(--salvia); }
+.tipo-ticket .fecha::before { background: var(--arena); }
+.proyectos-tarjetas + h2, #lista h2 { margin-top: 2rem; }

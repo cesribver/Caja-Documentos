@@ -219,10 +219,10 @@
     select.value = valor || '';
   }
 
-  // «➕ Nueva opción»: se añade en el ordenador (hace falta tenerlo conectado) y aparece en la lista.
+  // «Nueva opción»: se añade en el ordenador (hace falta tenerlo conectado) y aparece en la lista.
   function botonNuevaOpcion(c, select) {
     var b = document.createElement('button');
-    b.type = 'button'; b.className = 'nueva-opcion'; b.textContent = '➕ Nueva opción';
+    b.type = 'button'; b.className = 'nueva-opcion'; b.textContent = 'Nueva opción';
     b.addEventListener('click', function () {
       var fila = document.createElement('span'); fila.className = 'fila-nueva';
       var i = document.createElement('input'); i.type = 'text'; i.maxLength = 60; i.placeholder = 'Nombre de la opción';
@@ -314,7 +314,7 @@
   function pintarPaginas() {
     var cont = $('paginas'); cont.textContent = '';
     if (actual.pdf) {
-      var d = document.createElement('div'); d.className = 'pdf'; d.textContent = '📄 ' + actual.pdf.nombre + '.pdf';
+      var d = document.createElement('div'); d.className = 'pdf'; d.textContent = '' + actual.pdf.nombre + '.pdf';
       cont.appendChild(d);
     }
     actual.paginas.forEach(function (p, i) {
@@ -337,7 +337,7 @@
     var ul = $('lista-extra'); ul.textContent = '';
     actual.extra.forEach(function (x, i) {
       var li = document.createElement('li');
-      var n = document.createElement('span'); n.textContent = '📄 ' + x.nombre;
+      var n = document.createElement('span'); n.textContent = '' + x.nombre;
       var q = document.createElement('button'); q.type = 'button'; q.className = 'quitar'; q.textContent = 'Quitar';
       q.addEventListener('click', function () { actual.extra.splice(i, 1); pintarExtra(); });
       li.appendChild(n); li.appendChild(q); ul.appendChild(li);
@@ -571,10 +571,10 @@
         li.className = e.estado === 'proton' ? 'guardado' : e.estado;
         var n = document.createElement('span'); n.className = 'etiqueta'; n.textContent = e.etiqueta;
         var s = document.createElement('span'); s.className = 'estado';
-        s.textContent = e.estado === 'guardado' ? '✅ Guardado en tu ordenador' + (e.enviadoProton ? ' · 📤 Enviado a Proton Drive' : '') : e.estado === 'proton' ? '📤 Enviado a Proton Drive' : WEB ? '⏳ Falta enviarlo a Proton Drive' : '⏳ Pendiente';
+        s.textContent = e.estado === 'guardado' ? 'Guardado en tu ordenador' + (e.enviadoProton ? ' · Enviado a Proton Drive' : '') : e.estado === 'proton' ? 'Enviado a Proton Drive' : WEB ? 'Falta enviarlo a Proton Drive' : 'Pendiente';
         li.appendChild(n); li.appendChild(s);
         if (e.proton && e.estado !== 'proton') {
-          var b = document.createElement('button'); b.type = 'button'; b.className = 'enviar-proton'; b.textContent = '📤 Enviar a Proton Drive';
+          var b = document.createElement('button'); b.type = 'button'; b.className = 'enviar-proton'; b.textContent = 'Enviar a Proton Drive';
           b.addEventListener('click', function () { enviarAProton([envioPorId[e.id]]); });
           li.appendChild(b);
         }
@@ -582,7 +582,7 @@
       });
       var pendientes = lista.filter(function (e) { return e.proton && e.estado !== 'proton'; });
       $('enviar-proton-todos').hidden = pendientes.length < 2;
-      $('enviar-proton-todos').textContent = '📤 Enviar los ' + pendientes.length + ' documentos a Proton Drive';
+      $('enviar-proton-todos').textContent = 'Enviar los ' + pendientes.length + ' documentos a Proton Drive';
       $('sin-envios').hidden = lista.length > 0;
     });
   }
@@ -644,8 +644,8 @@
   $('ver-guia').addEventListener('click', function () { mostrarGuia(true); });
 
   if (WEB) {
-    $('ayuda-pendiente').innerHTML = '<strong>⏳ Falta enviarlo a Proton Drive</strong>: está guardado en este móvil. Pulsa <strong>«📤 Enviar a Proton Drive»</strong>, elige Proton Drive y la carpeta <strong>DocuBox</strong>. Tu ordenador lo recogerá solo cuando abras DocuBox.';
-    $('recien-conectado').textContent = '✅ ¡Listo! Ya tienes los proyectos y las casillas de tu ordenador.';
+    $('ayuda-pendiente').innerHTML = '<strong>Falta enviarlo a Proton Drive</strong>: está guardado en este móvil. Pulsa <strong>«Enviar a Proton Drive»</strong>, elige Proton Drive y la carpeta <strong>DocuBox</strong>. Tu ordenador lo recogerá solo cuando abras DocuBox.';
+    $('recien-conectado').textContent = '¡Listo! Ya tienes los proyectos y las casillas de tu ordenador.';
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
   }
 

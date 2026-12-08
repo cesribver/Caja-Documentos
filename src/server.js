@@ -1090,7 +1090,11 @@ async function crearServidores(opciones) {
     }
     if (req.method === 'POST' && ruta === '/api/excel/elegir') {
       if (!opciones.elegirCarpeta) return responder(res, 501, { error: 'No disponible' });
-      return responder(res, 200, { ruta: (await opciones.elegirCarpeta()) || '' });
+      const { para } = await leerJSON(req).catch(() => ({}));
+      const proton = carpetasNube(opciones.casa).find((n) => n.nombre.startsWith('Proton'));
+      const titulos = { excel: 'Carpeta de Proton Drive para la copia del Excel', movil: 'Carpeta donde llegan los documentos del móvil', exportar: 'Dónde guardar la copia sin cifrar' };
+      const empezarEn = para === 'exportar' ? '' : (para === 'excel' ? copiaExcel() : carpetaEntrada()) || (proton && proton.ruta) || '';
+      return responder(res, 200, { ruta: (await opciones.elegirCarpeta({ titulo: titulos[para], empezarEn })) || '' });
     }
     if (req.method === 'POST' && ruta === '/api/excel/copia') {
       let { ruta: destino, subcarpeta } = await leerJSON(req);

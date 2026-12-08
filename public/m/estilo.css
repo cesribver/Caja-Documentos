@@ -70,3 +70,43 @@ h2 { font-size: 1.15rem; margin: 1.4rem 0 .6rem; }
 
 /* Enviar a Proton Drive */
 .envios .enviar-proton { display: block; margin-top: .5rem; padding: .6rem .9rem; font-size: 1rem; font-weight: 700; border-radius: 12px; border: 2px solid var(--borde); background: #fff; color: inherit; }
+
+/* ===================== Rediseño: sobrio y elegante ===================== */
+:root { --tinta: #1F2A37; --pino: #2E4A42; --pino-oscuro: #233a33; --salvia: #9DB4A6; --salvia-clara: #E8EEEA; --marfil: #F4F1EA; --arena: #C9A86A; --linea: #E3DED3;
+  --verde: var(--pino); --verde-oscuro: var(--pino-oscuro); --borde: var(--linea); --suave: #6B7280; --rojo: #A23B32; font-size: 17px; }
+body { background: var(--marfil); color: var(--tinta); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", Roboto, sans-serif; -webkit-font-smoothing: antialiased; letter-spacing: -.005em; }
+h1, h2 { font-weight: 600; letter-spacing: -.015em; }
+h2 { font-size: 1rem; }
+.logo { font-size: 0; width: 76px; height: 76px; margin: 0 auto 1rem; background: url(icono.svg) center / contain no-repeat; }
+.cabecera { font-weight: 600; }
+.cabecera span { display: inline-flex; align-items: center; gap: .5rem; }
+.cabecera span::before { content: ""; width: 26px; height: 26px; background: url(icono.svg) center / contain no-repeat; }
+.boton-foto { background: var(--tinta); border-radius: 24px; min-height: 38vh; font-size: 1.5rem; font-weight: 600; box-shadow: 0 10px 30px rgba(31,42,55,.25); letter-spacing: -.01em; }
+.boton-foto:active { background: #2a3746; }
+.boton-foto .icono { font-size: 0; width: 64px; height: 64px; background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F4F1EA' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7h2l2-3h6l2 3h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2'/%3E%3Ccircle cx='12' cy='13' r='3.5'/%3E%3C/svg%3E"); }
+.boton { border: 1px solid var(--linea); border-radius: 14px; font-weight: 500; padding: .9rem; }
+.boton.secundario { background: #fff; }
+.boton-guardar { background: var(--pino); border-radius: 16px; font-size: 1.15rem; font-weight: 600; }
+.boton-guardar:disabled { background: #c3ccc7; }
+.tipo { border: 1px solid var(--linea); border-radius: 14px; font-weight: 500; font-size: 1rem; }
+.tipo[aria-pressed=true] { border-color: var(--pino); background: var(--salvia-clara); color: var(--pino-oscuro); box-shadow: inset 0 0 0 1px var(--pino); }
+.paginas figure, .pdf, .campos, .lista-extra li { border-color: var(--linea); }
+.campos { border-radius: 16px; }
+.campos summary { font-weight: 600; font-size: 1rem; }
+.campos label, .fecha { font-weight: 500; }
+.campos input, .campos select, .campos textarea, .fecha input { border: 1px solid var(--linea); border-radius: 10px; }
+.campos input:focus, .campos select:focus, .campos textarea:focus, .fecha input:focus { outline: none; border-color: var(--pino); box-shadow: 0 0 0 3px rgba(46,74,66,.15); }
+.envios li { border: 1px solid var(--linea); border-left: 1px solid var(--linea); box-shadow: inset 3px 0 0 var(--arena); border-radius: 12px; }
+.envios li.guardado, .envios li.proton { box-shadow: inset 3px 0 0 var(--salvia); }
+.envios .etiqueta { font-weight: 600; }
+.envios .estado { font-size: .9rem; }
+.envios .enviar-proton { border: 1px solid var(--pino); color: var(--pino); font-weight: 500; border-radius: 10px; }
+.exito { color: var(--pino); font-weight: 600; }
+.guia-icono { background: #fff; border: 1px solid var(--linea); border-radius: 18px; }
+.ayuda summary { font-weight: 600; }
+.nueva-opcion { border: 1px dashed #cfc8b9; border-radius: 10px; font-size: .95rem; }
+.volver { color: var(--suave); font-weight: 500; }
+.envios li, .envios li.guardado, .envios li.proton { box-shadow: none; }
+.envios .estado { display: flex; align-items: center; gap: .45rem; }
+.envios .estado::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--arena); flex: none; }
+.envios li.guardado .estado::before { background: var(--salvia); }

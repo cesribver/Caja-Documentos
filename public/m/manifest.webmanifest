@@ -3,8 +3,8 @@
   "short_name": "DocuBox",
   "scope": "/m/",
   "display": "standalone",
-  "background_color": "#f6f4ef",
-  "theme_color": "#1f7a4d",
+  "background_color": "#F4F1EA",
+  "theme_color": "#F4F1EA",
   "lang": "es",
   "icons": [
     {

@@ -148,16 +148,16 @@
         c.textContent = (docs.length === 1 ? '1 documento' : docs.length + ' documentos') + (total ? ' · ' + euros(Math.round(total * 100) / 100) : '');
         b.appendChild(c);
         var revisar = docs.filter(function (d) { return faltanDe(d).length || (d.ia && d.ia.estado === 'error' && !d.revisado); }).length;
-        if (revisar) { var f = document.createElement('span'); f.className = 'aviso-falta'; f.textContent = '⚠️ ' + revisar + ' por completar'; b.appendChild(f); }
+        if (revisar) { var f = document.createElement('span'); f.className = 'aviso-falta'; f.textContent = '' + revisar + ' por completar'; b.appendChild(f); }
       }
       b.addEventListener('click', alPulsar);
       cont.appendChild(b);
     };
     org().proyectos.forEach(function (p) {
-      tarjeta('', '🗂️', p.nombre, estado.documentos.filter(function (d) { return d.proyecto === p.id; }), function () { entrar(p.id); });
+      tarjeta('', (p.nombre || '?').charAt(0).toUpperCase(), p.nombre, estado.documentos.filter(function (d) { return d.proyecto === p.id; }), function () { entrar(p.id); });
     });
-    if (org().proyectos.length > 1) tarjeta('todos', '📚', 'Todos los documentos', estado.documentos, function () { entrar('todos'); });
-    tarjeta('nuevo', '➕', 'Nuevo proyecto', null, function () { $('boton-organizar').click(); setTimeout(function () { $('nuevo-proyecto').focus(); }, 50); });
+    if (org().proyectos.length > 1) tarjeta('todos', '≡', 'Todos los documentos', estado.documentos, function () { entrar('todos'); });
+    tarjeta('nuevo', '+', 'Nuevo proyecto', null, function () { $('boton-organizar').click(); setTimeout(function () { $('nuevo-proyecto').focus(); }, 50); });
   }
 
   function entrar(vista) {
@@ -237,16 +237,16 @@
 
   function detalleDe(d) {
     var c = d.campos || {};
-    if (d.leyendo) return { texto: '⚡ Leyendo…' };
-    if (d.ia && d.ia.estado === 'error' && !d.revisado) return { texto: '⚠️ No se pudo leer: pulsa ✏️ Datos y rellénalo', alerta: true };
+    if (d.leyendo) return { texto: 'Leyendo…' };
+    if (d.ia && d.ia.estado === 'error' && !d.revisado) return { texto: 'No se pudo leer: pulsa Datos y rellénalo', alerta: true };
     var faltan = faltanDe(d);
-    if (faltan.length) return { texto: '⚠️ Falta: ' + faltan.map(nombreCampo).join(', ') + ' — pulsa ✏️ Datos', alerta: true };
+    if (faltan.length) return { texto: 'Falta: ' + faltan.map(nombreCampo).join(', ') + ' — pulsa Datos', alerta: true };
     var partes = [];
     if (c.concepto && c.proveedor) partes.push(c.concepto);
     if (c.categoria) partes.push(nombreEnLista('categorias', c.categoria));
     if (c.pago) partes.push(nombreEnLista('pagos', c.pago));
     if (!d.campos) return { texto: 'Sin datos todavía', alerta: true };
-    if (d.ia && d.ia.estado === 'leido' && !d.revisado) partes.push(d.ia.quien === 'rapida' ? '⚡ leído solo: revísalo' : '🤖 leído con IA: revísalo');
+    if (d.ia && d.ia.estado === 'leido' && !d.revisado) partes.push(d.ia.quien === 'rapida' ? 'leído solo: revísalo' : 'leído con IA: revísalo');
     return { texto: partes.join(' · ') };
   }
 
@@ -267,7 +267,7 @@
       etiqueta.textContent = nombreProyecto(d.proyecto);
       nombre.appendChild(etiqueta);
     }
-    nombre.appendChild(document.createTextNode((c.proveedor || c.concepto || d.nombre) + (d.origen === 'movil' ? '  📱' : '')));
+    nombre.appendChild(document.createTextNode((c.proveedor || c.concepto || d.nombre)));
     if (d.adjuntos && d.adjuntos.length) {
       var clip = document.createElement('span'); clip.className = 'clip';
       clip.textContent = '📎 ' + (d.adjuntos.length + 1);
@@ -293,7 +293,7 @@
     var datos = document.createElement('button');
     datos.className = 'boton pequeno';
     datos.type = 'button';
-    datos.textContent = '✏️ Datos';
+    datos.textContent = 'Datos';
     datos.addEventListener('click', function () { abrirDatos(d); });
     var ver = document.createElement('button');
     ver.className = 'boton pequeno';
@@ -348,10 +348,10 @@
     });
   }
 
-  // «➕» junto a una lista: añade una opción nueva sin salir del formulario.
+  // «» junto a una lista: añade una opción nueva sin salir del formulario.
   function botonNuevaOpcion(c, select) {
     var b = document.createElement('button');
-    b.type = 'button'; b.className = 'boton pequeno suave'; b.textContent = '➕ Nueva opción';
+    b.type = 'button'; b.className = 'boton pequeno suave'; b.textContent = 'Nueva opción';
     b.addEventListener('click', function () {
       var fila = document.createElement('div'); fila.className = 'fila nuevo';
       var i = document.createElement('input'); i.type = 'text'; i.maxLength = 60; i.placeholder = 'Nombre de la opción nueva';
@@ -403,8 +403,8 @@
     $('d-nombre').value = d.nombre || '';
     $('datos-error').textContent = '';
     var aviso = '';
-    if (d.ia && d.ia.estado === 'error' && !d.revisado) aviso = '⚠️ ' + d.ia.mensaje;
-    else if (faltan.length) aviso = '⚠️ No se ha podido leer: ' + faltan.map(nombreCampo).join(', ') + '. Rellénalo a mano mirando el documento (botón 👁️ Ver).';
+    if (d.ia && d.ia.estado === 'error' && !d.revisado) aviso = '' + d.ia.mensaje;
+    else if (faltan.length) aviso = 'No se ha podido leer: ' + faltan.map(nombreCampo).join(', ') + '. Rellénalo a mano mirando el documento (botón Ver).';
     $('datos-ia-error').textContent = aviso;
     $('datos-ia-error').className = aviso ? 'aviso-faltan' : '';
     $('datos-leer').hidden = !(LECTURA_AUTOMATICA && estado.ajustes && estado.ajustes.proveedor);
@@ -418,7 +418,7 @@
     ul.textContent = '';
     (d.adjuntos || []).forEach(function (a) {
       var li = document.createElement('li');
-      var n = document.createElement('span'); n.textContent = '📄 ' + a.nombre + (a.origen === 'movil' ? '  📱' : '');
+      var n = document.createElement('span'); n.textContent = a.nombre;
       var ver = document.createElement('button');
       ver.type = 'button'; ver.className = 'boton pequeno'; ver.textContent = 'Ver';
       ver.disabled = !!a.danado;
@@ -459,7 +459,7 @@
     boton.disabled = true; boton.textContent = 'Guardando…';
     subirAdjuntos(docAbierto.id, archivos).then(refrescarDatos)
       .catch(function (e) { $('datos-error').textContent = e.message; })
-      .then(function () { boton.disabled = false; boton.textContent = '➕ Añadir otro documento'; });
+      .then(function () { boton.disabled = false; boton.textContent = 'Añadir otro documento'; });
   });
 
   $('datos-ver').addEventListener('click', function () { if (docAbierto) verDocumento(docAbierto.id); });
@@ -481,13 +481,13 @@
   });
   $('datos-leer').addEventListener('click', function () {
     var boton = this, id = docAbierto.id;
-    boton.disabled = true; boton.textContent = '⚡ Leyendo…';
+    boton.disabled = true; boton.textContent = 'Leyendo…';
     $('datos-error').textContent = '';
     api('/api/documento/' + id + '/leer', { metodo: 'POST' }).then(cargarDocumentos).then(function () {
       var d = estado.documentos.filter(function (x) { return x.id === id; })[0];
       if (d) abrirDatos(d);
     }).catch(function (e) { $('datos-error').textContent = e.message; })
-      .then(function () { boton.disabled = false; boton.textContent = '⚡ Leer automáticamente'; });
+      .then(function () { boton.disabled = false; boton.textContent = 'Leer automáticamente'; });
   });
 
   // ---------- Ajustes: ¿a mano o con IA? ----------
@@ -562,12 +562,12 @@
 
   $('probar-ia').addEventListener('click', function () {
     var boton = this;
-    boton.disabled = true; boton.textContent = '🔌 Probando…';
+    boton.disabled = true; boton.textContent = 'Probando…';
     $('ajustes-error').textContent = ''; $('probar-ok').hidden = true;
     api('/api/ia/probar', { json: { proveedor: proveedorElegido(), clave: $('clave-ia').value, modelo: $('modelo-ia').value } })
       .then(function () { aj.probado = true; $('probar-ok').hidden = false; })
       .catch(function (e) { aj.probado = false; $('ajustes-error').textContent = e.message; })
-      .then(function () { boton.disabled = false; boton.textContent = '🔌 Probar'; pintarAjustes(); });
+      .then(function () { boton.disabled = false; boton.textContent = 'Probar'; pintarAjustes(); });
   });
 
   $('ajustes-guardar').addEventListener('click', function () {
@@ -594,7 +594,7 @@
       $('local-pasos').hidden = l.instalada;
       $('local-preparar-zona').hidden = !l.instalada || l.modeloListo;
       if (!l.instalada) $('local-estado').textContent = 'Primero hay que instalar Ollama, el programa gratuito que hace funcionar la IA en tu ordenador:';
-      else if (l.modeloListo) $('local-estado').textContent = '✅ La IA está lista en este ordenador. Pulsa «Probar».';
+      else if (l.modeloListo) $('local-estado').textContent = 'La IA está lista en este ordenador. Pulsa «Probar».';
       else if (l.progreso !== null && l.progreso < 100 && !l.error) { $('local-estado').textContent = 'Descargando la IA… ' + l.progreso + ' %'; vigilarLocal(); }
       else $('local-estado').textContent = 'Ollama está instalado. Falta descargar la IA (unos GB; puede tardar un rato).';
       if (l.error) $('ajustes-error').textContent = l.error;
@@ -645,27 +645,27 @@
   }
   function pintarProton(p) {
     if (!p) return;
-    var t = '☁️ Proton Drive: ';
+    var t = 'Proton Drive: ';
     if (!p.revisado) t += 'todavía no se ha revisado.';
     else if (!p.carpetas.length) t += 'no se encuentra en este ordenador.';
     else t += 'revisado ' + haceCuanto(p.revisado) + ' en ' + p.carpetas.join(' y ') + '.';
     if (p.importados) t += ' Recogidos desde que abriste DocuBox: ' + p.importados + ' (el último ' + haceCuanto(p.ultimoImportado) + ').';
     $('proton-estado').textContent = t + (p.elegida ? ' (carpeta elegida por ti)' : '');
     $('proton-automatico').hidden = !p.elegida;
-    $('proton-error').textContent = p.error ? '⚠️ ' + p.error : '';
+    $('proton-error').textContent = p.error ? '' + p.error : '';
   }
   $('proton-buscar').addEventListener('click', function () {
     var b = this; b.disabled = true; b.textContent = 'Buscando…';
     api('/api/importar-proton', { metodo: 'POST' }).then(function (r) {
-      b.textContent = r.importados ? '✅ Recogidos: ' + r.importados : 'No hay nada nuevo';
+      b.textContent = r.importados ? 'Recogidos: ' + r.importados : 'No hay nada nuevo';
       cargarDocumentos();
       return api('/api/estado').then(function (e) { pintarProton(e.proton); });
     }).catch(function (e) { $('proton-error').textContent = e.message; })
-      .then(function () { setTimeout(function () { b.disabled = false; b.textContent = '🔄 Buscar ahora en Proton Drive'; }, 3000); });
+      .then(function () { setTimeout(function () { b.disabled = false; b.textContent = 'Buscar ahora en Proton Drive'; }, 3000); });
   });
 
   $('proton-carpeta').addEventListener('click', function () {
-    api('/api/excel/elegir', { metodo: 'POST' }).then(function (r) {
+    api('/api/excel/elegir', { json: { para: 'movil' } }).then(function (r) {
       if (!r.ruta) return;
       return api('/api/proton/carpeta', { json: { ruta: r.ruta } });
     }).then(function () { return api('/api/estado'); }).then(function (e) { if (e) pintarProton(e.proton); })
@@ -680,8 +680,8 @@
   function pintarExcel(x) {
     if (!x) return;
     estado.excel = x;
-    $('excel-copia-texto').textContent = x.copia ? '☁️ Se copia también en: ' + x.copia : '';
-    $('boton-copia-excel').textContent = x.copia ? 'Cambiar' : '☁️ Guardar una copia del Excel en Proton Drive u otra nube';
+    $('excel-copia-texto').textContent = x.copia ? 'Se copia también en: ' + x.copia : '';
+    $('boton-copia-excel').textContent = x.copia ? 'Cambiar' : 'Guardar una copia del Excel en Proton Drive u otra nube';
     $('boton-excel').hidden = !x.puedeAbrir;
     $('excel-error').textContent = x.error || '';
   }
@@ -833,7 +833,7 @@
   }
   function botonBorrar(alPulsar) {
     var b = document.createElement('button');
-    b.type = 'button'; b.className = 'boton pequeno suave'; b.textContent = '🗑️ Borrar';
+    b.type = 'button'; b.className = 'boton pequeno suave'; b.textContent = 'Borrar';
     b.addEventListener('click', alPulsar);
     return b;
   }
@@ -901,7 +901,7 @@
       det.appendChild(ul);
       var nueva = document.createElement('div'); nueva.className = 'fila nuevo';
       var i = campoTexto('', 60); i.placeholder = 'Opción nueva';
-      var b = document.createElement('button'); b.type = 'button'; b.className = 'boton'; b.textContent = '➕ Añadir opción';
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'boton'; b.textContent = 'Añadir opción';
       var anadir = function () {
         if (!i.value.trim()) { $('organizar-error').textContent = 'Escribe el nombre de la opción.'; return; }
         estado.listaAbierta = l.id;
@@ -945,7 +945,7 @@
       var asa = document.createElement('span'); asa.className = 'asa'; asa.textContent = '⠿'; asa.title = 'Arrastra para cambiar el orden';
       var nombre = document.createElement('span'); nombre.className = 'nombre'; nombre.textContent = c.etiqueta;
       var tipo = document.createElement('span'); tipo.className = 'tipo-campo'; tipo.textContent = descripcionCampo(c);
-      var b = document.createElement('button'); b.type = 'button'; b.className = 'boton pequeno suave'; b.textContent = '✏️ Cambiar';
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'boton pequeno suave'; b.textContent = 'Cambiar';
       b.addEventListener('click', function () { abrirCampo(c); });
       li.appendChild(asa); li.appendChild(nombre); li.appendChild(tipo); li.appendChild(b);
       li.addEventListener('dragstart', function (ev) { arrastrando = li; li.classList.add('arrastrando'); ev.dataTransfer.effectAllowed = 'move'; try { ev.dataTransfer.setData('text/plain', c.clave); } catch (e) {} });
@@ -1080,7 +1080,7 @@
   // ---------- Copia del Excel en la nube ----------
   function pintarCopia() {
     var x = estado.excel || {};
-    $('estado-copia').textContent = x.copia ? '✅ Ahora se copia en: ' + x.copia : 'Ahora no se guarda ninguna copia.';
+    $('estado-copia').textContent = x.copia ? 'Ahora se copia en: ' + x.copia : 'Ahora no se guarda ninguna copia.';
     $('quitar-copia-excel').hidden = !x.copia;
     $('elegir-carpeta-excel').hidden = !x.puedeElegir;
     return api('/api/excel/nubes').then(function (r) {
@@ -1088,7 +1088,7 @@
       r.nubes.forEach(function (n) {
         var b = document.createElement('button');
         b.type = 'button'; b.className = 'tipo-boton';
-        b.textContent = '☁️ Usar ' + n.nombre;
+        b.textContent = 'Usar ' + n.nombre;
         b.title = n.ruta;
         b.setAttribute('aria-pressed', String(!!x.copia && x.copia.indexOf(n.ruta) === 0));
         b.addEventListener('click', function () { guardarCopia(n.ruta, true); });
@@ -1112,13 +1112,13 @@
   $('buscar-nubes').addEventListener('click', pintarCopia);
   $('descargar-proton').addEventListener('click', function () { window.open('https://proton.me/drive/download', '_blank'); });
   $('elegir-carpeta-excel').addEventListener('click', function () {
-    api('/api/excel/elegir', { metodo: 'POST' }).then(function (r) { if (r.ruta) return guardarCopia(r.ruta, false); })
+    api('/api/excel/elegir', { json: { para: 'excel' } }).then(function (r) { if (r.ruta) return guardarCopia(r.ruta, false); })
       .catch(function (e) { $('excel-copia-error').textContent = e.message; });
   });
   $('quitar-copia-excel').addEventListener('click', function () { guardarCopia('', false); });
   $('cerrar-excel').addEventListener('click', function () { $('dialogo-excel').close(); });
 
-  // ---------- Enlaces «📄 Ver» del Excel ----------
+  // ---------- Enlaces «Ver» del Excel ----------
   // La app de escritorio llama a cajaVer(id) cuando se pulsa un enlace caja-documentos://ver/ID.
   window.cajaVer = function (id) {
     if (!/^[a-f0-9]{16,40}$/.test(String(id))) return;

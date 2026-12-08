@@ -17,7 +17,7 @@
   <!-- Primera vez -->
   <main id="pantalla-bienvenida" class="pantalla centro" hidden>
     <div class="tarjeta estrecha">
-      <div class="logo" aria-hidden="true">🗂️</div>
+      <div class="logo" aria-hidden="true"></div>
       <h1>Bienvenido a DocuBox</h1>
       <p>Aquí guardarás tus facturas y tickets. Todo queda <strong>cerrado con candado</strong> en este ordenador y solo se abre con tu contraseña.</p>
       <form id="form-crear">
@@ -40,7 +40,7 @@
       <p>Si algún día olvidas la contraseña, <strong>solo este código</strong> te devolverá tus documentos. Nadie más puede recuperarlos, ni siquiera nosotros.</p>
       <p class="codigo-rescate" id="codigo-rescate"></p>
       <div class="fila">
-        <button class="boton principal" id="imprimir-rescate" type="button">🖨️ Imprimir la hoja</button>
+        <button class="boton principal" id="imprimir-rescate" type="button">Imprimir la hoja</button>
       </div>
       <p class="aviso">Imprímela o apunta el código en un papel y guárdalo en un sitio seguro, como donde guardas las escrituras o el libro de familia.</p>
       <label class="casilla"><input type="checkbox" id="rescate-ok"> Ya lo he impreso o apuntado</label>
@@ -51,9 +51,9 @@
   <!-- Caja cerrada -->
   <main id="pantalla-cerrada" class="pantalla centro" hidden>
     <div class="tarjeta estrecha">
-      <div class="logo" aria-hidden="true">🔒</div>
+      <div class="logo" aria-hidden="true"></div>
       <h1>Tu caja está cerrada</h1>
-      <p class="aviso-ver" id="aviso-ver" hidden>📄 Escribe tu contraseña para ver el documento que has pedido desde el Excel.</p>
+      <p class="aviso-ver" id="aviso-ver" hidden>Escribe tu contraseña para ver el documento que has pedido desde el Excel.</p>
       <form id="form-abrir">
         <label>Contraseña
           <input type="password" id="abrir-contrasena" autocomplete="current-password" required>
@@ -90,15 +90,15 @@
   <!-- Pantalla principal -->
   <div id="pantalla-principal" class="pantalla" hidden>
     <header class="cabecera">
-      <h1>🗂️ DocuBox</h1>
+      <h1>DocuBox</h1>
       <div class="acciones">
-        <button class="boton principal" id="boton-movil" type="button">📱 Conectar el móvil</button>
-        <button class="boton" id="boton-anadir" type="button">➕ Añadir desde el ordenador</button>
-        <button class="boton" id="boton-organizar" type="button">🗂️ Proyectos, casillas y listas</button>
-        <button class="boton" id="boton-excel" type="button" hidden>📊 Abrir el Excel</button>
-        <button class="boton" id="boton-exportar" type="button">📦 Exportar sin cifrar</button>
-        <button class="boton suave" id="boton-ajustes" type="button">⚙️ Ajustes</button>
-        <button class="boton suave" id="boton-cerrar" type="button">🔒 Cerrar</button>
+        <button class="boton principal" id="boton-movil" type="button">Conectar el móvil</button>
+        <button class="boton" id="boton-anadir" type="button">Añadir desde el ordenador</button>
+        <button class="boton" id="boton-organizar" type="button">Proyectos, casillas y listas</button>
+        <button class="boton" id="boton-excel" type="button" hidden>Abrir el Excel</button>
+        <button class="boton" id="boton-exportar" type="button">Exportar sin cifrar</button>
+        <button class="boton suave" id="boton-ajustes" type="button">Ajustes</button>
+        <button class="boton suave" id="boton-cerrar" type="button">Cerrar</button>
       </div>
     </header>
     <section class="contenido">
@@ -111,7 +111,7 @@
       <div class="cabecera-proyecto">
         <button class="boton suave" id="volver-proyectos" type="button">← Mis proyectos</button>
         <h2 id="titulo-proyecto"></h2>
-        <button class="boton principal" id="anadir-aqui" type="button">➕ Añadir documentos</button>
+        <button class="boton principal" id="anadir-aqui" type="button">Añadir documentos</button>
       </div>
       <div class="barra">
         <label hidden>Proyecto <select id="filtro-proyecto"><option value="">Todos</option></select></label>
@@ -122,18 +122,18 @@
       <div id="lista"></div>
       <div id="vacio" class="vacio" hidden>
         <p class="grande">Todavía no hay documentos.</p>
-        <p>Pulsa <strong>📱 Conectar el móvil</strong> para hacer fotos de tus facturas y tickets, o <strong>➕ Añadir documentos</strong> si ya los tienes en el ordenador.</p>
+        <p>Pulsa <strong>Conectar el móvil</strong> para hacer fotos de tus facturas y tickets, o <strong>Añadir documentos</strong> si ya los tienes en el ordenador.</p>
       </div>
       </div>
       <p class="error" id="excel-error" role="status"></p>
       <p class="pie">Tus documentos están cifrados en: <span id="carpeta"></span><br>
         La lista se guarda también en el Excel «Resumen de documentos.xlsx» de esa carpeta, que se actualiza solo.<br>
         <span id="excel-copia-texto"></span>
-        <button class="enlace" id="boton-copia-excel" type="button">☁️ Guardar una copia del Excel en Proton Drive u otra nube</button></p>
+        <button class="enlace" id="boton-copia-excel" type="button">Guardar una copia del Excel en Proton Drive u otra nube</button></p>
       <p class="pie" id="proton-estado"></p>
       <p class="error" id="proton-error" role="status"></p>
-      <p class="pie"><button class="enlace" id="proton-buscar" type="button">🔄 Buscar ahora en Proton Drive</button>
-        · <button class="enlace" id="proton-carpeta" type="button">📁 Elegir la carpeta donde llegan los documentos del móvil</button>
+      <p class="pie"><button class="enlace" id="proton-buscar" type="button">Buscar ahora en Proton Drive</button>
+        · <button class="enlace" id="proton-carpeta" type="button">Elegir la carpeta donde llegan los documentos del móvil</button>
         <button class="enlace" id="proton-automatico" type="button" hidden>· Volver a buscar solo en Proton Drive</button></p>
     </section>
     <input type="file" id="selector-archivos" accept="application/pdf,image/*" multiple hidden>
@@ -152,7 +152,7 @@
       </ol>
     </div>
     <p class="error" id="qr-aviso" role="alert"></p>
-    <p class="exito" id="movil-conectado" hidden>✅ ¡Móvil conectado! Ya puedes hacer fotos.</p>
+    <p class="exito" id="movil-conectado" hidden>¡Móvil conectado! Ya puedes hacer fotos.</p>
     <p class="nota">La app del móvil funciona en cualquier sitio, también sin internet. Lo que guardes en el móvil lo envías a <strong>Proton Drive</strong> (carpeta DocuBox) y este ordenador lo recoge solo cuando DocuBox está abierto.</p>
     <p class="nota">Si cambias proyectos, casillas o listas aquí, vuelve a escanear este código con el móvil y vuelve a poner el icono en la pantalla de inicio.</p>
     <div hidden>
@@ -201,13 +201,13 @@
       <h3>📎 Otros documentos de este gasto</h3>
       <p class="nota">Contratos, presupuestos, datos del proveedor… Se guardan con candado junto a la factura.</p>
       <ul class="lista-adjuntos" id="lista-adjuntos"></ul>
-      <button class="boton" id="anadir-adjunto" type="button">➕ Añadir otro documento</button>
+      <button class="boton" id="anadir-adjunto" type="button">Añadir otro documento</button>
     </section>
     <p class="error" id="datos-error" role="alert"></p>
     <div class="fila entre">
       <div class="fila">
-        <button class="boton" id="datos-ver" type="button">👁️ Ver el documento</button>
-        <button class="boton" id="datos-leer" type="button" hidden>⚡ Leer automáticamente</button>
+        <button class="boton" id="datos-ver" type="button">Ver el documento</button>
+        <button class="boton" id="datos-leer" type="button" hidden>Leer automáticamente</button>
       </div>
       <div class="fila">
         <button class="boton suave" id="datos-cancelar" type="button">Cancelar</button>
@@ -218,9 +218,9 @@
 
   <!-- Ventana: copia sin cifrar (para el gestor, una auditoría…) -->
   <dialog id="dialogo-exportar">
-    <h2>📦 Exportar sin cifrar</h2>
+    <h2>Exportar sin cifrar</h2>
     <p>Crea una carpeta con tus documentos como archivos normales (PDF) y un Excel que los abre con un clic. Cualquiera puede verla sin DocuBox ni contraseña: útil para enviársela a tu gestor o para una auditoría.</p>
-    <p class="nota">⚠️ Esa copia no está protegida. Tus documentos de DocuBox siguen cifrados.</p>
+    <p class="nota">Esa copia no está protegida. Tus documentos de DocuBox siguen cifrados.</p>
     <p><strong>¿Qué proyectos?</strong></p>
     <div id="exportar-proyectos"></div>
     <label class="bloque">¿Qué periodo?
@@ -254,7 +254,7 @@
     <label class="marca"><input type="checkbox" id="campo-requerida"> Hay que rellenarla para poder guardar un documento</label>
     <p class="error" id="campo-error" role="alert"></p>
     <div class="fila entre">
-      <button class="boton suave" id="campo-borrar" type="button">🗑️ Quitar casilla</button>
+      <button class="boton suave" id="campo-borrar" type="button">Quitar casilla</button>
       <div class="fila">
         <button class="boton suave" id="campo-cancelar" type="button">Cancelar</button>
         <button class="boton principal" id="campo-guardar" type="button">Guardar</button>
@@ -267,26 +267,26 @@
     <h2>Proyectos, casillas y listas</h2>
     <p class="aviso">Los cambios se guardan solos.</p>
 
-    <h3>🗂️ Proyectos o empresas</h3>
+    <h3>Proyectos o empresas</h3>
     <p class="nota">Cada documento va a uno. Tienen su propia carpeta y su propia hoja en el Excel.</p>
     <ul class="lista-editable" id="org-proyectos"></ul>
     <div class="fila nuevo">
       <input type="text" id="nuevo-proyecto" maxlength="60" placeholder="Nombre del proyecto nuevo">
-      <button class="boton" type="button" id="anadir-proyecto">➕ Añadir proyecto</button>
+      <button class="boton" type="button" id="anadir-proyecto">Añadir proyecto</button>
     </div>
 
-    <h3>📋 Listas de opciones</h3>
+    <h3>Listas de opciones</h3>
     <p class="nota">Listas que puedes usar en cualquier casilla de cualquier proyecto: tarjetas, proveedores, categorías… Se crean una vez y se reutilizan.</p>
     <div id="org-listas"></div>
     <div class="fila nuevo">
       <input type="text" id="nueva-lista" maxlength="60" placeholder="Nombre de la lista nueva (p. ej. Proveedores)">
-      <button class="boton" type="button" id="anadir-lista">➕ Añadir lista</button>
+      <button class="boton" type="button" id="anadir-lista">Añadir lista</button>
     </div>
 
-    <h3>🧩 Casillas del formulario</h3>
+    <h3>Casillas del formulario</h3>
     <p class="nota">Son las casillas que rellenas en cada documento. El móvil enseña las mismas. Arrastra ⠿ para cambiar el orden y pulsa «Cambiar» para modificar una casilla.</p>
     <ul class="casillas" id="org-campos"></ul>
-    <button class="boton" type="button" id="anadir-campo">➕ Añadir casilla</button>
+    <button class="boton" type="button" id="anadir-campo">Añadir casilla</button>
 
     <p class="error" id="organizar-error" role="alert"></p>
     <div class="fila derecha"><button class="boton principal" id="cerrar-organizar" type="button">Hecho</button></div>
@@ -294,7 +294,7 @@
 
   <!-- Ventana: copia del Excel en la nube -->
   <dialog id="dialogo-excel">
-    <h2>☁️ Copia del Excel en la nube</h2>
+    <h2>Copia del Excel en la nube</h2>
     <p>El Excel se guarda siempre en tu carpeta de DocuBox. Además, la app puede dejar una <strong>copia</strong> en la carpeta de <strong>Proton Drive</strong> (u otra nube) de este ordenador, y se subirá sola cada vez que cambie.</p>
     <p class="estado-copia" id="estado-copia"></p>
     <div id="nubes" class="nubes"></div>
@@ -307,11 +307,11 @@
       </ol>
     </div>
     <p class="nota">El Excel no lleva candado de DocuBox (para poder abrirlo con Excel). Proton Drive lo guarda cifrado; otras nubes pueden ver su contenido. Los documentos (.caja) nunca se copian.</p>
-    <p class="nota">📥 <strong>Documentos del móvil por Proton Drive.</strong> Cuando no puedas conectar el móvil con el ordenador, pulsa «Enviar a Proton Drive» en DocuBox del móvil y elige la carpeta <strong>DocuBox</strong> (la misma de esta copia). DocuBox, mientras está abierto, recoge esos documentos, los guarda cifrados en su proyecto y los quita de Proton Drive. Para que funcione, elige arriba la carpeta de Proton Drive.</p>
+    <p class="nota">Con «Usar Proton Drive» la copia va a la carpeta <strong>DocuBox</strong> de Proton Drive. Con «Elegir la carpeta…» puedes ponerla en la carpeta de Proton Drive que quieras. La carpeta donde llegan los documentos del móvil se elige aparte, en la pantalla principal.</p>
     <p class="error" id="excel-copia-error" role="alert"></p>
     <div class="fila entre">
       <div class="fila">
-        <button class="boton" id="elegir-carpeta-excel" type="button">📁 Elegir otra carpeta…</button>
+        <button class="boton" id="elegir-carpeta-excel" type="button">Elegir la carpeta…</button>
         <button class="boton suave" id="quitar-copia-excel" type="button">Dejar de copiar</button>
       </div>
       <button class="boton principal" id="cerrar-excel" type="button">Hecho</button>
@@ -321,22 +321,22 @@
   <!-- Ventana: ajustes y asistente de IA -->
   <dialog id="dialogo-ajustes" class="ancho">
     <h2>¿Cómo quieres rellenar los datos de tus facturas?</h2>
-    <p class="aviso">Proveedor, fecha, método de pago, importe… Lo puedes cambiar cuando quieras en ⚙️ Ajustes.</p>
+    <p class="aviso">Proveedor, fecha, método de pago, importe… Lo puedes cambiar cuando quieras en Ajustes.</p>
     <div class="opciones-ia" id="opciones-ia">
       <button type="button" class="opcion" data-opcion="manual">
-        <strong>✍️ Yo, a mano</strong>
+        <strong>Yo, a mano</strong>
         <span>Los escribes en el móvil o aquí. Gratis, y nada sale de tu ordenador.</span>
       </button>
       <button type="button" class="opcion" data-opcion="rapida">
-        <strong>⚡ Lectura rápida <em class="recomendada">Recomendada</em></strong>
+        <strong>Lectura rápida <em class="recomendada">Recomendada</em></strong>
         <span>El ordenador lee la foto solo, sin instalar nada. Gratis, y nada sale de tu ordenador. Lo que no consiga leer te lo marcará para que lo rellenes tú.</span>
       </button>
       <button type="button" class="opcion" data-opcion="local">
-        <strong>🖥️ Con IA en este ordenador</strong>
+        <strong>Con IA en este ordenador</strong>
         <span>La IA los lee sola. Gratis y privado. Necesita un ordenador potente (16 GB de memoria) y descargar unos GB una vez.</span>
       </button>
       <button type="button" class="opcion" data-opcion="internet">
-        <strong>🌐 Con IA en internet</strong>
+        <strong>Con IA en internet</strong>
         <span>La que mejor lee y va en cualquier ordenador. Cuesta céntimos por factura, que pagas a la empresa de la IA. Tus documentos se le envían para leerlos.</span>
       </button>
     </div>
@@ -383,11 +383,11 @@
       <input type="text" id="nif-propio" maxlength="20">
     </label>
 
-    <p class="exito" id="probar-ok" hidden>✅ ¡Funciona!</p>
+    <p class="exito" id="probar-ok" hidden>¡Funciona!</p>
     <p class="error" id="ajustes-error" role="alert"></p>
     <div class="fila derecha">
       <button class="boton suave" id="ajustes-cancelar" type="button">Cancelar</button>
-      <button class="boton" id="probar-ia" type="button" hidden>🔌 Probar</button>
+      <button class="boton" id="probar-ia" type="button" hidden>Probar</button>
       <button class="boton principal" id="ajustes-guardar" type="button" disabled>Guardar</button>
     </div>
   </dialog>

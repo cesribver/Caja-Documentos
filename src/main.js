@@ -92,8 +92,8 @@ app.whenReady().then(async () => {
       if (principal.isMinimized()) principal.restore();
       principal.show(); principal.focus();
     },
-    elegirCarpeta: async () => {
-      const r = await dialog.showOpenDialog(principal, { title: 'Carpeta para la copia del Excel', properties: ['openDirectory', 'createDirectory'] });
+    elegirCarpeta: async (opc = {}) => {
+      const r = await dialog.showOpenDialog(principal, { title: opc.titulo || 'Elige una carpeta', defaultPath: opc.empezarEn || undefined, buttonLabel: 'Elegir esta carpeta', properties: ['openDirectory', 'createDirectory'] });
       return r.canceled ? null : r.filePaths[0];
     }
   });
