@@ -633,9 +633,35 @@
       estado.ajustes = e.ajustes;
       if (e.organizacion) estado.org = e.organizacion;
       pintarExcel(e.excel);
+      pintarProton(e.proton);
       if (e.ultimoCambio !== estado.ultimoCambio) cargarDocumentos();
     }).catch(function () {});
   }, 3000);
+
+  // ---------- Proton Drive (lo que llega del móvil) ----------
+  function haceCuanto(t) {
+    var s = Math.round((Date.now() - t) / 1000);
+    return s < 60 ? 'hace ' + Math.max(s, 1) + ' s' : s < 3600 ? 'hace ' + Math.round(s / 60) + ' min' : new Date(t).toLocaleTimeString('es-ES');
+  }
+  function pintarProton(p) {
+    if (!p) return;
+    var t = '☁️ Proton Drive: ';
+    if (!p.revisado) t += 'todavía no se ha revisado.';
+    else if (!p.carpetas.length) t += 'no se encuentra en este ordenador.';
+    else t += 'revisado ' + haceCuanto(p.revisado) + ' en ' + p.carpetas.join(' y ') + '.';
+    if (p.importados) t += ' Recogidos desde que abriste DocuBox: ' + p.importados + ' (el último ' + haceCuanto(p.ultimoImportado) + ').';
+    $('proton-estado').textContent = t;
+    $('proton-error').textContent = p.error ? '⚠️ ' + p.error : '';
+  }
+  $('proton-buscar').addEventListener('click', function () {
+    var b = this; b.disabled = true; b.textContent = 'Buscando…';
+    api('/api/importar-proton', { metodo: 'POST' }).then(function (r) {
+      b.textContent = r.importados ? '✅ Recogidos: ' + r.importados : 'No hay nada nuevo';
+      cargarDocumentos();
+      return api('/api/estado').then(function (e) { pintarProton(e.proton); });
+    }).catch(function (e) { $('proton-error').textContent = e.message; })
+      .then(function () { setTimeout(function () { b.disabled = false; b.textContent = '🔄 Buscar ahora en Proton Drive'; }, 3000); });
+  });
 
   // ---------- Excel ----------
   function pintarExcel(x) {

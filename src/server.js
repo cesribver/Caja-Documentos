@@ -255,14 +255,24 @@ async function crearServidores(opciones) {
     try { return JSON.parse(Buffer.from(ultimo, 'base64url').toString('utf8')); } catch { return null; }
   }
   let importando = false;
+  // Lo que se enseña en la pantalla: dónde mira, cuándo miró, qué trajo y si algo falla.
+  const estadoProton = { carpetas: [], revisado: 0, importados: 0, ultimoImportado: 0, error: '' };
+  const PERMISO_PROTON = 'macOS no deja a DocuBox ver Proton Drive. Abre System Settings → Privacy & Security → Files and Folders (o Full Disk Access), busca DocuBox y activa el permiso. Después cierra y abre DocuBox.';
   function importarDeProton() {
     if (importando || !vault.datos) return 0;
     importando = true;
     let importados = 0;
+    const errores = [];
     try {
       const ficheros = [];
-      for (const dir of carpetasDeEntrada()) {
-        for (const f of fs.readdirSync(dir)) {
+      const carpetas = carpetasDeEntrada();
+      estadoProton.carpetas = carpetas;
+      if (!carpetasNube(opciones.casa).some((n) => n.nombre.startsWith('Proton'))) errores.push('No encuentro Proton Drive en este ordenador. ¿Tienes instalada y abierta la app Proton Drive?');
+      for (const dir of carpetas) {
+        let nombres;
+        try { nombres = fs.readdirSync(dir); }
+        catch (e) { errores.push(e.code === 'EPERM' || e.code === 'EACCES' ? PERMISO_PROTON : 'No se puede leer ' + dir + ' (' + e.code + ')'); continue; }
+        for (const f of nombres) {
           const r = path.join(dir, f);
           let st; try { st = fs.statSync(r); } catch { continue; }
           if (st.isFile() && st.size <= MAX_ENTRADA && (/\.pdf$/i.test(f) || f.startsWith('DocuBox-adj-'))) ficheros.push(r);
@@ -271,7 +281,8 @@ async function crearServidores(opciones) {
       // Primero los documentos principales; luego sus otros documentos.
       for (const r of ficheros.filter((x) => /\.pdf$/i.test(x) && !path.basename(x).startsWith('DocuBox-adj-'))) {
         let bytes;
-        try { bytes = fs.readFileSync(r); } catch { continue; }
+        try { bytes = fs.readFileSync(r); }
+        catch (e) { errores.push(e.code === 'EPERM' || e.code === 'EACCES' ? PERMISO_PROTON : 'No se puede leer «' + path.basename(r) + '» (' + e.code + '). Puede que Proton Drive aún lo esté descargando.'); continue; }
         if (!Formato.esPdf(bytes)) continue;
         const meta = datosDelPdf(bytes);
         if (!meta || meta.v !== 1 || !/^[a-f0-9]{24,40}$/.test(String(meta.id))) continue; // no es de DocuBox
@@ -309,7 +320,11 @@ async function crearServidores(opciones) {
       }
     } catch (e) {
       console.error('Importar de Proton Drive:', e.message);
+      errores.push('Error al importar: ' + e.message);
     } finally { importando = false; }
+    estadoProton.revisado = Date.now();
+    estadoProton.error = [...new Set(errores)].join(' ');
+    if (importados) { estadoProton.importados += importados; estadoProton.ultimoImportado = Date.now(); }
     return importados;
   }
   // Mientras DocuBox está abierto y desbloqueado, mira Proton Drive cada 10 segundos.
@@ -706,7 +721,8 @@ async function crearServidores(opciones) {
         } : null,
         iaLocal,
         proveedores: IA.PROVEEDORES,
-        organizacion: vault.abierta ? organizacion() : null
+        organizacion: vault.abierta ? organizacion() : null,
+        proton: estadoProton
       });
     }
     if (req.method === 'POST' && ruta === '/api/crear') {
@@ -719,7 +735,7 @@ async function crearServidores(opciones) {
     if (req.method === 'POST' && ruta === '/api/abrir') {
       const { contrasena } = await leerJSON(req);
       const ok = vault.abrir(contrasena);
-      if (ok) { programarExcel(0); setImmediate(programarIA); }
+      if (ok) { programarExcel(0); setImmediate(programarIA); setTimeout(() => { try { if (importarDeProton()) marcarCambio(); } catch { /* sigue */ } }, 500); }
       return ok ? responder(res, 200, { ok: true })
         : responder(res, 401, { error: 'La contraseña no es correcta' });
     }
