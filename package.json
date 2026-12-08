@@ -1,7 +1,7 @@
 {
   "name": "caja-documentos",
   "productName": "DocuBox",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Guarda tus facturas y tickets cifrados en tu ordenador, haciendo una foto con el móvil.",
   "main": "src/main.js",
   "license": "MIT",
