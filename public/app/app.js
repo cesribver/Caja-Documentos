@@ -650,7 +650,8 @@
     else if (!p.carpetas.length) t += 'no se encuentra en este ordenador.';
     else t += 'revisado ' + haceCuanto(p.revisado) + ' en ' + p.carpetas.join(' y ') + '.';
     if (p.importados) t += ' Recogidos desde que abriste DocuBox: ' + p.importados + ' (el último ' + haceCuanto(p.ultimoImportado) + ').';
-    $('proton-estado').textContent = t;
+    $('proton-estado').textContent = t + (p.elegida ? ' (carpeta elegida por ti)' : '');
+    $('proton-automatico').hidden = !p.elegida;
     $('proton-error').textContent = p.error ? '⚠️ ' + p.error : '';
   }
   $('proton-buscar').addEventListener('click', function () {
@@ -661,6 +662,18 @@
       return api('/api/estado').then(function (e) { pintarProton(e.proton); });
     }).catch(function (e) { $('proton-error').textContent = e.message; })
       .then(function () { setTimeout(function () { b.disabled = false; b.textContent = '🔄 Buscar ahora en Proton Drive'; }, 3000); });
+  });
+
+  $('proton-carpeta').addEventListener('click', function () {
+    api('/api/excel/elegir', { metodo: 'POST' }).then(function (r) {
+      if (!r.ruta) return;
+      return api('/api/proton/carpeta', { json: { ruta: r.ruta } });
+    }).then(function () { return api('/api/estado'); }).then(function (e) { if (e) pintarProton(e.proton); })
+      .catch(function (e) { $('proton-error').textContent = e.message; });
+  });
+  $('proton-automatico').addEventListener('click', function () {
+    api('/api/proton/carpeta', { json: { ruta: '' } }).then(function () { return api('/api/estado'); })
+      .then(function (e) { pintarProton(e.proton); });
   });
 
   // ---------- Excel ----------

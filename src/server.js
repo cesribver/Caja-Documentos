@@ -231,18 +231,21 @@ async function crearServidores(opciones) {
   // El móvil comparte un PDF con los datos dentro («Asunto»: DocuBox:<datos>). Aquí se leen, se guardan
   // cifrados en su proyecto y se borra el PDF de la carpeta de Proton Drive (ya está en DocuBox).
   const MAX_ENTRADA = 60 * 1024 * 1024;
-  // Dónde se buscan los PDF que llegan del móvil: la raíz de cada Proton Drive de este ordenador
-  // y su carpeta «DocuBox» (se crea si no existe), y también la carpeta de la copia del Excel.
+  // Dónde se buscan los PDF que llegan del móvil. Si eliges una carpeta, solo esa.
+  // Si no, la raíz de cada Proton Drive de este ordenador y su carpeta «DocuBox» (se crea si no existe).
+  // (Es independiente de dónde se guarda la copia del Excel.)
+  function carpetaEntrada() { return (vault.datos && vault.datos.carpetaEntrada) || ''; }
   function carpetasDeEntrada() {
     const lista = [];
-    for (const n of carpetasNube(opciones.casa)) {
-      if (!n.nombre.startsWith('Proton')) continue;
-      const docubox = path.join(n.ruta, 'DocuBox');
-      try { fs.mkdirSync(docubox, { recursive: true }); } catch { /* sin permiso: solo la raíz */ }
-      lista.push(n.ruta, docubox);
+    if (carpetaEntrada()) lista.push(carpetaEntrada());
+    else {
+      for (const n of carpetasNube(opciones.casa)) {
+        if (!n.nombre.startsWith('Proton')) continue;
+        const docubox = path.join(n.ruta, 'DocuBox');
+        try { fs.mkdirSync(docubox, { recursive: true }); } catch { /* sin permiso: solo la raíz */ }
+        lista.push(n.ruta, docubox);
+      }
     }
-    const c = copiaExcel();
-    if (c) { lista.push(c); if (path.basename(c) === 'DocuBox') lista.push(path.dirname(c)); }
     const vistas = new Set();
     return lista.filter((d) => { try { return !vistas.has(d) && vistas.add(d) && fs.statSync(d).isDirectory(); } catch { return false; } });
   }
@@ -267,7 +270,8 @@ async function crearServidores(opciones) {
       const ficheros = [];
       const carpetas = carpetasDeEntrada();
       estadoProton.carpetas = carpetas;
-      if (!carpetasNube(opciones.casa).some((n) => n.nombre.startsWith('Proton'))) errores.push('No encuentro Proton Drive en este ordenador. ¿Tienes instalada y abierta la app Proton Drive?');
+      if (carpetaEntrada() && !carpetas.length) errores.push('La carpeta elegida para lo que llega del móvil no existe: ' + carpetaEntrada());
+      else if (!carpetaEntrada() && !carpetasNube(opciones.casa).some((n) => n.nombre.startsWith('Proton'))) errores.push('No encuentro Proton Drive en este ordenador. ¿Tienes instalada y abierta la app Proton Drive?');
       for (const dir of carpetas) {
         let nombres;
         try { nombres = fs.readdirSync(dir); }
@@ -722,7 +726,7 @@ async function crearServidores(opciones) {
         iaLocal,
         proveedores: IA.PROVEEDORES,
         organizacion: vault.abierta ? organizacion() : null,
-        proton: estadoProton
+        proton: { ...estadoProton, elegida: vault.datos ? carpetaEntrada() : '' }
       });
     }
     if (req.method === 'POST' && ruta === '/api/crear') {
@@ -1099,6 +1103,15 @@ async function crearServidores(opciones) {
       vault.guardar();
       programarExcel(0);
       return responder(res, 200, { copia: destino });
+    }
+    if (req.method === 'POST' && ruta === '/api/proton/carpeta') {
+      const { ruta: elegida } = await leerJSON(req);
+      const dest = String(elegida || '');
+      if (dest && (!path.isAbsolute(dest) || !fs.existsSync(dest) || !fs.statSync(dest).isDirectory())) return responder(res, 400, { error: 'Esa carpeta no existe' });
+      vault.datos.carpetaEntrada = dest;
+      vault.guardar();
+      setImmediate(() => { try { if (importarDeProton()) marcarCambio(); } catch { /* sigue */ } });
+      return responder(res, 200, { carpeta: dest, carpetas: carpetasDeEntrada() });
     }
     if (req.method === 'POST' && ruta === '/api/importar-proton') {
       const importados = importarDeProton();

@@ -30,9 +30,11 @@ test('DocuBox importa los PDF de la carpeta de Proton Drive', async () => {
     const cab = { 'X-Caja-Llave': llave, 'Content-Type': 'application/json' };
     const post = (ruta, json) => fetch(s.origenPanel + ruta, { method: 'POST', headers: cab, body: JSON.stringify(json || {}) });
     assert.strictEqual((await post('/api/crear', { contrasena: 'contraseña-segura' })).status, 200);
+    // la copia del Excel va a una carpeta y lo del móvil llega a otra
     assert.strictEqual((await post('/api/excel/copia', { ruta: proton, subcarpeta: true })).status, 200);
-    const entrada = path.join(proton, 'DocuBox');
+    const entrada = path.join(proton, 'Del móvil');
     fs.mkdirSync(entrada, { recursive: true });
+    assert.strictEqual((await post('/api/proton/carpeta', { ruta: entrada })).status, 200);
 
     const id = 'c'.repeat(32);
     const pdf = fotosAPdf([{ bytes: JPEG, ancho: 10, alto: 10 }], { v: 1, id, fecha: '2026-11-20', proyecto: 'general', tipo: 'factura', nombre: 'Ferretería 20/11/2026', campos: { proveedor: 'Ferretería López', importe: '12,50' }, extras: 1 });
