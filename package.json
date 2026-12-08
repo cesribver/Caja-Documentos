@@ -1,0 +1,64 @@
+{
+  "name": "caja-documentos",
+  "productName": "DocuBox",
+  "version": "1.0.0",
+  "description": "Guarda tus facturas y tickets cifrados en tu ordenador, haciendo una foto con el móvil.",
+  "main": "src/main.js",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dev": "node scripts/dev.js",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "exceljs": "^4.4.0",
+    "qrcode": "^1.5.4",
+    "tweetnacl": "^1.0.3"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "io.github.cesribver.docubox",
+    "productName": "DocuBox",
+    "files": [
+      "src/**",
+      "public/**",
+      "package.json",
+      "node_modules/**"
+    ],
+    "win": {
+      "target": "nsis",
+      "artifactName": "DocuBox-Windows.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true
+    },
+    "mac": {
+      "target": "dmg",
+      "identity": "-",
+      "category": "public.app-category.productivity",
+      "artifactName": "DocuBox-Mac-${arch}.${ext}",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "linux": {
+      "target": "AppImage",
+      "artifactName": "DocuBox-Linux.${ext}"
+    },
+    "protocols": [
+      {
+        "name": "DocuBox",
+        "schemes": [
+          "caja-documentos"
+        ]
+      }
+    ]
+  }
+}

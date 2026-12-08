@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F4F1EA">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="DocuBox">
+  <title>DocuBox</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icono.svg">
+  <link rel="apple-touch-icon" href="icono.png">
+  <link rel="stylesheet" href="estilo.css">
+  <script src="/vendor/nacl.js" defer></script>
+  <script src="/shared/caja-formato.js" defer></script>
+  <script src="/shared/campos.js" defer></script>
+  <script src="pdf.js" defer></script>
+  <script src="movil.js" defer></script>
+</head>
+<body>
+  <!-- Sin conectar -->
+  <main id="vista-sin-conectar" class="vista centro" hidden>
+    <div class="logo" aria-hidden="true"></div>
+    <h1>DocuBox</h1>
+    <p class="grande">Este móvil todavía no está conectado a tu ordenador.</p>
+    <p>En el ordenador, abre <strong>DocuBox</strong>, pulsa <strong>«Conectar el móvil»</strong> y escanea el código con la cámara.</p>
+    <p class="error" id="error-conectar" role="alert"></p>
+  </main>
+
+  <!-- Inicio -->
+  <main id="vista-inicio" class="vista" hidden>
+    <header class="cabecera"><span>DocuBox</span></header>
+    <p class="exito" id="recien-conectado" hidden>¡Conectado con tu ordenador!</p>
+    <section class="guia-icono" id="guia-icono" hidden>
+      <h2>Pon el icono en tu pantalla de inicio</h2>
+      <p>Así abrirás DocuBox con un toque, como cualquier app.</p>
+      <ol id="pasos-iphone" hidden>
+        <li>Toca el botón <strong>Compartir</strong> <span class="simbolo" aria-hidden="true">⬆️</span> (el cuadrado con una flecha hacia arriba, abajo o arriba de la pantalla).</li>
+        <li>Baja y toca <strong>«Añadir a pantalla de inicio»</strong>.</li>
+        <li>Toca <strong>«Añadir»</strong>, arriba a la derecha.</li>
+      </ol>
+      <ol id="pasos-android" hidden>
+        <li>Toca el menú <strong>⋮</strong> (los tres puntos, arriba a la derecha).</li>
+        <li>Toca <strong>«Añadir a pantalla de inicio»</strong> (o «Instalar aplicación»).</li>
+        <li>Toca <strong>«Añadir»</strong>.</li>
+      </ol>
+      <p class="nota">Aparecerá el icono de «DocuBox». Ábrelo siempre desde ahí.</p>
+      <button class="boton" id="guia-hecho" type="button">Ya lo he hecho</button>
+    </section>
+    <button class="boton-foto" id="hacer-foto" type="button">
+      <span class="icono" aria-hidden="true"></span>
+      Hacer foto
+    </button>
+    <button class="boton secundario" id="elegir-archivo" type="button">Elegir una foto o un PDF del móvil</button>
+    <p class="error" id="error-inicio" role="alert"></p>
+    <h2>Últimos documentos</h2>
+    <ul class="envios" id="envios"></ul>
+    <button class="boton secundario" id="enviar-proton-todos" type="button" hidden>Enviar los pendientes a Proton Drive</button>
+    <p class="vacio" id="sin-envios">Aquí verás lo que vayas guardando.</p>
+    <details class="ayuda">
+      <summary>Ayuda</summary>
+      <p id="ayuda-pendiente"><strong>Pendiente</strong>: el documento está guardado en este móvil, esperando a tu ordenador. Se enviará solo cuando el ordenador esté encendido, con DocuBox abierto y en la misma wifi. Si no puedes esperar, pulsa <strong>«Enviar a Proton Drive»</strong>: se abre el panel de compartir del móvil, eliges Proton Drive y la carpeta <strong>DocuBox</strong>, y tu ordenador lo recogerá cuando abras DocuBox.</p>
+      <p><strong>Enviado a Proton Drive</strong>: ya está en Proton Drive, esperando a que DocuBox del ordenador lo recoja.</p>
+      <p><strong>Guardado en tu ordenador</strong>: ya está en tu caja.</p>
+      <p><button class="boton" id="ver-guia" type="button">Cómo poner el icono en la pantalla de inicio</button></p>
+    </details>
+  </main>
+
+  <!-- Revisar y elegir tipo -->
+  <main id="vista-revisar" class="vista" hidden>
+    <header class="cabecera"><button class="volver" id="cancelar" type="button">Cancelar</button></header>
+    <div class="paginas" id="paginas"></div>
+    <button class="boton secundario" id="otra-pagina" type="button">Añadir otra página</button>
+    <section class="extra">
+      <h2>📎 Otros documentos de este gasto <span class="opcional">(opcional)</span></h2>
+      <p class="nota">Contrato, presupuesto, datos del proveedor…</p>
+      <ul class="lista-extra" id="lista-extra"></ul>
+      <button class="boton secundario" id="anadir-extra" type="button">📎 Añadir otro documento</button>
+    </section>
+    <section id="zona-proyecto" hidden>
+      <h2>¿De qué proyecto?</h2>
+      <div class="tipos" id="proyectos"></div>
+    </section>
+    <h2>¿Qué es?</h2>
+    <p class="nota" id="nota-tipo-ia" hidden>Si no eliges nada, el ordenador intentará averiguarlo.</p>
+    <div class="tipos" id="tipos"></div>
+    <label class="fecha">Fecha del documento <input type="date" id="fecha"></label>
+    <details class="campos" id="campos">
+      <summary>Rellenar los datos <span>(opcional)</span></summary>
+      <p class="nota" id="nota-campos">Si no los tienes ahora, puedes rellenarlos después en el ordenador.</p>
+      <div id="lista-campos"></div>
+    </details>
+    <p class="error" id="error-revisar" role="alert"></p>
+    <button class="boton-guardar" id="guardar" type="button" disabled>Guardar</button>
+  </main>
+
+  <input type="file" id="entrada-camara" accept="image/*" capture="environment" hidden>
+  <input type="file" id="entrada-archivo" accept="image/*,application/pdf" hidden>
+  <input type="file" id="entrada-extra" accept="image/*,application/pdf" multiple hidden>
+</body>
+</html>
