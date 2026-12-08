@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const QRCode = require('qrcode');
 const { Vault } = require('./vault');
 const { crearExcel, NOMBRE: NOMBRE_EXCEL } = require('./excel');
+const { crearFicha } = require('./ficha');
 const IA = require('./ia');
 const Formato = require('../public/shared/caja-formato.js');
 const Campos = require('../public/shared/campos.js');
@@ -402,25 +403,55 @@ async function crearServidores(opciones) {
       return r;
     };
     const archivos = new Map();
+    const campos = camposDe();
+    const fechaEs = (f) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+    const numero = (n, dec) => n.toLocaleString('es-ES', { minimumFractionDigits: dec, maximumFractionDigits: dec === 0 ? 4 : dec });
+    const mostrarValor = (c, v) => {
+      if (v === undefined || v === null || v === '') return '';
+      if (c.tipo === 'euros') return typeof v === 'number' ? numero(v, 2) + ' €' : String(v);
+      if (c.tipo === 'porcentaje') return typeof v === 'number' ? numero(v, 0) + ' %' : String(v);
+      if (c.tipo === 'numero') return typeof v === 'number' ? numero(v, 0) : String(v);
+      if (c.tipo === 'fecha') return fechaEs(v) || String(v);
+      if (c.tipo === 'lista') { const l = listaPorId(c.lista); const o = l && (l.opciones || []).find((x) => x.id === v); return o ? o.nombre + (o.ultimos4 ? ' ····' + o.ultimos4 : '') : '(borrado)'; }
+      return String(v);
+    };
     for (const d of elegidos) {
       const r = rutaDe(d.id); if (!r) continue;
       const p = proyectoDe(d.proyecto);
-      const dir = [sinBarras(p.nombre) || 'Documentos', d.anio, d.trimestre].filter(Boolean);
       const titulo = sinBarras([d.fecha, (d.campos && (d.campos.proveedor || d.campos.concepto)) || d.nombre].filter(Boolean).join(' ')).slice(0, 90) || d.id;
+      // Una carpeta por gasto: la ficha con los datos y sus documentos.
+      const dirRel = libre(path.join(sinBarras(p.nombre) || 'Documentos', String(d.anio || ''), String(d.trimestre || ''), titulo));
+      const dir = path.join(salida, dirRel);
+      fs.mkdirSync(dir, { recursive: true });
+      const nombreArchivo = (n, nombre, mime) => {
+        const ext = EXTENSIONES[mime] || path.extname(nombre || '') || '';
+        const base = sinBarras(path.basename(nombre || '', path.extname(nombre || ''))).slice(0, 70) || 'Documento';
+        return n + ' ' + base + ext;
+      };
       const { datos, contenido } = leerDocumento(r);
-      const varios = (d.adjuntos || []).length > 0;
-      const rel = libre(path.join(...dir, titulo + (varios ? ' - 1' : '') + (EXTENSIONES[datos.mime] || path.extname(datos.nombre || '') || '')));
-      fs.mkdirSync(path.join(salida, ...dir), { recursive: true });
-      fs.writeFileSync(path.join(salida, rel), contenido);
-      archivos.set(d.id, rel);
+      const principal = nombreArchivo(2, datos.nombre || titulo, datos.mime);
+      fs.writeFileSync(path.join(dir, principal), contenido);
+      archivos.set(d.id, path.join(dirRel, principal));
+      const nombres = [principal];
       (d.adjuntos || []).forEach((a, i) => {
         try {
           const x = leerDocumento(path.join(dirAdjuntos(r), a.id + '.caja'));
-          const ext = EXTENSIONES[x.datos.mime] || path.extname(x.datos.nombre || '') || '';
-          const nombre = sinBarras(path.basename(x.datos.nombre || '', path.extname(x.datos.nombre || ''))).slice(0, 60);
-          fs.writeFileSync(path.join(salida, libre(path.join(...dir, titulo + ' - ' + (i + 2) + (nombre ? ' ' + nombre : '') + ext))), x.contenido);
+          const n = nombreArchivo(i + 3, x.datos.nombre, x.datos.mime);
+          fs.writeFileSync(path.join(dir, n), x.contenido);
+          nombres.push(n);
         } catch { /* documento dañado: se salta */ }
       });
+      const valores = Campos.limpiar(d.campos, campos);
+      const filas = [
+        ['Proyecto', p.nombre],
+        ['Fecha', fechaEs(d.fecha)],
+        ['Tipo', Formato.TIPOS[d.tipo] || 'Otro'],
+        ...campos.map((c) => [c.etiqueta, mostrarValor(c, valores[c.clave])]),
+        ['Llegó desde', d.origen === 'movil' ? 'Móvil' : 'Ordenador'],
+        ['Añadido el', d.anadido ? new Date(d.anadido).toLocaleString('es-ES') : ''],
+        ['Documentos', nombres.join('\n')]
+      ];
+      fs.writeFileSync(path.join(dir, '1 Datos del formulario.pdf'), crearFicha('Datos del documento', filas, 'Exportado desde DocuBox el ' + new Date().toLocaleString('es-ES') + '.'));
     }
     const aUrl = (rel) => rel.split(path.sep).map(encodeURIComponent).join('/');
     const exportados = elegidos.filter((d) => archivos.has(d.id));

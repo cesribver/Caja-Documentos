@@ -194,7 +194,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
     'Copia exportada desde DocuBox el ' + new Date().toLocaleString('es-ES') + '.',
     'Hay una hoja por proyecto y una hoja "Resumen" con los totales.',
     'Pulsa «📄 Ver» en una fila para abrir el documento. Los documentos están en las carpetas de al lado de este Excel, ordenados por proyecto, año y trimestre.',
-    'Si un gasto tiene varios documentos, están juntos con el mismo nombre y un número al final.',
+    'Cada gasto tiene su carpeta: «1 Datos del formulario.pdf» con todo lo que se rellenó, y después el documento y sus otros documentos.',
     'Estos archivos NO están cifrados: cualquiera que tenga esta carpeta puede verlos.'
   ] : [
     'Este Excel lo rellena DocuBox automáticamente cada vez que guardas un documento.',
