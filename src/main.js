@@ -75,10 +75,16 @@ app.on('open-url', (e, url) => { e.preventDefault(); ver(idDeEnlace(url)); });
 
 // Carpeta donde se guardan los documentos: «Documentos/DocuBox». Quien ya usaba la app con su
 // antiguo nombre conserva su carpeta «Caja Documentos» (así no se pierde nada).
+// Carpeta «Documents/DocuBox». Si queda la de antes («Caja Documentos»), se le cambia el nombre sola.
 function carpetaDeDocumentos() {
+  const fs = require('fs');
   const docs = app.getPath('documents');
+  const nueva = path.join(docs, 'DocuBox');
   const antigua = path.join(docs, 'Caja Documentos');
-  return require('fs').existsSync(antigua) ? antigua : path.join(docs, 'DocuBox');
+  if (fs.existsSync(antigua) && !fs.existsSync(nueva)) {
+    try { fs.renameSync(antigua, nueva); } catch { return antigua; } // si no se puede, se sigue usando la antigua
+  }
+  return fs.existsSync(nueva) || !fs.existsSync(antigua) ? nueva : antigua;
 }
 
 app.whenReady().then(async () => {
