@@ -14,6 +14,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const QRCode = require('qrcode');
+const zlib = require('zlib');
 const { Vault } = require('./vault');
 const { crearExcel, NOMBRE: NOMBRE_EXCEL } = require('./excel');
 const { crearFicha } = require('./ficha');
@@ -33,6 +34,9 @@ function versionPaginaMovil() {
   return h.digest('hex').slice(0, 12);
 }
 const MAX_SUBIDA = 60 * 1024 * 1024;
+// App del móvil en internet (https): se abre en cualquier sitio, también sin conexión.
+// Solo tiene el programa: los documentos van del móvil a Proton Drive y nunca pasan por ahí.
+const WEB_MOVIL = process.env.DOCUBOX_WEB || 'https://cesribver.github.io/Caja-Documentos/';
 const TIPOS_MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
@@ -272,6 +276,19 @@ async function crearServidores(opciones) {
         const meta = datosDelPdf(bytes);
         if (!meta || meta.v !== 1 || !/^[a-f0-9]{24,40}$/.test(String(meta.id))) continue; // no es de DocuBox
         if (!rutaDe(meta.id)) {
+          // Opciones de lista que se añadieron en el móvil sin conexión («➕ Nueva opción»)
+          if (Array.isArray(meta.nuevas) && meta.campos) {
+            let cambio = false;
+            for (const n of meta.nuevas.slice(0, 50)) {
+              const l = n && listaPorId(String(n.lista || ''));
+              const nombre = String((n && n.nombre) || '').trim().slice(0, 60);
+              if (!l || !nombre) continue;
+              let op = l.opciones.find((o) => o.nombre.toLowerCase() === nombre.toLowerCase());
+              if (!op) { op = { id: nuevoId(), nombre }; l.opciones.push(op); cambio = true; }
+              for (const k of Object.keys(meta.campos)) if (meta.campos[k] === n.id) meta.campos[k] = op.id;
+            }
+            if (cambio) vault.guardar();
+          }
           const datos = limpiarDatos({ ...meta, mime: 'application/pdf', nombreAutomatico: undefined }, 'movil', camposDe());
           datos.proyecto = proyectoDe(datos.proyecto).id;
           guardarCaja(Formato.crearCaja(datos, new Uint8Array(bytes), vault.clavePublica), datos.proyecto, Formato.carpetaDe(datos.fecha), meta.id);
@@ -1082,14 +1099,32 @@ async function crearServidores(opciones) {
     if (req.method === 'POST' && ruta === '/api/emparejar') {
       codigoEmparejar = { codigo: crypto.randomBytes(16).toString('base64url'), caduca: Date.now() + 10 * 60 * 1000 };
       const direccion = `http://${ipDeCasa()}:${puertoMovil}/m/#e=${codigoEmparejar.codigo}&k=${Formato.aBase64Url(vault.clavePublica)}`;
-      const qr = await QRCode.toDataURL(direccion, { margin: 2, width: 420, errorCorrectionLevel: 'M' });
-      return responder(res, 200, { direccion, qr, caduca: codigoEmparejar.caduca });
+      const qrWifi = await QRCode.toDataURL(direccion, { margin: 2, width: 420, errorCorrectionLevel: 'M' });
+      // Código principal: la app del móvil en internet, con proyectos, casillas y listas dentro
+      // (van detrás de «#», así que no salen del móvil).
+      const web = (opciones.webMovil || WEB_MOVIL) + '#d=' + configWeb();
+      let qr = qrWifi, aviso = '';
+      try { qr = await QRCode.toDataURL(web, { margin: 2, width: 520, errorCorrectionLevel: 'L' }); }
+      catch { aviso = 'Hay demasiadas casillas u opciones para un solo código: borra alguna opción que no uses.'; }
+      return responder(res, 200, { direccion, qrWifi, web, qr, aviso, caduca: codigoEmparejar.caduca });
     }
     if (req.method === 'POST' && (m = /^\/api\/movil\/([a-f0-9]+)\/quitar$/.exec(ruta))) {
       vault.quitarMovil(m[1]);
       return responder(res, 200, { ok: true });
     }
     return responder(res, 404, { error: 'No existe' });
+  }
+
+  // Proyectos, casillas y listas para la app del móvil en internet (comprimido, para el QR).
+  function configWeb() {
+    const o = organizacion();
+    const datos = {
+      v: 1,
+      proyectos: o.proyectos.map(({ id, nombre }) => ({ id, nombre })),
+      listas: listasParaEnviar(),
+      campos: o.campos.map(({ clave, etiqueta, tipo, lista, requerida }) => ({ clave, etiqueta, tipo, lista, requerida }))
+    };
+    return zlib.deflateRawSync(Buffer.from(JSON.stringify(datos)), { level: 9 }).toString('base64url');
   }
 
   // Lo que el móvil necesita saber para enseñar el formulario.

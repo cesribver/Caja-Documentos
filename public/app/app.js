@@ -673,11 +673,14 @@
 
   $('boton-movil').addEventListener('click', function () {
     $('movil-conectado').hidden = true;
+    $('qr-aviso').textContent = '';
     $('qr').removeAttribute('src');
     $('dialogo-movil').showModal();
     api('/api/emparejar', { metodo: 'POST' }).then(function (r) {
       $('qr').src = r.qr;
-      $('qr').dataset.direccion = r.direccion;
+      $('qr').dataset.direccion = r.direccion; // conexión por la wifi de casa (se sigue usando en las pruebas)
+      $('qr').dataset.web = r.web || '';
+      $('qr-aviso').textContent = r.aviso || '';
     });
     api('/api/estado').then(function (e) { pintarMoviles(e.moviles); });
   });

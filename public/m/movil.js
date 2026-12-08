@@ -6,6 +6,8 @@
  */
 (function () {
   var F = CajaFormato;
+  // App en internet (https): funciona sin el ordenador y envía todo a Proton Drive.
+  var WEB = !!document.querySelector('meta[name="docubox-web"]');
   var $ = function (id) { return document.getElementById(id); };
   var CONEXION = 'caja-conexion';
   var conexion = JSON.parse(localStorage.getItem(CONEXION) || 'null'); // { token, clave }
@@ -75,6 +77,11 @@
   // La conexión también va en la dirección (#c=…): así el icono de la pantalla de inicio
   // la conserva (en iPhone, el icono no comparte datos con Safari).
   function guardarEnDireccion() {
+    if (WEB) {
+      var d = localStorage.getItem('caja-d');
+      if (d) history.replaceState(null, '', location.pathname + '#d=' + d);
+      return;
+    }
     guardarCookie();
     if (conexion) history.replaceState(null, '', location.pathname + '#c=' + conexion.token + '~' + conexion.clave);
   }
@@ -86,7 +93,31 @@
     localStorage.setItem(CONEXION, JSON.stringify(conexion));
   })();
 
+  // App en internet: proyectos, casillas y listas llegan en el código QR (#d=…, comprimido).
+  function inflar(bytes) {
+    var ds = new DecompressionStream('deflate-raw');
+    return new Response(new Blob([bytes]).stream().pipeThrough(ds)).text();
+  }
+  function leerConfigWeb() {
+    var d = new URLSearchParams(location.hash.slice(1)).get('d');
+    var guardada = localStorage.getItem('caja-d');
+    if (!d) {
+      if (guardada) conexion = { web: true };
+      return Promise.resolve(false);
+    }
+    if (typeof DecompressionStream === 'undefined') return Promise.reject(new Error('Este móvil es demasiado antiguo para DocuBox. Actualiza el sistema del móvil.'));
+    return inflar(F.deBase64Url(d)).then(function (texto) {
+      var cfg = JSON.parse(texto);
+      ponerOrg(cfg);
+      localStorage.setItem('caja-d', d);
+      conexion = { web: true };
+      localStorage.setItem(CONEXION, JSON.stringify(conexion));
+      return d !== guardada;
+    }, function () { throw new Error('El código no se ha leído bien. Vuelve a escanearlo.'); });
+  }
+
   function emparejarSiHaceFalta() {
+    if (WEB) return leerConfigWeb();
     var p = new URLSearchParams(location.hash.slice(1));
     if (!p.get('e') || !p.get('k')) return Promise.resolve(false);
     history.replaceState(null, '', location.pathname);
@@ -199,6 +230,17 @@
       var aviso = document.createElement('small'); aviso.className = 'error';
       ok.addEventListener('click', function () {
         var nombre = i.value.trim(); if (!nombre) return;
+        if (WEB) { // se guarda en el móvil; el ordenador la añade a su lista al recoger el documento
+          var l = listaPorId(c.lista);
+          if (!l) return;
+          var existe = l.opciones.filter(function (x) { return x.nombre.toLowerCase() === nombre.toLowerCase(); })[0];
+          var op = existe || { id: 'n' + idAleatorio().slice(0, 12), nombre: nombre, nueva: true };
+          if (!existe) l.opciones.push(op);
+          localStorage.setItem('caja-org', JSON.stringify(org));
+          rellenarLista(select, c.lista, op.id);
+          fila.remove(); b.hidden = false;
+          return;
+        }
         if (!conexion) { aviso.textContent = 'Primero conecta el móvil con el ordenador.'; return; }
         ok.disabled = true;
         fetch('/api/opcion', {
@@ -223,6 +265,19 @@
       b.hidden = true; b.parentNode.appendChild(fila); i.focus();
     });
     return b;
+  }
+
+  // Opciones añadidas en el móvil (sin conexión) que se han elegido en este documento.
+  function opcionesNuevas(valores) {
+    var salida = [];
+    if (!valores) return salida;
+    campos().forEach(function (k) {
+      if (k.tipo !== 'lista' || !valores[k.clave]) return;
+      var l = listaPorId(k.lista);
+      var op = l && l.opciones.filter(function (x) { return x.id === valores[k.clave] && x.nueva; })[0];
+      if (op) salida.push({ lista: k.lista, id: op.id, nombre: op.nombre });
+    });
+    return salida;
   }
 
   function leerCampos() {
@@ -357,18 +412,18 @@
         tipoPorIA: modo === 'ia' && !actual.tipo,
         fechaPorIA: modo === 'ia' && !$('fecha').dataset.tocada
       };
-      var caja = F.crearCaja(datos, contenido, F.deBase64Url(conexion.clave));
+      var caja = WEB ? null : F.crearCaja(datos, contenido, F.deBase64Url(conexion.clave));
       if (actual.proyecto) localStorage.setItem('caja-ultimo-proyecto', actual.proyecto);
       var proyecto = org.proyectos.filter(function (p) { return p.id === actual.proyecto; })[0];
       if (proyecto && org.proyectos.length > 1) etiqueta = proyecto.nombre + ' · ' + etiqueta;
-      var clave = F.deBase64Url(conexion.clave);
-      var adjuntos = actual.extra.map(function (x) {
+      var clave = WEB ? null : F.deBase64Url(conexion.clave);
+      var adjuntos = WEB ? [] : actual.extra.map(function (x) {
         return { id: idAleatorio(), caja: F.crearCaja({ nombre: x.nombre, mime: x.mime, origen: 'movil', anadido: new Date().toISOString() }, x.bytes, clave) };
       });
-      if (adjuntos.length) etiqueta += ' · 📎 ' + (adjuntos.length + 1);
+      if (actual.extra.length) etiqueta += ' · 📎 ' + (actual.extra.length + 1);
       var idEnvio = idAleatorio();
       // PDF con los datos dentro, listo para «Enviar a Proton Drive» (el ordenador los lee al importarlo).
-      var meta = { v: 1, id: idEnvio, fecha: fecha, proyecto: actual.proyecto || '', tipo: tipo, nombre: nombre, campos: campos || {}, extras: actual.extra.length };
+      var meta = { v: 1, id: idEnvio, fecha: fecha, proyecto: actual.proyecto || '', tipo: tipo, nombre: nombre, campos: campos || {}, extras: actual.extra.length, nuevas: opcionesNuevas(campos) };
       var pdfProton = actual.pdf ? (ponerDatosEnPdf(actual.pdf.bytes, meta) || actual.pdf.bytes) : fotosAPdf(actual.paginas, meta);
       var proton = {
         nombre: nombreSeguro(etiquetaBase + ' ' + idEnvio.slice(0, 6)) + '.pdf',
@@ -394,7 +449,7 @@
   // ------------------------- Envío al ordenador -------------------------
   var enviando = false;
   function enviarPendientes() {
-    if (enviando || !conexion) return Promise.resolve();
+    if (WEB || enviando || !conexion) return Promise.resolve();
     enviando = true;
     return todos().then(function (lista) {
       var pendientes = lista.filter(function (e) { return e.estado === 'pendiente'; }).sort(function (a, b) { return a.creado - b.creado; });
@@ -516,7 +571,7 @@
         li.className = e.estado === 'proton' ? 'guardado' : e.estado;
         var n = document.createElement('span'); n.className = 'etiqueta'; n.textContent = e.etiqueta;
         var s = document.createElement('span'); s.className = 'estado';
-        s.textContent = e.estado === 'guardado' ? '✅ Guardado en tu ordenador' + (e.enviadoProton ? ' · 📤 Enviado a Proton Drive' : '') : e.estado === 'proton' ? '📤 Enviado a Proton Drive' : '⏳ Pendiente';
+        s.textContent = e.estado === 'guardado' ? '✅ Guardado en tu ordenador' + (e.enviadoProton ? ' · 📤 Enviado a Proton Drive' : '') : e.estado === 'proton' ? '📤 Enviado a Proton Drive' : WEB ? '⏳ Falta enviarlo a Proton Drive' : '⏳ Pendiente';
         li.appendChild(n); li.appendChild(s);
         if (e.proton && e.estado !== 'proton') {
           var b = document.createElement('button'); b.type = 'button'; b.className = 'enviar-proton'; b.textContent = '📤 Enviar a Proton Drive';
@@ -555,7 +610,7 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) enviarPendientes(); });
 
   function preguntarModo() {
-    if (!conexion) return;
+    if (WEB || !conexion) return;
     fetch('/api/hola', { headers: { 'X-Caja-Token': conexion.token } }).then(function (r) {
       if (r.status === 401) return desconectado();
       return r.json().then(function (d) { ponerModo(d.modo); ponerOrg(d); actualizarPagina(d.version); });
@@ -587,6 +642,12 @@
   }
   $('guia-hecho').addEventListener('click', function () { localStorage.setItem('caja-guia-ok', '1'); $('guia-icono').hidden = true; });
   $('ver-guia').addEventListener('click', function () { mostrarGuia(true); });
+
+  if (WEB) {
+    $('ayuda-pendiente').innerHTML = '<strong>⏳ Falta enviarlo a Proton Drive</strong>: está guardado en este móvil. Pulsa <strong>«📤 Enviar a Proton Drive»</strong>, elige Proton Drive y la carpeta <strong>DocuBox</strong>. Tu ordenador lo recogerá solo cuando abras DocuBox.';
+    $('recien-conectado').textContent = '✅ ¡Listo! Ya tienes los proyectos y las casillas de tu ordenador.';
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
 
   emparejarSiHaceFalta().then(function (recien) {
     if (!conexion) return mostrar('sin-conectar');

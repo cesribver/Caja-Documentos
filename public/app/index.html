@@ -141,16 +141,19 @@
     <div class="qr-zona">
       <img id="qr" alt="Código QR para conectar el móvil">
       <ol class="pasos">
-        <li>Conecta el móvil a la <strong>misma wifi</strong> que este ordenador.</li>
         <li>Abre la <strong>cámara</strong> del móvil y apunta a este código.</li>
         <li>Toca el enlace que aparece en la pantalla del móvil.</li>
         <li>En el móvil, elige <strong>«Añadir a pantalla de inicio»</strong> para tenerlo siempre a mano.</li>
       </ol>
     </div>
+    <p class="error" id="qr-aviso" role="alert"></p>
     <p class="exito" id="movil-conectado" hidden>✅ ¡Móvil conectado! Ya puedes hacer fotos.</p>
-    <p class="aviso">El código sirve una sola vez y caduca en 10 minutos.</p>
-    <h3>Móviles conectados</h3>
-    <ul id="lista-moviles" class="moviles"></ul>
+    <p class="nota">La app del móvil funciona en cualquier sitio, también sin internet. Lo que guardes en el móvil lo envías a <strong>Proton Drive</strong> (carpeta DocuBox) y este ordenador lo recoge solo cuando DocuBox está abierto.</p>
+    <p class="nota">Si cambias proyectos, casillas o listas aquí, vuelve a escanear este código con el móvil y vuelve a poner el icono en la pantalla de inicio.</p>
+    <div hidden>
+      <h3>Móviles conectados</h3>
+      <ul id="lista-moviles" class="moviles"></ul>
+    </div>
     <div class="fila derecha"><button class="boton" id="cerrar-dialogo-movil" type="button">Cerrar</button></div>
   </dialog>
 
