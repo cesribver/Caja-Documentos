@@ -260,16 +260,17 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
       if (!fs.existsSync(rutaExcel)) continue;
       const l = await leerExcel().catch(() => null);
       const bar = l && l.getWorksheet('Bar Pepe');
-      if (bar && bar.rowCount === 2 && bar.getRow(2).getCell(6).value === 'Eléctrica del Sur') { libro = l; break; }
+      if (bar && bar.rowCount === 2 && bar.getRow(2).getCell(9).value === 'Eléctrica del Sur') { libro = l; break; }
     }
     assert.ok(libro, 'el Excel debe tener la hoja «Bar Pepe» con el recibo de la luz');
     assert.deepStrictEqual(libro.worksheets.map((h) => h.name), ['Resumen', 'Bar Pepe', 'Reformas', 'Léeme']);
     const cabeceras = libro.getWorksheet('Reformas').getRow(1).values.slice(1);
-    assert.deepStrictEqual(cabeceras.slice(5, 15), ['Proveedor', 'Concepto', 'Descripción', 'Categoría', 'Nº de factura', 'Método de pago', 'Importe sin IVA', 'IVA (%)', 'Importe total', 'Notas']);
+    assert.deepStrictEqual(cabeceras.slice(5, 8), ['Área', 'Opción', 'Apartado']);
+    assert.deepStrictEqual(cabeceras.slice(8, 18), ['Proveedor', 'Concepto', 'Descripción', 'Categoría', 'Nº de factura', 'Método de pago', 'Importe sin IVA', 'IVA (%)', 'Importe total', 'Notas']);
     const luz = libro.getWorksheet('Bar Pepe').getRow(2).values;
-    assert.deepStrictEqual([luz[6], luz[12], luz[13], luz[14], luz[15], luz[17]], ['Eléctrica del Sur', 45.79, 21, 55.4, 'Recibo de la luz', 1]);
+    assert.deepStrictEqual([luz[9], luz[15], luz[16], luz[17], luz[18], luz[20]], ['Eléctrica del Sur', 45.79, 21, 55.4, 'Recibo de la luz', 1]);
     const ferreteria = libro.getWorksheet('Reformas').getRow(2).values;
-    assert.deepStrictEqual([ferreteria[6], ferreteria[7], ferreteria[9], ferreteria[11], ferreteria[14], ferreteria[17]], ['Ferretería López', 'Material de obra', 'Material', 'Visa BBVA', 121, 2]);
+    assert.deepStrictEqual([ferreteria[9], ferreteria[10], ferreteria[12], ferreteria[14], ferreteria[17], ferreteria[20]], ['Ferretería López', 'Material de obra', 'Material', 'Visa BBVA', 121, 2]);
     assert.strictEqual(libro.getWorksheet('Reformas').rowCount, 3, 'la ferretería y el ticket enviado con la caja cerrada');
     // Enlace «📄 Ver» que abre la app con ese documento
     const enlace = ferreteria[1];
