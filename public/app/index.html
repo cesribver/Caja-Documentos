@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="estilo.css">
   <script src="/shared/caja-formato.js" defer></script>
   <script src="/shared/campos.js" defer></script>
+  <script src="/shared/catalogo.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -113,6 +114,21 @@
         <h2 id="titulo-proyecto"></h2>
         <button class="boton principal" id="anadir-aqui" type="button">Añadir documentos</button>
       </div>
+      <div id="areas" class="areas"></div>
+      <section id="panel-opcion" class="panel-opcion" hidden>
+        <h3 id="panel-titulo"></h3>
+        <div class="panel-fila">
+          <span class="panel-etiqueta">Apartado</span>
+          <div id="panel-apartados" class="selector-ruta"></div>
+          <span id="panel-gestion" class="gestion">
+            <button class="enlace" id="apartado-nuevo" type="button">Nuevo apartado</button>
+            <button class="enlace" id="apartado-renombrar" type="button">Cambiar nombre</button>
+            <button class="enlace" id="apartado-borrar" type="button">Borrar</button>
+          </span>
+          <button class="boton principal" id="panel-anadir" type="button">Añadir documento</button>
+        </div>
+      </section>
+      <p class="pista" id="pista-proyecto" hidden></p>
       <div class="barra">
         <label hidden>Proyecto <select id="filtro-proyecto"><option value="">Todos</option></select></label>
         <label>Año <select id="filtro-anio"></select></label>
@@ -176,6 +192,8 @@
     </div>
     <p>¿De qué proyecto?</p>
     <div class="tipos" id="anadir-proyectos"></div>
+    <p>¿Dónde va?</p>
+    <div class="selector-ruta en-columna" id="anadir-ruta"></div>
     <p>¿Qué son?</p>
     <div class="tipos" id="anadir-tipos"></div>
     <label>Fecha del documento <input type="date" id="anadir-fecha"></label>
@@ -186,12 +204,35 @@
     </div>
   </dialog>
 
+  <!-- Ventana: crear, cambiar o borrar un apartado propio -->
+  <dialog id="dialogo-apartado">
+    <h2 id="apartado-titulo">Nuevo apartado</h2>
+    <label class="bloque" id="apartado-nombre-zona">Nombre
+      <input type="text" id="apartado-nombre" maxlength="60" placeholder="Por ejemplo: Casa de la playa">
+    </label>
+    <label class="bloque" id="apartado-donde-zona">Dónde
+      <select id="apartado-donde"></select>
+    </label>
+    <div id="apartado-clave-zona" hidden>
+      <p id="apartado-clave-texto"></p>
+      <label class="bloque">Tu contraseña de DocuBox
+        <input type="password" id="apartado-clave" autocomplete="current-password">
+      </label>
+    </div>
+    <p class="error" id="apartado-error" role="alert"></p>
+    <div class="fila derecha">
+      <button class="boton suave" id="apartado-cancelar" type="button">Cancelar</button>
+      <button class="boton principal" id="apartado-aceptar" type="button">Crear</button>
+    </div>
+  </dialog>
+
   <!-- Ventana: datos de un documento -->
   <dialog id="dialogo-datos" class="ancho">
     <h2 id="datos-titulo">Datos del documento</h2>
     <p class="error" id="datos-ia-error"></p>
     <form id="form-datos" class="rejilla">
       <label class="doble">Proyecto <select id="d-proyecto"></select></label>
+      <div class="doble"><span class="etiqueta-ruta">Dónde va</span><div class="selector-ruta" id="d-ruta"></div></div>
       <label>Tipo <select id="d-tipo"></select></label>
       <label>Fecha <input type="date" id="d-fecha" required></label>
       <div id="d-campos" class="rejilla-campos"></div>

@@ -110,3 +110,17 @@ h2 { font-size: 1rem; }
 .envios .estado { display: flex; align-items: center; gap: .45rem; }
 .envios .estado::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--arena); flex: none; }
 .envios li.guardado .estado::before { background: var(--salvia); }
+
+/* ===================== ¿Dónde va? Personal / Empresarial ===================== */
+#ruta-areas .area { border-radius: 16px; padding: .8rem .9rem .9rem; margin: .5rem 0; }
+#ruta-areas .area h3 { margin: 0 0 .55rem; }
+#ruta-areas .area-personal { background: #F7ECDD; }
+#ruta-areas .area-personal h3 { font-family: "New York", "Iowan Old Style", Georgia, serif; font-size: 1.15rem; font-weight: 600; color: #6B3F1D; }
+#ruta-areas .area-empresarial { background: #E6ECF3; }
+#ruta-areas .area-empresarial h3 { font-size: .75rem; font-weight: 700; color: #1E3A55; text-transform: uppercase; letter-spacing: .14em; }
+.chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+.chip { padding: .55rem .95rem; border-radius: 999px; border: 0; background: var(--c, #6B7280); color: #fff; font: inherit; font-weight: 600; font-size: .95rem; }
+.chip.elegida { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--c); }
+select.chip.abrir { width: auto; max-width: 9.5rem; display: inline-block; background: transparent; color: var(--tinta); border: 1px dashed #b0a998; -webkit-appearance: none; appearance: none; padding-right: 1rem; }
+.selector-ruta label { display: block; font-weight: 600; margin-top: .6rem; }
+.selector-ruta select { display: block; width: 100%; margin-top: .35rem; font-size: 1rem; padding: .75rem; border: 1px solid var(--linea); border-radius: 12px; background: #fff; }

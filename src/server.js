@@ -21,6 +21,7 @@ const { crearFicha } = require('./ficha');
 const IA = require('./ia');
 const Formato = require('../public/shared/caja-formato.js');
 const Campos = require('../public/shared/campos.js');
+const Catalogo = require('../public/shared/catalogo.js');
 
 const PUBLICO = path.join(__dirname, '..', 'public');
 const NACL = require.resolve('tweetnacl/nacl-fast.min.js');
@@ -155,6 +156,7 @@ function limpiarDatos(d, origen, camposCaja) {
     mime: MIME_PERMITIDOS.includes(d.mime) ? d.mime : 'application/octet-stream',
     paginas: Number.isInteger(d.paginas) ? d.paginas : undefined,
     proyecto: typeof d.proyecto === 'string' ? d.proyecto.slice(0, 40) : undefined,
+    ruta: limpiarRuta(d.ruta),
     campos: d.campos ? Campos.limpiar(d.campos, camposCaja) : undefined,
     tipoPorIA: d.tipoPorIA === true || undefined,
     fechaPorIA: d.fechaPorIA === true || undefined,
@@ -162,6 +164,13 @@ function limpiarDatos(d, origen, camposCaja) {
     origen,
     anadido: new Date().toISOString()
   };
+}
+
+// Dónde va el documento (opción › apartados). Aquí solo la forma; si existe se mira con el proyecto.
+function limpiarRuta(r) {
+  if (!r || typeof r !== 'object' || !Catalogo.OPCIONES[r.opcion] || !Array.isArray(r.partes)) return undefined;
+  const partes = r.partes.slice(0, 8).map((x) => String(x).slice(0, 40)).filter(Boolean);
+  return partes.length ? { opcion: r.opcion, partes } : undefined;
 }
 
 function nombreCarpeta(nombre) {
@@ -364,6 +373,16 @@ async function crearServidores(opciones) {
     return salida;
   }
 
+  /** No se borra nada: el documento (y sus otros documentos) van a la carpeta "Papelera". */
+  function aPapelera(r) {
+    const papelera = path.join(carpeta, 'Papelera');
+    fs.mkdirSync(papelera, { recursive: true });
+    fs.renameSync(r, path.join(papelera, path.basename(r)));
+    moverAdjuntos(r, path.join(papelera, path.basename(r)));
+    cacheDatos.delete(r);
+    marcarCambio();
+  }
+
   function guardarCaja(bytes, proyectoId, carpetaRel, id) {
     const dir = path.join(carpeta, proyectoDe(proyectoId).carpeta, ...carpetaRel.split('/'));
     fs.mkdirSync(dir, { recursive: true });
@@ -456,7 +475,8 @@ async function crearServidores(opciones) {
       const p = proyectoDe(d.proyecto);
       const titulo = sinBarras([d.fecha, (d.campos && (d.campos.proveedor || d.campos.concepto)) || d.nombre].filter(Boolean).join(' ')).slice(0, 90) || d.id;
       // Una carpeta por gasto: la ficha con los datos y sus documentos.
-      const dirRel = libre(path.join(sinBarras(p.nombre) || 'Documentos', String(d.anio || ''), String(d.trimestre || ''), titulo));
+      const sitio = Catalogo.nombres(p, d.ruta).map((x) => sinBarras(x).slice(0, 60)).filter(Boolean);
+      const dirRel = libre(path.join(sinBarras(p.nombre) || 'Documentos', ...(sitio.length ? sitio : ['Sin clasificar']), String(d.anio || ''), String(d.trimestre || ''), titulo));
       const dir = path.join(salida, dirRel);
       fs.mkdirSync(dir, { recursive: true });
       const nombreArchivo = (n, nombre, mime) => {
@@ -480,6 +500,7 @@ async function crearServidores(opciones) {
       const valores = Campos.limpiar(d.campos, campos);
       const filas = [
         ['Proyecto', p.nombre],
+        ['Dónde va', d.ruta ? (Catalogo.areaDe(d.ruta.opcion).nombre + ' › ' + Catalogo.nombres(p, d.ruta).join(' › ')) : 'Sin clasificar'],
         ['Fecha', fechaEs(d.fecha)],
         ['Tipo', Formato.TIPOS[d.tipo] || 'Otro'],
         ...campos.map((c) => [c.etiqueta, mostrarValor(c, valores[c.clave])]),
@@ -512,6 +533,16 @@ async function crearServidores(opciones) {
     }
     lista.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || (b.anadido || '').localeCompare(a.anadido || ''));
     for (const d of lista) if (leyendo.has(d.id)) d.leyendo = true;
+    // Si un documento llega a una opción que el proyecto aún no tenía abierta, se abre.
+    // Si su apartado ya no existe, sale en «Sin clasificar».
+    let abiertaNueva = false;
+    for (const d of lista) {
+      const p = organizacion().proyectos.find((x) => x.id === d.proyecto);
+      if (!d.ruta || !p) continue;
+      if (!Catalogo.rutaValida(p, d.ruta)) { d.ruta = undefined; continue; }
+      if (!p.abiertas.includes(d.ruta.opcion)) { p.abiertas.push(d.ruta.opcion); abiertaNueva = true; }
+    }
+    if (abiertaNueva) vault.guardar();
     return lista;
   }
 
@@ -558,6 +589,11 @@ async function crearServidores(opciones) {
     if (!o.listas) { o.listas = []; cambio = true; }
     // Casillas del formulario (las mismas en el ordenador y en el móvil).
     if (!o.campos) { o.campos = Campos.camposIniciales(); cambio = true; }
+    // Opciones abiertas y apartados propios de cada proyecto (Personal / Empresarial).
+    for (const p of o.proyectos) {
+      if (!Array.isArray(p.abiertas)) { p.abiertas = []; cambio = true; }
+      if (!p.arboles || typeof p.arboles !== 'object') { p.arboles = {}; cambio = true; }
+    }
     if (cambio) vault.guardar();
     return o;
   }
@@ -820,11 +856,7 @@ async function crearServidores(opciones) {
       // No se borra nada: se mueve a la carpeta "Papelera".
       const r = rutaDe(m[1]);
       if (!r) return responder(res, 404, { error: 'No existe' });
-      const papelera = path.join(carpeta, 'Papelera');
-      fs.mkdirSync(papelera, { recursive: true });
-      fs.renameSync(r, path.join(papelera, path.basename(r)));
-      moverAdjuntos(r, path.join(papelera, path.basename(r)));
-      marcarCambio();
+      aPapelera(r);
       return responder(res, 200, { ok: true });
     }
     if (req.method === 'POST' && ruta === '/api/anadir') {
@@ -884,6 +916,12 @@ async function crearServidores(opciones) {
       const b = await leerJSON(req);
       const cambios = { campos: Campos.limpiar(b.campos, camposDe()), tipoPorIA: false, fechaPorIA: false };
       if (organizacion().proyectos.some((p) => p.id === b.proyecto)) cambios.proyecto = b.proyecto;
+      if ('ruta' in b) {
+        const proyecto = proyectoDe(cambios.proyecto || (listarConProyecto().find((a) => a.ruta === r) || {}).proyecto);
+        cambios.ruta = b.ruta ? Catalogo.rutaValida(proyecto, b.ruta) || undefined : undefined;
+        if (b.ruta && !cambios.ruta) return responder(res, 400, { error: 'Elige el apartado donde va el documento.' });
+        if (cambios.ruta && !proyecto.abiertas.includes(cambios.ruta.opcion)) { proyecto.abiertas.push(cambios.ruta.opcion); vault.guardar(); }
+      }
       if (Formato.TIPOS[b.tipo]) cambios.tipo = b.tipo;
       if (/^\d{4}-\d{2}-\d{2}$/.test(b.fecha || '')) cambios.fecha = b.fecha;
       if (typeof b.nombre === 'string' && b.nombre.trim()) cambios.nombre = b.nombre.trim().slice(0, 120);
@@ -898,10 +936,65 @@ async function crearServidores(opciones) {
       if (datos && datos.ia && datos.ia.estado === 'error') return responder(res, 502, { error: datos.ia.mensaje });
       return responder(res, 200, { ok: true });
     }
+    // ---- Opciones y apartados de un proyecto ----
+    if (req.method === 'POST' && (m = /^\/api\/proyectos\/([a-z0-9]+)\/(abrir|apartados|apartados\/renombrar|apartados\/borrar)$/.exec(ruta))) {
+      const p = organizacion().proyectos.find((x) => x.id === m[1]);
+      if (!p) return responder(res, 404, { error: 'No existe ese proyecto' });
+      const b = await leerJSON(req);
+      const op = Catalogo.OPCIONES[b.opcion];
+      if (!op) return responder(res, 400, { error: 'Opción no válida' });
+      if (m[2] === 'abrir') {
+        const tieneApartados = op.libre || (op.apartados && op.apartados.length);
+        if (!tieneApartados) return responder(res, 400, { error: 'Esta opción todavía no está disponible' });
+        if (!p.abiertas.includes(b.opcion)) p.abiertas.push(b.opcion);
+        vault.guardar(); marcarCambio();
+        return responder(res, 200, { abiertas: p.abiertas });
+      }
+      if (!op.libre) return responder(res, 400, { error: 'En esta opción los apartados son fijos' });
+      const raiz = (p.arboles[b.opcion] = p.arboles[b.opcion] || []);
+      const partes = Array.isArray(b.ruta) ? b.ruta.map(String) : [];
+      const vista = Catalogo.camino(Catalogo.arbol(b.opcion, p), partes);
+      if (vista.length !== partes.length) return responder(res, 404, { error: 'Ese apartado ya no existe' });
+      // los mismos nodos, pero los guardados (para poder cambiarlos)
+      const guardados = []; let nivel = raiz;
+      for (const id of partes) { const n = nivel.find((x) => x.id === id); guardados.push(n); nivel = n.hijos = n.hijos || []; }
+      const nombre = String(b.nombre || '').trim().slice(0, 60);
+      if (m[2] === 'apartados') { // crear dentro de «ruta» (vacía = primer nivel)
+        if (!nombre) return responder(res, 400, { error: 'Escribe un nombre' });
+        const padre = vista[vista.length - 1];
+        if (padre && !padre.admiteHijos) return responder(res, 400, { error: 'No se pueden crear más niveles aquí' });
+        if (nivel.some((x) => x.nombre.toLowerCase() === nombre.toLowerCase())) return responder(res, 400, { error: 'Ya hay un apartado con ese nombre' });
+        const nuevo = { id: nuevoId(), nombre, hijos: [] };
+        if (!padre && op.ladosPrimerNivel) nuevo.hijos = op.ladosPrimerNivel.map((l) => ({ id: l.id, nombre: l.nombre, fijo: true, hijos: [] }));
+        nivel.push(nuevo);
+        vault.guardar(); marcarCambio();
+        return responder(res, 200, { id: nuevo.id, ruta: [...partes, nuevo.id] });
+      }
+      const nodo = guardados[guardados.length - 1];
+      if (!nodo || nodo.fijo) return responder(res, 400, { error: 'Este apartado no se puede cambiar' });
+      const hermanos = guardados.length > 1 ? guardados[guardados.length - 2].hijos : raiz;
+      if (m[2] === 'apartados/renombrar') {
+        if (!nombre) return responder(res, 400, { error: 'Escribe un nombre' });
+        if (hermanos.some((x) => x !== nodo && x.nombre.toLowerCase() === nombre.toLowerCase())) return responder(res, 400, { error: 'Ya hay un apartado con ese nombre' });
+        nodo.nombre = nombre;
+        vault.guardar(); marcarCambio();
+        return responder(res, 200, { ok: true });
+      }
+      // borrar: si tiene documentos, hace falta la contraseña; los documentos van a la Papelera
+      const docs = documentos().filter((d) => d.proyecto === p.id && Catalogo.dentroDe(d.ruta, b.opcion, partes));
+      if (docs.length) {
+        if (!b.contrasena) return responder(res, 403, { necesitaContrasena: true, documentos: docs.length });
+        if (!vault.comprobar(b.contrasena)) return responder(res, 403, { necesitaContrasena: true, error: 'Contraseña incorrecta' });
+        for (const d of docs) { const r = rutaDe(d.id); if (r) aPapelera(r); }
+      }
+      hermanos.splice(hermanos.indexOf(nodo), 1);
+      vault.guardar(); marcarCambio();
+      return responder(res, 200, { ok: true, aPapelera: docs.length });
+    }
     if (req.method === 'POST' && ruta === '/api/proyectos') {
       const { nombre } = await leerJSON(req);
       if (!String(nombre || '').trim()) return responder(res, 400, { error: 'Escribe un nombre' });
-      const p = { id: nuevoId(), nombre: String(nombre).trim().slice(0, 60) };
+      const p = { id: nuevoId(), nombre: String(nombre).trim().slice(0, 60), abiertas: [], arboles: {} };
       p.carpeta = carpetaLibre(p.nombre);
       organizacion().proyectos.push(p); vault.guardar(); marcarCambio();
       return responder(res, 200, p);
@@ -1148,12 +1241,20 @@ async function crearServidores(opciones) {
     return responder(res, 404, { error: 'No existe' });
   }
 
+  // Lo que el móvil necesita de cada proyecto: opciones abiertas y apartados propios.
+  function proyectoParaMovil(p) {
+    const podar = (nodos) => (nodos || []).map((n) => ({ id: n.id, nombre: n.nombre, ...(n.fijo ? { fijo: true } : {}), hijos: podar(n.hijos) }));
+    const arboles = {};
+    for (const k of Object.keys(p.arboles || {})) if ((p.arboles[k] || []).length) arboles[k] = podar(p.arboles[k]);
+    return { id: p.id, nombre: p.nombre, abiertas: p.abiertas || [], arboles };
+  }
+
   // Proyectos, casillas y listas para la app del móvil en internet (comprimido, para el QR).
   function configWeb() {
     const o = organizacion();
     const datos = {
       v: 1,
-      proyectos: o.proyectos.map(({ id, nombre }) => ({ id, nombre })),
+      proyectos: o.proyectos.map(proyectoParaMovil),
       listas: listasParaEnviar(),
       campos: o.campos.map(({ clave, etiqueta, tipo, lista, requerida }) => ({ clave, etiqueta, tipo, lista, requerida }))
     };
@@ -1167,7 +1268,7 @@ async function crearServidores(opciones) {
     return {
       version: versionMovil,
       modo: ajustes().modo === 'ia' ? 'ia' : 'manual',
-      proyectos: o.proyectos.map(({ id, nombre }) => ({ id, nombre })),
+      proyectos: o.proyectos.map(proyectoParaMovil),
       listas: listasParaEnviar(),
       campos: o.campos
     };

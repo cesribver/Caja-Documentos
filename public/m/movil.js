@@ -364,10 +364,11 @@
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'tipo'; b.textContent = p.nombre;
       b.setAttribute('aria-pressed', String(actual.proyecto === p.id));
-      b.addEventListener('click', function () { actual.proyecto = p.id; pintarTipos(); });
+      b.addEventListener('click', function () { if (actual.proyecto !== p.id) actual.ruta = null; actual.proyecto = p.id; pintarTipos(); });
       zona.appendChild(b);
     });
     $('zona-proyecto').hidden = org.proyectos.length < 2;
+    pintarRuta();
     var cont = $('tipos'); cont.textContent = '';
     Object.keys(F.TIPOS).forEach(function (t) {
       var b = document.createElement('button');
@@ -377,14 +378,87 @@
       cont.appendChild(b);
     });
     var faltaProyecto = org.proyectos.length > 1 && !actual.proyecto;
-    var listo = !faltaProyecto && (actual.tipo || modo === 'ia');
+    var faltaApartado = actual.ruta && !CAT.rutaValida(proyectoActual(), actual.ruta);
+    var listo = !faltaProyecto && !faltaApartado && (actual.tipo || modo === 'ia');
     $('guardar').disabled = !listo;
-    $('guardar').textContent = listo ? 'Guardar' : faltaProyecto ? 'Elige el proyecto para guardar' : 'Elige qué es para guardar';
+    $('guardar').textContent = listo ? 'Guardar' : faltaProyecto ? 'Elige el proyecto para guardar' : faltaApartado ? 'Elige el apartado para guardar' : 'Elige qué es para guardar';
+  }
+
+  // ----- ¿Dónde va? Opción (Personal / Empresarial) y apartados -----
+  var CAT = CajaCatalogo;
+  function proyectoActual() {
+    return org.proyectos.filter(function (p) { return p.id === actual.proyecto; })[0] || (org.proyectos.length === 1 ? org.proyectos[0] : null);
+  }
+  function pintarRuta() {
+    var p = proyectoActual();
+    $('zona-ruta').hidden = !p;
+    if (!p) return;
+    var abiertas = p.abiertas || [];
+    var zona = $('ruta-areas'); zona.textContent = '';
+    CAT.AREAS.forEach(function (area) {
+      var caja = document.createElement('div'); caja.className = 'area area-' + area.id;
+      var h = document.createElement('h3'); h.textContent = area.nombre; caja.appendChild(h);
+      var chips = document.createElement('div'); chips.className = 'chips';
+      area.opciones.forEach(function (id) {
+        var elegida = actual.ruta && actual.ruta.opcion === id;
+        if (abiertas.indexOf(id) < 0 && !elegida) return;
+        var b = document.createElement('button'); b.type = 'button';
+        b.className = 'chip' + (elegida ? ' elegida' : '');
+        b.style.setProperty('--c', CAT.OPCIONES[id].color);
+        b.textContent = CAT.OPCIONES[id].nombre;
+        b.addEventListener('click', function () { actual.ruta = elegida ? null : { opcion: id, partes: [] }; pintarTipos(); });
+        chips.appendChild(b);
+      });
+      // «+ Otra»: el resto de opciones del área
+      var resto = area.opciones.filter(function (id) { return abiertas.indexOf(id) < 0 && !(actual.ruta && actual.ruta.opcion === id); });
+      if (resto.length) {
+        var otra = document.createElement('select'); otra.className = 'chip abrir';
+        otra.appendChild(new Option('+ Otra', ''));
+        resto.forEach(function (id) { otra.appendChild(new Option(CAT.OPCIONES[id].nombre, id)); });
+        otra.addEventListener('change', function () { if (otra.value) { actual.ruta = { opcion: otra.value, partes: [] }; pintarTipos(); } });
+        chips.appendChild(otra);
+      }
+      caja.appendChild(chips);
+      zona.appendChild(caja);
+    });
+    // apartados (desplegables encadenados)
+    var cont = $('ruta-apartados'); cont.textContent = '';
+    if (!actual.ruta) return;
+    var nodos = CAT.arbol(actual.ruta.opcion, p), padre = null;
+    for (var nivel = 0; ; nivel++) {
+      if (!nodos.length) {
+        if (nivel === 0) { var v = document.createElement('p'); v.className = 'nota'; v.textContent = 'Esta opción aún no tiene apartados en este proyecto. Créalos en el ordenador.'; cont.appendChild(v); }
+        break;
+      }
+      var conVacio = padre && padre.colgable;
+      if (!actual.ruta.partes[nivel] && !conVacio) actual.ruta.partes[nivel] = nodos[0].id;
+      var sel = document.createElement('select');
+      if (conVacio) sel.appendChild(new Option('— Aquí mismo —', ''));
+      nodos.forEach(function (n) { sel.appendChild(new Option(n.nombre, n.id)); });
+      sel.value = actual.ruta.partes[nivel] || '';
+      (function (nv, s2) {
+        s2.addEventListener('change', function () {
+          actual.ruta.partes = actual.ruta.partes.slice(0, nv);
+          if (s2.value) actual.ruta.partes[nv] = s2.value;
+          pintarTipos();
+        });
+      })(nivel, sel);
+      var l = document.createElement('label'); l.textContent = nivel === 0 ? 'Apartado' : '';
+      l.appendChild(sel); cont.appendChild(l);
+      var elegido = nodos.filter(function (n) { return n.id === actual.ruta.partes[nivel]; })[0];
+      if (!elegido) break;
+      padre = elegido; nodos = elegido.hijos;
+    }
+    actual.ruta.partes = actual.ruta.partes.slice(0, CAT.camino(CAT.arbol(actual.ruta.opcion, p), actual.ruta.partes).length);
   }
 
   function idAleatorio() {
     var b = new Uint8Array(16); crypto.getRandomValues(b);
     return Array.from(b, function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+  }
+
+  function rutaGuardar() {
+    return actual.ruta && CAT.rutaValida(proyectoActual(), actual.ruta) ? { opcion: actual.ruta.opcion, partes: actual.ruta.partes.slice() } : undefined;
   }
 
   function guardar() {
@@ -406,7 +480,7 @@
       var nombre = actual.pdf ? actual.pdf.nombre : etiqueta;
       var datos = {
         nombre: nombre, nombreAutomatico: actual.pdf ? undefined : nombre,
-        tipo: tipo, fecha: fecha, mime: 'application/pdf', proyecto: actual.proyecto || undefined,
+        tipo: tipo, fecha: fecha, mime: 'application/pdf', proyecto: actual.proyecto || undefined, ruta: rutaGuardar(),
         paginas: actual.pdf ? undefined : actual.paginas.length, origen: 'movil',
         campos: campos,
         tipoPorIA: modo === 'ia' && !actual.tipo,
@@ -416,6 +490,7 @@
       if (actual.proyecto) localStorage.setItem('caja-ultimo-proyecto', actual.proyecto);
       var proyecto = org.proyectos.filter(function (p) { return p.id === actual.proyecto; })[0];
       if (proyecto && org.proyectos.length > 1) etiqueta = proyecto.nombre + ' · ' + etiqueta;
+      if (rutaGuardar()) etiqueta = CAT.nombres(proyectoActual(), rutaGuardar()).join(' › ') + ' · ' + etiqueta;
       var clave = WEB ? null : F.deBase64Url(conexion.clave);
       var adjuntos = WEB ? [] : actual.extra.map(function (x) {
         return { id: idAleatorio(), caja: F.crearCaja({ nombre: x.nombre, mime: x.mime, origen: 'movil', anadido: new Date().toISOString() }, x.bytes, clave) };
@@ -423,7 +498,7 @@
       if (actual.extra.length) etiqueta += ' · 📎 ' + (actual.extra.length + 1);
       var idEnvio = idAleatorio();
       // PDF con los datos dentro, listo para «Enviar a Proton Drive» (el ordenador los lee al importarlo).
-      var meta = { v: 1, id: idEnvio, fecha: fecha, proyecto: actual.proyecto || '', tipo: tipo, nombre: nombre, campos: campos || {}, extras: actual.extra.length, nuevas: opcionesNuevas(campos) };
+      var meta = { v: 1, id: idEnvio, fecha: fecha, proyecto: actual.proyecto || '', ruta: rutaGuardar(), tipo: tipo, nombre: nombre, campos: campos || {}, extras: actual.extra.length, nuevas: opcionesNuevas(campos) };
       var pdfProton = actual.pdf ? (ponerDatosEnPdf(actual.pdf.bytes, meta) || actual.pdf.bytes) : fotosAPdf(actual.paginas, meta);
       var proton = {
         nombre: nombreSeguro(etiquetaBase + ' ' + idEnvio.slice(0, 6)) + '.pdf',

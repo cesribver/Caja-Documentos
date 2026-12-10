@@ -9,6 +9,7 @@ const path = require('path');
 const ExcelJS = require('exceljs');
 const Formato = require('../public/shared/caja-formato.js');
 const Campos = require('../public/shared/campos.js');
+const Catalogo = require('../public/shared/catalogo.js');
 
 const NOMBRE = 'Resumen de documentos.xlsx';
 const ENLACE = 'caja-documentos://ver/';
@@ -100,6 +101,9 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
       { header: 'Año', key: 'anio', width: 7 },
       { header: 'Trimestre', key: 'trimestre', width: 14 },
       { header: 'Tipo', key: 'tipo', width: 10 },
+      { header: 'Área', key: 'area', width: 13 },
+      { header: 'Opción', key: 'opcion', width: 24 },
+      { header: 'Apartado', key: 'apartado', width: 32 },
       ...campos.map(columnaDe),
       { header: 'Datos', key: 'estado', width: 24 },
       { header: 'Otros documentos', key: 'extra', width: 11 },
@@ -109,15 +113,20 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
     ];
     for (const d of orden.filter((x) => proyectoDe(x.proyecto) === p)) {
       const valores = Campos.limpiar(d.campos, campos);
-      const extra = (d.adjuntos || []).length;
+      const nExtra = (d.adjuntos || []).length;
+      const ruta = Catalogo.nombres(p, d.ruta);
+      const area = d.ruta && Catalogo.areaDe(d.ruta.opcion);
       const fila = {
         // Abre DocuBox y enseña la factura y sus otros documentos (pide la contraseña si hace falta).
         // Enlace normal de celda (no fórmula): Numbers, Excel y Proton Sheets lo importan como enlace pulsable.
-        ver: { text: extra ? '📄 Ver (' + (extra + 1) + ')' : '📄 Ver', hyperlink: typeof enlace === 'function' ? enlace(d) : enlace + d.id },
+        ver: { text: nExtra ? '📄 Ver (' + (nExtra + 1) + ')' : '📄 Ver', hyperlink: typeof enlace === 'function' ? enlace(d) : enlace + d.id },
         fecha: aFecha(d.fecha),
         anio: Number(d.anio),
         trimestre: TRIMESTRES[d.trimestre] || d.trimestre,
         tipo: Formato.TIPOS[d.tipo] || 'Otro',
+        area: area ? area.nombre : 'Sin clasificar',
+        opcion: ruta[0] || null,
+        apartado: ruta.slice(1).join(' › ') || null,
         estado: estadoDatos(d, nombres),
         extra: (d.adjuntos || []).length || null,
         origen: d.origen === 'movil' ? 'Móvil' : 'Ordenador',
@@ -164,12 +173,16 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
   };
 
   const porTrimestre = new Map();
+  const porOpcion = new Map();
   const camposLista = campos.filter((c) => c.tipo === 'lista');
   const porLista = new Map(camposLista.map((c) => [c.clave, new Map()]));
   for (const d of orden) {
     const p = proyectoDe(d.proyecto);
     const c = Campos.limpiar(d.campos, campos);
     sumar(porTrimestre, [proyectos.indexOf(p), d.anio, d.trimestre].join('|'), { nombre: p.nombre, anio: Number(d.anio), trimestre: TRIMESTRES[d.trimestre] || d.trimestre }, d);
+    const nr = Catalogo.nombres(p, d.ruta), ar = d.ruta && Catalogo.areaDe(d.ruta.opcion);
+    sumar(porOpcion, [proyectos.indexOf(p), ar ? Catalogo.AREAS.indexOf(ar) : 9, d.ruta ? d.ruta.opcion : '', nr.slice(1, 2).join('')].join('|'),
+      { nombre: p.nombre, area: ar ? ar.nombre : 'Sin clasificar', opcion: nr[0] || '', apartado: nr[1] || '' }, d);
     for (const k of camposLista) {
       const v = c[k.clave];
       sumar(porLista.get(k.clave), v || '', { nombre: v ? (listas[k.lista] && listas[k.lista].get(v)) || '(borrado)' : 'Sin ' + k.etiqueta.toLowerCase() }, d);
@@ -180,6 +193,10 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
     ['Proyecto', 'Año', 'Trimestre', 'Documentos', 'Sin IVA', 'IVA', 'Total', 'Sin importe'],
     [...porTrimestre.values()].map((g) => [g.nombre, g.anio, g.trimestre, g.docs, g.base, g.iva, g.total, g.sinImporte]),
     [null, null, null, null, E, E, E, null]);
+  bloque('Por proyecto, área y opción',
+    ['Proyecto', 'Área', 'Opción', 'Apartado', 'Documentos', 'Sin IVA', 'IVA', 'Total', 'Sin importe'],
+    [...porOpcion.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, g]) => [g.nombre, g.area, g.opcion, g.apartado, g.docs, g.base, g.iva, g.total, g.sinImporte]),
+    [null, null, null, null, null, E, E, E, null]);
   for (const k of camposLista) {
     bloque('Por ' + k.etiqueta.toLowerCase(), [k.etiqueta, '', '', 'Documentos', 'Sin IVA', 'IVA', 'Total', 'Sin importe'],
       [...porLista.get(k.clave).values()].map((g) => [g.nombre, '', '', g.docs, g.base, g.iva, g.total, g.sinImporte]),
@@ -198,7 +215,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
     'Estos archivos NO están cifrados: cualquiera que tenga esta carpeta puede verlos.'
   ] : [
     'Este Excel lo rellena DocuBox automáticamente cada vez que guardas un documento.',
-    'Hay una hoja por proyecto y una hoja "Resumen" con los totales.',
+    'Hay una hoja por proyecto y una hoja "Resumen" con los totales (también por área, opción y apartado).',
     'Si lo cambias a mano, tus cambios se perderán la próxima vez que se actualice.',
     'Los importes salen de los datos que rellenas tú o que lee la app: revísalos antes de usarlos.',
     'De las tarjetas solo se guardan los 4 últimos números.',
