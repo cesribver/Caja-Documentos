@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15-intel, macos-14]   # dos tipos de Mac: vale el que GitHub tenga libre antes
+        os: [windows-latest, macos-15-intel, macos-15, macos-26]   # dos tipos de Mac: vale el que GitHub tenga libre antes
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
