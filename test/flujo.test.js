@@ -48,16 +48,12 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await pc.check('#rescate-ok');
     await pc.click('#rescate-continuar');
     await pc.waitForSelector('#pantalla-principal:not([hidden])');
-    // ---- Ordenador: proyectos y una tarjeta (una opción de la lista «Métodos de pago») ----
+    // ---- Ordenador: sin proyectos, directamente Personal y Empresarial ----
+    assert.deepStrictEqual(await pc.$$eval('#areas .area h3', (h) => h.map((x) => x.textContent)), ['Personal', 'Empresarial']);
+    assert.ok(await pc.isHidden('#vista-proyectos'));
+    // ---- Ordenador: una tarjeta (una opción de la lista «Métodos de pago») ----
     await pc.click('#boton-organizar');
     await pc.waitForSelector('#dialogo-organizar[open]');
-    await pc.fill('#org-proyectos li input', 'Bar Pepe');
-    await pc.press('#org-proyectos li input', 'Enter');
-    await pc.click('#nuevo-proyecto'); // al salir de la casilla se guarda el nombre
-    await pc.waitForFunction(() => document.getElementById('filtro-proyecto').textContent.includes('Bar Pepe'));
-    await pc.fill('#nuevo-proyecto', 'Reformas');
-    await pc.click('#anadir-proyecto');
-    await pc.waitForFunction(() => document.querySelectorAll('#org-proyectos li').length === 2);
     // Listas compartidas: una opción nueva en «Métodos de pago»
     const pagos = '#org-listas details:has-text("Métodos de pago")';
     await pc.click(pagos + ' summary');
@@ -68,7 +64,6 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await pc.waitForSelector('#dialogo-organizar', { state: 'hidden' });
     const llave = new URLSearchParams(new URL(s.direccionPanel).hash.slice(1)).get('llave');
     const estadoPc = await (await fetch(`${s.origenPanel}/api/estado`, { headers: { 'X-Caja-Llave': llave } })).json();
-    assert.deepStrictEqual(estadoPc.organizacion.proyectos.map((p) => p.nombre), ['Bar Pepe', 'Reformas']);
     assert.ok(estadoPc.organizacion.pagos.some((p) => p.nombre === 'Visa BBVA'));
 
     // ---- Ordenador: mostrar QR ----
@@ -124,8 +119,7 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await movil.waitForFunction(() => document.querySelectorAll('#paginas figure').length === 2);
     assert.ok(await movil.isDisabled('#guardar'));
     await movil.click('#tipos .tipo:has-text("Factura")');
-    assert.match(await movil.textContent('#guardar'), /proyecto/);
-    await movil.click('#proyectos .tipo:has-text("Reformas")');
+    assert.ok(await movil.isHidden('#zona-proyecto'), 'ya no se elige proyecto');
     await movil.fill('#fecha', '2026-05-14');
     // Modo manual: rellenar datos en el móvil
     await movil.click('#campos summary');
@@ -145,7 +139,7 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     // ---- En disco: cifrado y en su trimestre ----
     const cajas = buscarCajas(carpeta);
     assert.strictEqual(cajas.length, 1);
-    assert.ok(cajas[0].includes(path.join('Reformas', '2026', 'T2')), cajas[0]);
+    assert.ok(cajas[0].includes(path.join('2026', 'T2')), cajas[0]);
     const bytes = fs.readFileSync(cajas[0]);
     assert.ok(!bytes.includes('%PDF') && !bytes.includes('Factura'), 'el archivo no debe verse sin cifrar');
     const dirExtra = cajas[0].replace(/\.caja$/, '.adjuntos');
@@ -154,26 +148,15 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     assert.ok(!fs.readFileSync(path.join(dirExtra, extras[0])).includes('contrato'), 'el contrato también va cifrado');
 
     // ---- Ordenador: aparece en la lista y se puede ver ----
-    // Mis proyectos: cada uno con su apartado
-    await pc.waitForFunction(() => /1 documento · 121,00/.test(document.getElementById('tarjetas-proyectos').textContent), null, { timeout: 8000 });
-    await pc.click('.tarjeta-proyecto:has-text("Bar Pepe")');
-    await pc.waitForSelector('#vista-documentos:not([hidden])');
-    assert.strictEqual(await pc.textContent('#titulo-proyecto'), 'Bar Pepe');
-    assert.ok(await pc.isVisible('#vacio'), 'Bar Pepe todavía está vacío');
-    await pc.click('#volver-proyectos');
-    await pc.click('.tarjeta-proyecto:has-text("Todos los documentos")');
+    // Sin opción ni apartado: sale en «Sin clasificar»
     await pc.waitForSelector('.doc', { timeout: 8000 });
+    assert.ok(await pc.isVisible('#areas .chip.sin-clasificar.elegida'));
     assert.match(await pc.textContent('.doc'), /📎 2/);
     assert.match(await pc.textContent('.trimestre h2'), /2\.º trimestre/);
     assert.match(await pc.textContent('.doc'), /Ferretería López/);
     assert.match(await pc.textContent('.doc'), /121,00/);
     assert.match(await pc.textContent('.doc'), /Visa BBVA/);
-    assert.match(await pc.textContent('.doc'), /Reformas/);
     const id = path.basename(cajas[0], '.caja');
-    // Un proyecto con documentos no se puede borrar
-    const reformas = estadoPc.organizacion.proyectos[1].id;
-    const borrar = await fetch(`${s.origenPanel}/api/proyectos/${reformas}/borrar`, { method: 'POST', headers: { 'X-Caja-Llave': llave } });
-    assert.strictEqual(borrar.status, 400);
     // Los otros documentos del gasto: verlos y añadir uno más desde el ordenador
     await pc.click('.doc:has-text("Ferretería") button:has-text("Datos")');
     await pc.waitForSelector('#dialogo-datos[open]');
@@ -227,9 +210,6 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     assert.match(await pc.textContent('#nota-juntos'), /luz-noviembre\.pdf/);
     await pc.click('#anadir-tipos .tipo-boton:has-text("Ticket")');
     await pc.click('#anadir-guardar');
-    assert.match(await pc.textContent('#anadir-error'), /proyecto/);
-    await pc.click('#anadir-proyectos .tipo-boton:has-text("Bar Pepe")');
-    await pc.click('#anadir-guardar');
     await pc.waitForFunction(() => document.querySelectorAll('.doc').length === 3);
     assert.match(await pc.textContent('#lista'), /luz-noviembre/);
 
@@ -245,33 +225,34 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     await pc.click('#datos-guardar');
     await pc.waitForFunction(() => /3\.er trimestre/.test(document.getElementById('lista').textContent));
     // Al cambiar de trimestre, sus otros documentos se mueven con él
-    const luzCaja = buscarCajas(path.join(carpeta, 'Bar Pepe')).filter((f) => !f.includes('.adjuntos'));
+    const luzCaja = buscarCajas(carpeta).filter((f) => !f.includes('.adjuntos') && f.includes(path.join('2026', 'T3')));
     assert.ok(luzCaja.length === 1 && luzCaja[0].includes(path.join('2026', 'T3')), luzCaja.join());
     assert.strictEqual(fs.readdirSync(luzCaja[0].replace(/\.caja$/, '.adjuntos')).length, 1);
     assert.match(await pc.textContent('#lista'), /Eléctrica del Sur/);
 
-    // ---- Excel: una hoja por proyecto y un resumen ----
+    // ---- Excel: una hoja «Documentos» y un resumen ----
     const ExcelJS = require('exceljs');
     const rutaExcel = path.join(carpeta, 'Resumen de documentos.xlsx');
     const leerExcel = async () => { const l = new ExcelJS.Workbook(); await l.xlsx.readFile(rutaExcel); return l; };
+    const filaDe = (hoja, proveedor) => { let v = null; hoja.eachRow((f, n) => { if (n > 1 && f.getCell(9).value === proveedor) v = f.values; }); return v; };
     let libro = null;
     for (let i = 0; i < 40; i++) {
       await new Promise((ok) => setTimeout(ok, 250));
       if (!fs.existsSync(rutaExcel)) continue;
       const l = await leerExcel().catch(() => null);
-      const bar = l && l.getWorksheet('Bar Pepe');
-      if (bar && bar.rowCount === 2 && bar.getRow(2).getCell(9).value === 'Eléctrica del Sur') { libro = l; break; }
+      const hoja = l && l.getWorksheet('Documentos');
+      if (hoja && hoja.rowCount === 4 && filaDe(hoja, 'Eléctrica del Sur')) { libro = l; break; }
     }
-    assert.ok(libro, 'el Excel debe tener la hoja «Bar Pepe» con el recibo de la luz');
-    assert.deepStrictEqual(libro.worksheets.map((h) => h.name), ['Resumen', 'Bar Pepe', 'Reformas', 'Léeme']);
-    const cabeceras = libro.getWorksheet('Reformas').getRow(1).values.slice(1);
+    assert.ok(libro, 'el Excel debe tener la hoja «Documentos» con el recibo de la luz');
+    assert.deepStrictEqual(libro.worksheets.map((h) => h.name), ['Resumen', 'Documentos', 'Léeme']);
+    const hojaDocs = libro.getWorksheet('Documentos');
+    const cabeceras = hojaDocs.getRow(1).values.slice(1);
     assert.deepStrictEqual(cabeceras.slice(5, 8), ['Área', 'Opción', 'Apartado']);
     assert.deepStrictEqual(cabeceras.slice(8, 18), ['Proveedor', 'Concepto', 'Descripción', 'Categoría', 'Nº de factura', 'Método de pago', 'Importe sin IVA', 'IVA (%)', 'Importe total', 'Notas']);
-    const luz = libro.getWorksheet('Bar Pepe').getRow(2).values;
+    const luz = filaDe(hojaDocs, 'Eléctrica del Sur');
     assert.deepStrictEqual([luz[9], luz[15], luz[16], luz[17], luz[18], luz[20]], ['Eléctrica del Sur', 45.79, 21, 55.4, 'Recibo de la luz', 1]);
-    const ferreteria = libro.getWorksheet('Reformas').getRow(2).values;
-    assert.deepStrictEqual([ferreteria[9], ferreteria[10], ferreteria[12], ferreteria[14], ferreteria[17], ferreteria[20]], ['Ferretería López', 'Material de obra', 'Material', 'Visa BBVA', 121, 2]);
-    assert.strictEqual(libro.getWorksheet('Reformas').rowCount, 3, 'la ferretería y el ticket enviado con la caja cerrada');
+    const ferreteria = filaDe(hojaDocs, 'Ferretería López');
+    assert.deepStrictEqual([ferreteria[6], ferreteria[9], ferreteria[10], ferreteria[12], ferreteria[14], ferreteria[17], ferreteria[20]], ['Sin clasificar', 'Ferretería López', 'Material de obra', 'Material', 'Visa BBVA', 121, 2]);
     // Enlace «📄 Ver» que abre la app con ese documento
     const enlace = ferreteria[1];
     const urlVer = `http://127.0.0.1:${s.puertoEnlaces}/ver/${id}`;
@@ -293,7 +274,8 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     const exp = await (await fetch(`${s.origenPanel}/api/exportar`, { method: 'POST', headers: { 'X-Caja-Llave': llave, 'Content-Type': 'application/json' }, body: JSON.stringify({ destino: destinoExport }) })).json();
     assert.ok(exp.documentos >= 2, JSON.stringify(exp));
     const libroExp = new ExcelJS.Workbook(); await libroExp.xlsx.readFile(path.join(exp.carpeta, 'Resumen de documentos.xlsx'));
-    const enlaceExp = libroExp.getWorksheet('Reformas').getRow(2).getCell(1).value;
+    let enlaceExp = null;
+    libroExp.getWorksheet('Documentos').eachRow((f) => { if (f.getCell(9).value === 'Ferretería López') enlaceExp = f.getCell(1).value; });
     const archivoExp = path.join(exp.carpeta, ...decodeURIComponent(enlaceExp.hyperlink).split('/'));
     assert.ok(fs.existsSync(archivoExp), 'el enlace del Excel exportado apunta al PDF: ' + enlaceExp.hyperlink);
     assert.strictEqual(fs.readFileSync(archivoExp).subarray(0, 4).toString(), '%PDF', 'el PDF no está cifrado');
@@ -306,7 +288,7 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
     const textoResumen = [];
     libro.getWorksheet('Resumen').eachRow((f) => textoResumen.push(f.values.slice(1).join('|')));
     assert.ok(textoResumen.some((t) => t.startsWith('Visa BBVA|||1|0|0|121')), textoResumen.join('\n'));
-    assert.ok(textoResumen.some((t) => t.startsWith('Bar Pepe|2026|3.º (jul-sep)|1|45.79|9.61|55.4')), textoResumen.join('\n'));
+    assert.ok(textoResumen.some((t) => t.startsWith('Documentos|2026|3.º (jul-sep)|1|45.79|9.61|55.4')), textoResumen.join('\n'));
 
     // ---- Copia del Excel en Proton Drive ----
     await pc.click('#boton-copia-excel');

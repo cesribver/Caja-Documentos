@@ -131,7 +131,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
         extra: (d.adjuntos || []).length || null,
         origen: d.origen === 'movil' ? 'Móvil' : 'Ordenador',
         anadido: d.anadido ? horaLocal(new Date(d.anadido)) : null,
-        archivo: extra.archivoDe ? extra.archivoDe(d) : [p.carpeta, d.anio, d.trimestre, d.id + '.caja'].filter(Boolean).join('/')
+        archivo: extra.archivoDe ? extra.archivoDe(d) : d.archivo || [p.carpeta, d.anio, d.trimestre, d.id + '.caja'].filter(Boolean).join('/')
       };
       for (const c of campos) fila['c_' + c.clave] = valorDe(c, valores[c.clave]);
       const r = hoja.addRow(fila);
@@ -189,11 +189,11 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
     }
   }
   const E = EUROS;
-  bloque('Gastos por proyecto y trimestre',
+  bloque(proyectos.length > 1 ? 'Gastos por proyecto y trimestre' : 'Gastos por trimestre',
     ['Proyecto', 'Año', 'Trimestre', 'Documentos', 'Sin IVA', 'IVA', 'Total', 'Sin importe'],
     [...porTrimestre.values()].map((g) => [g.nombre, g.anio, g.trimestre, g.docs, g.base, g.iva, g.total, g.sinImporte]),
     [null, null, null, null, E, E, E, null]);
-  bloque('Por proyecto, área y opción',
+  bloque(proyectos.length > 1 ? 'Por proyecto, área y opción' : 'Por área, opción y apartado',
     ['Proyecto', 'Área', 'Opción', 'Apartado', 'Documentos', 'Sin IVA', 'IVA', 'Total', 'Sin importe'],
     [...porOpcion.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, g]) => [g.nombre, g.area, g.opcion, g.apartado, g.docs, g.base, g.iva, g.total, g.sinImporte]),
     [null, null, null, null, null, E, E, E, null]);
@@ -209,13 +209,13 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
   nota.getColumn(1).width = 100;
   (extra.exportado ? [
     'Copia exportada desde DocuBox el ' + new Date().toLocaleString('es-ES') + '.',
-    'Hay una hoja por proyecto y una hoja "Resumen" con los totales.',
-    'Pulsa «📄 Ver» en una fila para abrir el documento. Los documentos están en las carpetas de al lado de este Excel, ordenados por proyecto, año y trimestre.',
+    'La hoja "Documentos" tiene todos los documentos y la hoja "Resumen" los totales.',
+    'Pulsa «📄 Ver» en una fila para abrir el documento. Los documentos están en las carpetas de al lado de este Excel, ordenados por opción, apartado, año y trimestre.',
     'Cada gasto tiene su carpeta: «1 Datos del formulario.pdf» con todo lo que se rellenó, y después el documento y sus otros documentos.',
     'Estos archivos NO están cifrados: cualquiera que tenga esta carpeta puede verlos.'
   ] : [
     'Este Excel lo rellena DocuBox automáticamente cada vez que guardas un documento.',
-    'Hay una hoja por proyecto y una hoja "Resumen" con los totales (también por área, opción y apartado).',
+    'La hoja "Documentos" tiene todos los documentos y la hoja "Resumen" los totales (por trimestre y por área, opción y apartado).',
     'Si lo cambias a mano, tus cambios se perderán la próxima vez que se actualice.',
     'Los importes salen de los datos que rellenas tú o que lee la app: revísalos antes de usarlos.',
     'De las tarjetas solo se guardan los 4 últimos números.',

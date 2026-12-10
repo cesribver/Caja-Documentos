@@ -367,7 +367,8 @@
       b.addEventListener('click', function () { if (actual.proyecto !== p.id) actual.ruta = null; actual.proyecto = p.id; pintarTipos(); });
       zona.appendChild(b);
     });
-    $('zona-proyecto').hidden = org.proyectos.length < 2;
+    $('zona-proyecto').hidden = true; // ya no hay proyectos
+    if (org.proyectos.length) actual.proyecto = org.proyectos[0].id;
     pintarRuta();
     var cont = $('tipos'); cont.textContent = '';
     Object.keys(F.TIPOS).forEach(function (t) {
@@ -377,7 +378,7 @@
       b.addEventListener('click', function () { actual.tipo = t; pintarTipos(); });
       cont.appendChild(b);
     });
-    var faltaProyecto = org.proyectos.length > 1 && !actual.proyecto;
+    var faltaProyecto = false;
     var faltaApartado = actual.ruta && !CAT.rutaValida(proyectoActual(), actual.ruta);
     var listo = !faltaProyecto && !faltaApartado && (actual.tipo || modo === 'ia');
     $('guardar').disabled = !listo;
@@ -387,7 +388,7 @@
   // ----- ¿Dónde va? Opción (Personal / Empresarial) y apartados -----
   var CAT = CajaCatalogo;
   function proyectoActual() {
-    return org.proyectos.filter(function (p) { return p.id === actual.proyecto; })[0] || (org.proyectos.length === 1 ? org.proyectos[0] : null);
+    return org.proyectos[0] || null; // ya no hay proyectos: uno solo por dentro
   }
   function pintarRuta() {
     var p = proyectoActual();
@@ -489,7 +490,6 @@
       var caja = WEB ? null : F.crearCaja(datos, contenido, F.deBase64Url(conexion.clave));
       if (actual.proyecto) localStorage.setItem('caja-ultimo-proyecto', actual.proyecto);
       var proyecto = org.proyectos.filter(function (p) { return p.id === actual.proyecto; })[0];
-      if (proyecto && org.proyectos.length > 1) etiqueta = proyecto.nombre + ' · ' + etiqueta;
       if (rutaGuardar()) etiqueta = CAT.nombres(proyectoActual(), rutaGuardar()).join(' › ') + ' · ' + etiqueta;
       var clave = WEB ? null : F.deBase64Url(conexion.clave);
       var adjuntos = WEB ? [] : actual.extra.map(function (x) {
