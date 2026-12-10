@@ -390,6 +390,7 @@
   function proyectoActual() {
     return org.proyectos[0] || null; // ya no hay proyectos: uno solo por dentro
   }
+  var masAbierto = {};
   function pintarRuta() {
     var p = proyectoActual();
     $('zona-ruta').hidden = !p;
@@ -410,14 +411,21 @@
         b.addEventListener('click', function () { actual.ruta = elegida ? null : { opcion: id, partes: [] }; pintarTipos(); });
         chips.appendChild(b);
       });
-      // «+ Otra»: el resto de opciones del área
+      // «Más»: el resto de opciones del área, más claras, al tocarlo
       var resto = area.opciones.filter(function (id) { return abiertas.indexOf(id) < 0 && !(actual.ruta && actual.ruta.opcion === id); });
       if (resto.length) {
-        var otra = document.createElement('select'); otra.className = 'chip abrir';
-        otra.appendChild(new Option('+ Otra', ''));
-        resto.forEach(function (id) { otra.appendChild(new Option(CAT.OPCIONES[id].nombre, id)); });
-        otra.addEventListener('change', function () { if (otra.value) { actual.ruta = { opcion: otra.value, partes: [] }; pintarTipos(); } });
-        chips.appendChild(otra);
+        var abierto = !!masAbierto[area.id];
+        if (abierto) resto.forEach(function (id) {
+          var b = document.createElement('button'); b.type = 'button'; b.className = 'chip otra';
+          b.style.setProperty('--c', CAT.OPCIONES[id].color);
+          b.textContent = CAT.OPCIONES[id].nombre;
+          b.addEventListener('click', function () { actual.ruta = { opcion: id, partes: [] }; masAbierto[area.id] = false; pintarTipos(); });
+          chips.appendChild(b);
+        });
+        var mas = document.createElement('button'); mas.type = 'button'; mas.className = 'chip mas';
+        mas.textContent = abierto ? 'Menos' : 'Más';
+        mas.addEventListener('click', function () { masAbierto[area.id] = !abierto; pintarTipos(); });
+        chips.appendChild(mas);
       }
       caja.appendChild(chips);
       zona.appendChild(caja);

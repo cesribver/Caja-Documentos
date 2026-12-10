@@ -124,3 +124,5 @@ h2 { font-size: 1rem; }
 select.chip.abrir { width: auto; max-width: 9.5rem; display: inline-block; background: transparent; color: var(--tinta); border: 1px dashed #b0a998; -webkit-appearance: none; appearance: none; padding-right: 1rem; }
 .selector-ruta label { display: block; font-weight: 600; margin-top: .6rem; }
 .selector-ruta select { display: block; width: 100%; margin-top: .35rem; font-size: 1rem; padding: .75rem; border: 1px solid var(--linea); border-radius: 12px; background: #fff; }
+.chip.otra { opacity: .45; }
+.chip.mas { background: transparent; color: var(--suave); border: 1px solid #cfc8b9; font-weight: 500; }
