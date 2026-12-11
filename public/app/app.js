@@ -389,7 +389,7 @@
     return CAT.camino(CAT.arbol(estado.sel.opcion, p), estado.sel.partes).pop() || null;
   }
   function pintarGestion() {
-    var libre = estado.sel && CAT.OPCIONES[estado.sel.opcion] && CAT.OPCIONES[estado.sel.opcion].libre;
+    var libre = estado.sel && CAT.admitePropios(estado.sel.opcion);
     var n = nodoElegido();
     $('panel-gestion').hidden = !libre;
     $('apartado-renombrar').hidden = $('apartado-borrar').hidden = !(n && n.propio);
@@ -411,7 +411,7 @@
     if (accion === 'nuevo') {
       // dónde: primer nivel o dentro de cualquier apartado que admita más niveles
       var donde = $('apartado-donde'); donde.textContent = '';
-      donde.appendChild(new Option('En el primer nivel de ' + CAT.OPCIONES[estado.sel.opcion].nombre, ''));
+      if (!CAT.OPCIONES[estado.sel.opcion].fijos) donde.appendChild(new Option('En el primer nivel de ' + CAT.OPCIONES[estado.sel.opcion].nombre, ''));
       var recorrer = function (nodos, camino, sangria) {
         nodos.forEach(function (x) {
           var c = camino.concat(x.id);
@@ -446,6 +446,7 @@
     var opcion = estado.sel.opcion, peticion;
     if (accionApartado === 'nuevo') {
       var donde = $('apartado-donde').value;
+      if (!donde && CAT.OPCIONES[opcion].fijos) { $('apartado-error').textContent = 'Elige dentro de qué apartado va.'; return; }
       peticion = api(base, { json: { opcion: opcion, ruta: donde ? donde.split('/') : [], nombre: $('apartado-nombre').value } })
         .then(function (r) { estado.sel = { opcion: opcion, partes: r.ruta }; });
     } else if (accionApartado === 'renombrar') {
@@ -589,8 +590,10 @@
   function aTexto(n) { return typeof n === 'number' ? n.toFixed(2).replace('.', ',') : ''; }
 
   // Las casillas salen de la caja ("Casillas y listas"): se vuelven a construir cada vez que se abre la ventana.
-  function construirCampos() {
-    var cont = $('d-campos'); cont.textContent = '';
+  // Casillas del formulario. Se usan en «Datos» (prefijo c-) y al añadir un archivo (prefijo ac-).
+  function construirCampos(contId, prefijo, errorId) {
+    prefijo = prefijo || 'c-';
+    var cont = $(contId || 'd-campos'); cont.textContent = '';
     campos().forEach(function (c) {
       var label = document.createElement('label');
       if (c.tipo === 'textoLargo') label.className = 'doble';
@@ -606,15 +609,15 @@
         if (c.tipo === 'texto') campo.maxLength = 160;
       }
       if (c.ayuda) campo.title = c.ayuda;
-      campo.id = 'c-' + c.clave;
+      campo.id = prefijo + c.clave;
       label.appendChild(campo);
-      if (c.tipo === 'lista') label.appendChild(botonNuevaOpcion(c, campo));
+      if (c.tipo === 'lista') label.appendChild(botonNuevaOpcion(c, campo, errorId));
       cont.appendChild(label);
     });
   }
 
   // «» junto a una lista: añade una opción nueva sin salir del formulario.
-  function botonNuevaOpcion(c, select) {
+  function botonNuevaOpcion(c, select, errorId) {
     var b = document.createElement('button');
     b.type = 'button'; b.className = 'boton pequeno suave'; b.textContent = 'Nueva opción';
     b.addEventListener('click', function () {
@@ -629,7 +632,7 @@
             rellenarSelect(select, opcionesDe(c.lista), op.id, '— Elige —');
             fila.remove(); b.hidden = false;
           });
-        }).catch(function (e) { $('datos-error').textContent = e.message; });
+        }).catch(function (e) { $(errorId || 'datos-error').textContent = e.message; });
       };
       ok.addEventListener('click', hacer);
       i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); hacer(); } });
@@ -1063,6 +1066,8 @@
     $('anadir-error').textContent = '';
     elegirTipo(estado.tipoAnadir);
     pintarProyectosAnadir();
+    construirCampos('anadir-campos', 'ac-', 'anadir-error');
+    campos().forEach(function (k) { if (k.tipo === 'lista') rellenarSelect($('ac-' + k.clave), opcionesDe(k.lista), '', '— Elige —'); });
     $('dialogo-anadir').showModal();
   });
   $('anadir-fecha').addEventListener('change', function () { this.dataset.tocada = '1'; });
@@ -1070,6 +1075,9 @@
   $('anadir-guardar').addEventListener('click', function () {
     if (!estado.proyectoAnadir) { $('anadir-error').textContent = 'Elige el proyecto.'; return; }
     if (anadirRuta && !anadirRuta.valida()) { $('anadir-error').textContent = 'Elige el apartado donde va.'; return; }
+    var sinRellenar = campos().filter(function (c) { return c.requerida && !$('ac-' + c.clave).value.trim(); });
+    if (sinRellenar.length) { $('anadir-error').textContent = 'Falta rellenar: ' + sinRellenar.map(function (c) { return c.etiqueta; }).join(', ') + '.'; return; }
+    var valores = campos().reduce(function (o, c) { o[c.clave] = $('ac-' + c.clave).value; return o; }, {});
     var rutaElegida = anadirRuta ? anadirRuta.valor() : null;
     var boton = this; boton.disabled = true; boton.textContent = 'Guardando…';
     var fecha = $('anadir-fecha').value || hoy();
@@ -1079,7 +1087,7 @@
       return p.then(function () {
         var auto = estado.ajustes && estado.ajustes.modo === 'ia';
         var nombre = archivo.name.replace(/\.[^.]+$/, '');
-        var datos = { nombre: nombre, nombreAutomatico: nombre, tipo: estado.tipoAnadir, fecha: fecha, mime: archivo.type, proyecto: estado.proyectoAnadir, ruta: rutaElegida,
+        var datos = { nombre: nombre, nombreAutomatico: nombre, tipo: estado.tipoAnadir, fecha: fecha, mime: archivo.type, proyecto: estado.proyectoAnadir, ruta: rutaElegida, campos: valores,
           tipoPorIA: auto && !estado.tipoTocado, fechaPorIA: auto && !$('anadir-fecha').dataset.tocada };
         return api('/api/anadir', { cuerpo: archivo, cabeceras: { 'X-Caja-Datos': encodeURIComponent(JSON.stringify(datos)), 'Content-Type': 'application/octet-stream' } })
           .then(function (r) { return extra.length ? subirAdjuntos(r.id, extra) : null; });

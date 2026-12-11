@@ -14,8 +14,11 @@ test('catálogo: áreas, apartados fijos, lados y apartados propios', () => {
   assert.ok(C.rutaValida({}, { opcion: 'salud', partes: ['medico'] }));
   assert.strictEqual(C.rutaValida({}, { opcion: 'salud', partes: [] }), null, 'hace falta el apartado');
   assert.strictEqual(C.rutaValida({}, { opcion: 'donativos', partes: ['donativos-ofrecidos'] }), null, 'falta el apartado dentro del lado');
-  assert.ok(C.rutaValida({}, { opcion: 'inversiones', partes: ['beneficio', 'joyeria-y-arte'] }));
-  assert.deepStrictEqual(C.nombres({}, { opcion: 'inversiones', partes: ['inversion', 'capital'] }), ['Inversiones', 'Inversión', 'Capital']);
+  assert.ok(C.rutaValida({}, { opcion: 'org-empresarial', partes: ['holding'] }));
+  assert.strictEqual(C.rutaValida({}, { opcion: 'inversiones', partes: ['capital'] }), null, 'en Inversiones hace falta la inversión y el lado');
+  const p = { arboles: { inversiones: { capital: [{ id: 'f', nombre: 'Fondo A', hijos: [{ id: 'inversion', nombre: 'Inversión', fijo: true, hijos: [] }, { id: 'beneficio', nombre: 'Beneficio', fijo: true, hijos: [] }] }] } } };
+  assert.deepStrictEqual(C.nombres(p, { opcion: 'inversiones', partes: ['capital', 'f', 'beneficio'] }), ['Inversiones', 'Capital', 'Fondo A', 'Beneficio']);
+  assert.ok(C.rutaValida(p, { opcion: 'inversiones', partes: ['capital', 'f', 'beneficio'] }));
 });
 
 test('API: abrir opciones, crear apartados propios y borrar con contraseña', async () => {
@@ -51,6 +54,15 @@ test('API: abrir opciones, crear apartados propios y borrar con contraseña', as
     const n3 = await (await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'proyectos-personales', ruta: n2.ruta, nombre: 'Reforma' })).json();
     const n4 = await (await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'proyectos-personales', ruta: n3.ruta, nombre: 'Cocina' })).json();
     assert.strictEqual((await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'proyectos-personales', ruta: n4.ruta, nombre: 'Más' })).status, 400);
+    // Organización empresarial: tus empresas dentro de Empresas / Holding…
+    assert.strictEqual((await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'org-empresarial', nombre: 'Sin sitio' })).status, 400);
+    const emp = await (await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'org-empresarial', ruta: ['empresas'], nombre: 'Discos Manolo SL' })).json();
+    assert.deepStrictEqual(emp.ruta, ['empresas', emp.id]);
+    // Inversiones: cada inversión trae Inversión y Beneficio dentro
+    const fondo = await (await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'inversiones', ruta: ['capital'], nombre: 'Fondo A' })).json();
+    const arbInv = (await org()).proyectos[0].arboles.inversiones.capital;
+    assert.deepStrictEqual(arbInv[0].hijos.map((h) => h.nombre), ['Inversión', 'Beneficio']);
+    assert.ok(C.rutaValida((await org()).proyectos[0], { opcion: 'inversiones', partes: [...fondo.ruta, 'beneficio'] }));
     // cambiar el nombre
     assert.strictEqual((await post('/api/proyectos/' + p.id + '/apartados/renombrar', { opcion: 'proyectos-personales', ruta: n3.ruta, nombre: 'Obra' })).status, 200);
 

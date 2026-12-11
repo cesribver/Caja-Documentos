@@ -121,9 +121,9 @@
           <span class="panel-etiqueta">Apartado</span>
           <div id="panel-apartados" class="selector-ruta"></div>
           <span id="panel-gestion" class="gestion">
-            <button class="enlace" id="apartado-nuevo" type="button">Nuevo apartado</button>
-            <button class="enlace" id="apartado-renombrar" type="button">Cambiar nombre</button>
-            <button class="enlace" id="apartado-borrar" type="button">Borrar</button>
+            <button class="boton boton-apartado" id="apartado-nuevo" type="button">+ Nuevo apartado</button>
+            <button class="boton boton-apartado" id="apartado-renombrar" type="button">Cambiar nombre</button>
+            <button class="boton boton-apartado" id="apartado-borrar" type="button">Borrar</button>
           </span>
           <button class="boton principal" id="panel-anadir" type="button">Añadir documento</button>
         </div>
@@ -196,6 +196,8 @@
     <div class="selector-ruta en-columna" id="anadir-ruta"></div>
     <p>¿Qué son?</p>
     <div class="tipos" id="anadir-tipos"></div>
+    <p>Datos del documento</p>
+    <div id="anadir-campos" class="rejilla-campos"></div>
     <label>Fecha del documento <input type="date" id="anadir-fecha"></label>
     <p class="error" id="anadir-error" role="alert"></p>
     <div class="fila derecha">

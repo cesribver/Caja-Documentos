@@ -411,7 +411,7 @@
         b.addEventListener('click', function () { actual.ruta = elegida ? null : { opcion: id, partes: [] }; pintarTipos(); });
         chips.appendChild(b);
       });
-      // «Más»: el resto de opciones del área, más claras, al tocarlo
+      // «+»: el resto de opciones del área, más claras, al tocarlo («−» las oculta)
       var resto = area.opciones.filter(function (id) { return abiertas.indexOf(id) < 0 && !(actual.ruta && actual.ruta.opcion === id); });
       if (resto.length) {
         var abierto = !!masAbierto[area.id];
@@ -423,7 +423,8 @@
           chips.appendChild(b);
         });
         var mas = document.createElement('button'); mas.type = 'button'; mas.className = 'chip mas';
-        mas.textContent = abierto ? 'Menos' : 'Más';
+        mas.textContent = abierto ? '−' : '+';
+        mas.setAttribute('aria-label', abierto ? 'Ocultar las demás opciones' : 'Ver las demás opciones');
         mas.addEventListener('click', function () { masAbierto[area.id] = !abierto; pintarTipos(); });
         chips.appendChild(mas);
       }
