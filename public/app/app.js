@@ -198,6 +198,7 @@
       docs = !s ? [] : docs.filter(function (d) { return s.opcion === 'sin' ? !d.ruta : CAT.dentroDe(d.ruta, s.opcion, s.partes); });
     }
     $('vista-documentos').querySelector('.barra').hidden = enProyecto && !estado.sel;
+    pintarTotales(docs);
     $('vacio').querySelector('.grande').textContent = enProyecto && estado.sel && estado.sel.opcion !== 'sin' ? 'Todavía no hay documentos aquí.' : 'Todavía no hay documentos.';
     var lista = $('lista');
     lista.textContent = '';
@@ -466,6 +467,33 @@
     estado.rutaAnadir = { opcion: estado.sel.opcion, partes: estado.sel.partes.slice() };
     $('selector-archivos').click();
   });
+
+  // Totales del apartado elegido; en Inversiones y Organización financiera, también el resultado.
+  function importeDe(d) {
+    var c = d.campos || {};
+    return typeof c.importe === 'number' ? c.importe : typeof c.base === 'number' ? c.base : 0;
+  }
+  function pintarTotales(docs) {
+    var p = $('panel-totales');
+    var s = estado.sel;
+    if (!s || s.opcion === 'sin' || !CAT.OPCIONES[s.opcion]) { p.textContent = ''; return; }
+    var op = CAT.OPCIONES[s.opcion];
+    var total = docs.reduce(function (t, d) { return t + importeDe(d); }, 0);
+    var texto = docs.length + (docs.length === 1 ? ' documento' : ' documentos') + ' · ' + euros(total);
+    var lados = op.ladosPrimerNivel || op.lados;
+    if (lados && docs.length) {
+      var suma = lados.map(function (l) {
+        return docs.filter(function (d) { return d.ruta && d.ruta.partes.indexOf(l.id) >= 0; }).reduce(function (t, d) { return t + importeDe(d); }, 0);
+      });
+      texto += '   |   ' + lados.map(function (l, i) { return l.nombre + ': ' + euros(suma[i]); }).join(' · ');
+      if (s.opcion === 'org-financiera') texto += ' · Resultado: ' + (suma[0] - suma[1] >= 0 ? '+' : '') + euros(suma[0] - suma[1]);
+      if (s.opcion === 'inversiones') {
+        var neto = suma[1] - suma[0];
+        texto += ' · Rentabilidad: ' + (neto >= 0 ? '+' : '') + euros(neto) + (suma[0] ? ' (' + (neto >= 0 ? '+' : '') + (neto / suma[0] * 100).toFixed(1).replace('.', ',') + ' %)' : '');
+      }
+    }
+    p.textContent = texto;
+  }
 
   function euros(n) {
     return typeof n === 'number' ? n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) : '';

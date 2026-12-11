@@ -42,8 +42,11 @@
   };
 
   /** Copia de las casillas iniciales, para guardarlas en la caja. */
+  // Casillas que ya no salen al empezar: la opción y el apartado ya clasifican el documento,
+  // y Concepto + Notas cubren lo que hacía Descripción.
+  var QUITADAS = ['descripcion', 'categoria'];
   function camposIniciales() {
-    return CAMPOS.map(function (c) { return Object.assign({}, c); });
+    return CAMPOS.filter(function (c) { return QUITADAS.indexOf(c.clave) < 0; }).map(function (c) { return Object.assign({}, c); });
   }
 
   /** Nombre interno nuevo a partir del nombre que ve el usuario (sin repetir los que ya hay). */
@@ -119,7 +122,7 @@
   }
 
   return {
-    CAMPOS: CAMPOS, TIPOS_CAMPO: TIPOS_CAMPO, camposIniciales: camposIniciales, claveNueva: claveNueva, TIPOS_PAGO: TIPOS_PAGO, CATEGORIAS_INICIALES: CATEGORIAS_INICIALES,
+    CAMPOS: CAMPOS, TIPOS_CAMPO: TIPOS_CAMPO, camposIniciales: camposIniciales, QUITADAS: QUITADAS, claveNueva: claveNueva, TIPOS_PAGO: TIPOS_PAGO, CATEGORIAS_INICIALES: CATEGORIAS_INICIALES,
     aNumero: aNumero, limpiar: limpiar, vacio: vacio, completar: completar
   };
 });

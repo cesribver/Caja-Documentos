@@ -126,7 +126,7 @@ test('flujo completo en el navegador', { skip: !chromium, timeout: 240000 }, asy
     await movil.click('#campos summary');
     await movil.fill('#c-proveedor', 'Ferretería López');
     await movil.fill('#c-concepto', 'Material de obra');
-    await movil.selectOption('#c-categoria', { label: 'Material' });
+    assert.strictEqual(await movil.$('#c-categoria'), null, 'Categoría ya no sale');
     await movil.selectOption('#c-pago', { label: 'Visa BBVA' });
     await movil.fill('#c-importe', '121,00');
     // Otro documento del mismo gasto (un contrato en PDF)
@@ -249,11 +249,11 @@ test('flujo completo en el navegador', { skip: !chromium, timeout: 240000 }, asy
     const hojaDocs = libro.getWorksheet('Documentos');
     const cabeceras = hojaDocs.getRow(1).values.slice(1);
     assert.deepStrictEqual(cabeceras.slice(5, 8), ['Área', 'Opción', 'Apartado']);
-    assert.deepStrictEqual(cabeceras.slice(8, 18), ['Proveedor', 'Concepto', 'Descripción', 'Categoría', 'Nº de factura', 'Método de pago', 'Importe sin IVA', 'IVA (%)', 'Importe total', 'Notas']);
+    assert.deepStrictEqual(cabeceras.slice(8, 18), ['Proveedor', 'Concepto', 'Nº de factura', 'Método de pago', 'Importe sin IVA', 'IVA (%)', 'Importe total', 'Notas', 'Datos', 'Otros documentos']);
     const luz = filaDe(hojaDocs, 'Eléctrica del Sur');
-    assert.deepStrictEqual([luz[9], luz[15], luz[16], luz[17], luz[18], luz[20]], ['Eléctrica del Sur', 45.79, 21, 55.4, 'Recibo de la luz', 1]);
+    assert.deepStrictEqual([luz[9], luz[13], luz[14], luz[15], luz[16], luz[18]], ['Eléctrica del Sur', 45.79, 21, 55.4, 'Recibo de la luz', 1]);
     const ferreteria = filaDe(hojaDocs, 'Ferretería López');
-    assert.deepStrictEqual([ferreteria[6], ferreteria[9], ferreteria[10], ferreteria[12], ferreteria[14], ferreteria[17], ferreteria[20]], ['Sin clasificar', 'Ferretería López', 'Material de obra', 'Material', 'Visa BBVA', 121, 2]);
+    assert.deepStrictEqual([ferreteria[6], ferreteria[9], ferreteria[10], ferreteria[12], ferreteria[15], ferreteria[18]], ['Sin clasificar', 'Ferretería López', 'Material de obra', 'Visa BBVA', 121, 2]);
     // Enlace «📄 Ver» que abre la app con ese documento
     const enlace = ferreteria[1];
     const urlVer = `http://127.0.0.1:${s.puertoEnlaces}/ver/${id}`;

@@ -548,7 +548,13 @@ async function crearServidores(opciones) {
   /** Cambia los datos de un documento; si cambia de trimestre, lo mueve de carpeta. */
   function guardarDatos(ruta, cambios) {
     const caja = new Uint8Array(fs.readFileSync(ruta));
-    const datos = { ...Formato.leerDatos(caja, vault.claveSecreta), ...cambios };
+    const antes = Formato.leerDatos(caja, vault.claveSecreta);
+    // Lo escrito en casillas que ya no están en el formulario (p. ej. Categoría) no se borra.
+    if (cambios.campos && antes.campos) {
+      const actuales = new Set(camposDe().map((c) => c.clave));
+      for (const [k, v] of Object.entries(antes.campos)) if (!actuales.has(k) && !(k in cambios.campos)) cambios.campos[k] = v;
+    }
+    const datos = { ...antes, ...cambios };
     const nueva = Formato.cambiarDatos(caja, datos, vault.clavePublica);
     const proyectoActual = listarConProyecto().find((a) => a.ruta === ruta);
     if (!cambios.proyecto && proyectoActual) datos.proyecto = proyectoActual.proyecto;
@@ -592,6 +598,11 @@ async function crearServidores(opciones) {
     for (const p of o.proyectos) {
       if (!Array.isArray(p.abiertas)) { p.abiertas = []; cambio = true; }
       if (!p.arboles || typeof p.arboles !== 'object') { p.arboles = {}; cambio = true; }
+    }
+    // Formulario más sencillo: fuera Categoría y Descripción (lo escrito se queda en los documentos).
+    if (!o.camposSimplificados) {
+      o.campos = o.campos.filter((c) => !Campos.QUITADAS.includes(c.clave));
+      o.camposSimplificados = true; cambio = true;
     }
     // Sin proyectos: lo abierto y los apartados de los demás pasan al primero.
     if (!o.sinProyectos) {

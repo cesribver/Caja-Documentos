@@ -174,6 +174,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
 
   const porTrimestre = new Map();
   const porOpcion = new Map();
+  const porResultado = new Map(); // Organización financiera e Inversiones: ingresos/gastos, inversión/beneficio
   const camposLista = campos.filter((c) => c.tipo === 'lista');
   const porLista = new Map(camposLista.map((c) => [c.clave, new Map()]));
   for (const d of orden) {
@@ -181,6 +182,18 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
     const c = Campos.limpiar(d.campos, campos);
     sumar(porTrimestre, [proyectos.indexOf(p), d.anio, d.trimestre].join('|'), { nombre: p.nombre, anio: Number(d.anio), trimestre: TRIMESTRES[d.trimestre] || d.trimestre }, d);
     const nr = Catalogo.nombres(p, d.ruta), ar = d.ruta && Catalogo.areaDe(d.ruta.opcion);
+    const op = d.ruta && Catalogo.OPCIONES[d.ruta.opcion];
+    if (op && op.ladosPrimerNivel) {
+      const i = d.ruta.partes.findIndex((x) => op.ladosPrimerNivel.some((l) => l.id === x));
+      if (i > 0) {
+        const nombre = Catalogo.nombres(p, { opcion: d.ruta.opcion, partes: d.ruta.partes.slice(0, i) });
+        const clave = d.ruta.opcion + '|' + d.ruta.partes.slice(0, i).join('/');
+        if (!porResultado.has(clave)) porResultado.set(clave, { opcion: nombre[0], apartado: nombre.slice(1).join(' › '), a: 0, b: 0, nombres: op.ladosPrimerNivel.map((l) => l.nombre), inversion: d.ruta.opcion === 'inversiones' });
+        const g = porResultado.get(clave);
+        const imp = typeof d.campos?.importe === 'number' ? d.campos.importe : typeof d.campos?.base === 'number' ? d.campos.base : 0;
+        if (d.ruta.partes[i] === op.ladosPrimerNivel[0].id) g.a += imp; else g.b += imp;
+      }
+    }
     sumar(porOpcion, [proyectos.indexOf(p), ar ? Catalogo.AREAS.indexOf(ar) : 9, d.ruta ? d.ruta.opcion : '', nr.slice(1, 2).join('')].join('|'),
       { nombre: p.nombre, area: ar ? ar.nombre : 'Sin clasificar', opcion: nr[0] || '', apartado: nr[1] || '' }, d);
     for (const k of camposLista) {
@@ -197,6 +210,15 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
     ['Proyecto', 'Área', 'Opción', 'Apartado', 'Documentos', 'Sin IVA', 'IVA', 'Total', 'Sin importe'],
     [...porOpcion.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, g]) => [g.nombre, g.area, g.opcion, g.apartado, g.docs, g.base, g.iva, g.total, g.sinImporte]),
     [null, null, null, null, null, E, E, E, null]);
+  if (porResultado.size) {
+    bloque('Resultado por apartado (Organización financiera e Inversiones)',
+      ['Opción', 'Apartado', 'Ingresos / Inversión', 'Gastos / Beneficio', 'Resultado', '%'],
+      [...porResultado.values()].sort((x, y) => (x.opcion + x.apartado).localeCompare(y.opcion + y.apartado)).map((g) => {
+        const res = g.inversion ? g.b - g.a : g.a - g.b; // inversiones: beneficio − inversión; financiera: ingresos − gastos
+        return [g.opcion, g.apartado, g.a, g.b, res, g.a ? res / g.a : null];
+      }),
+      [null, null, E, E, E, '0.0%']);
+  }
   for (const k of camposLista) {
     bloque('Por ' + k.etiqueta.toLowerCase(), [k.etiqueta, '', '', 'Documentos', 'Sin IVA', 'IVA', 'Total', 'Sin importe'],
       [...porLista.get(k.clave).values()].map((g) => [g.nombre, '', '', g.docs, g.base, g.iva, g.total, g.sinImporte]),
