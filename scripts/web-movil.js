@@ -16,11 +16,12 @@ const copiar = (desde, nombre) => fs.copyFileSync(desde, path.join(salida, nombr
 for (const f of fs.readdirSync(path.join(raiz, 'public', 'm'))) copiar(path.join(raiz, 'public', 'm', f));
 copiar(path.join(raiz, 'public', 'shared', 'caja-formato.js'));
 copiar(path.join(raiz, 'public', 'shared', 'campos.js'));
+copiar(path.join(raiz, 'public', 'shared', 'catalogo.js'));
 copiar(require.resolve('tweetnacl/nacl-fast.min.js'), 'nacl.js');
 
 // Rutas relativas (la web vive en /Caja-Documentos/) y marca de «app en internet»
 let html = fs.readFileSync(path.join(salida, 'index.html'), 'utf8');
-html = html.replace('"/vendor/nacl.js"', '"nacl.js"').replace('"/shared/caja-formato.js"', '"caja-formato.js"').replace('"/shared/campos.js"', '"campos.js"');
+html = html.replace('"/vendor/nacl.js"', '"nacl.js"').replace('"/shared/caja-formato.js"', '"caja-formato.js"').replace('"/shared/campos.js"', '"campos.js"').replace('"/shared/catalogo.js"', '"catalogo.js"');
 html = html.replace('<head>', '<head>\n  <meta name="docubox-web" content="1">');
 if (/src="\//.test(html) || !/docubox-web/.test(html)) throw new Error('index.html: quedan rutas absolutas');
 fs.writeFileSync(path.join(salida, 'index.html'), html);

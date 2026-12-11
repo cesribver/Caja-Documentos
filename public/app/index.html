@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="estilo.css">
   <script src="/shared/caja-formato.js" defer></script>
   <script src="/shared/campos.js" defer></script>
+  <script src="/shared/catalogo.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -94,7 +95,7 @@
       <div class="acciones">
         <button class="boton principal" id="boton-movil" type="button">Conectar el móvil</button>
         <button class="boton" id="boton-anadir" type="button">Añadir desde el ordenador</button>
-        <button class="boton" id="boton-organizar" type="button">Proyectos, casillas y listas</button>
+        <button class="boton" id="boton-organizar" type="button">Casillas y listas</button>
         <button class="boton" id="boton-excel" type="button" hidden>Abrir el Excel</button>
         <button class="boton" id="boton-exportar" type="button">Exportar sin cifrar</button>
         <button class="boton suave" id="boton-ajustes" type="button">Ajustes</button>
@@ -108,11 +109,27 @@
         <div class="proyectos-tarjetas" id="tarjetas-proyectos"></div>
       </div>
       <div id="vista-documentos" hidden>
-      <div class="cabecera-proyecto">
+      <div class="cabecera-proyecto" hidden>
         <button class="boton suave" id="volver-proyectos" type="button">← Mis proyectos</button>
         <h2 id="titulo-proyecto"></h2>
         <button class="boton principal" id="anadir-aqui" type="button">Añadir documentos</button>
       </div>
+      <div id="areas" class="areas"></div>
+      <section id="panel-opcion" class="panel-opcion" hidden>
+        <h3 id="panel-titulo"></h3>
+        <div class="panel-fila">
+          <span class="panel-etiqueta">Apartado</span>
+          <div id="panel-apartados" class="selector-ruta"></div>
+          <span id="panel-gestion" class="gestion">
+            <button class="boton boton-apartado" id="apartado-nuevo" type="button">+ Nuevo apartado</button>
+            <button class="boton boton-apartado" id="apartado-renombrar" type="button">Cambiar nombre</button>
+            <button class="boton boton-apartado" id="apartado-borrar" type="button">Borrar</button>
+          </span>
+          <button class="boton principal" id="panel-anadir" type="button">Añadir documento</button>
+        </div>
+        <p class="panel-totales" id="panel-totales"></p>
+      </section>
+      <p class="pista" id="pista-proyecto" hidden></p>
       <div class="barra">
         <label hidden>Proyecto <select id="filtro-proyecto"><option value="">Todos</option></select></label>
         <label>Año <select id="filtro-anio"></select></label>
@@ -176,13 +193,39 @@
     </div>
     <p>¿De qué proyecto?</p>
     <div class="tipos" id="anadir-proyectos"></div>
+    <p>¿Dónde va?</p>
+    <div class="selector-ruta en-columna" id="anadir-ruta"></div>
     <p>¿Qué son?</p>
     <div class="tipos" id="anadir-tipos"></div>
+    <p>Datos del documento</p>
+    <div id="anadir-campos" class="rejilla-campos"></div>
     <label>Fecha del documento <input type="date" id="anadir-fecha"></label>
     <p class="error" id="anadir-error" role="alert"></p>
     <div class="fila derecha">
       <button class="boton suave" id="anadir-cancelar" type="button">Cancelar</button>
       <button class="boton principal" id="anadir-guardar" type="button">Guardar</button>
+    </div>
+  </dialog>
+
+  <!-- Ventana: crear, cambiar o borrar un apartado propio -->
+  <dialog id="dialogo-apartado">
+    <h2 id="apartado-titulo">Nuevo apartado</h2>
+    <label class="bloque" id="apartado-nombre-zona">Nombre
+      <input type="text" id="apartado-nombre" maxlength="60" placeholder="Por ejemplo: Casa de la playa">
+    </label>
+    <label class="bloque" id="apartado-donde-zona">Dónde
+      <select id="apartado-donde"></select>
+    </label>
+    <div id="apartado-clave-zona" hidden>
+      <p id="apartado-clave-texto"></p>
+      <label class="bloque">Tu contraseña de DocuBox
+        <input type="password" id="apartado-clave" autocomplete="current-password">
+      </label>
+    </div>
+    <p class="error" id="apartado-error" role="alert"></p>
+    <div class="fila derecha">
+      <button class="boton suave" id="apartado-cancelar" type="button">Cancelar</button>
+      <button class="boton principal" id="apartado-aceptar" type="button">Crear</button>
     </div>
   </dialog>
 
@@ -192,6 +235,7 @@
     <p class="error" id="datos-ia-error"></p>
     <form id="form-datos" class="rejilla">
       <label class="doble">Proyecto <select id="d-proyecto"></select></label>
+      <div class="doble"><span class="etiqueta-ruta">Dónde va</span><div class="selector-ruta" id="d-ruta"></div></div>
       <label>Tipo <select id="d-tipo"></select></label>
       <label>Fecha <input type="date" id="d-fecha" required></label>
       <div id="d-campos" class="rejilla-campos"></div>
@@ -221,7 +265,7 @@
     <h2>Exportar sin cifrar</h2>
     <p>Crea una carpeta con tus documentos como archivos normales (PDF) y un Excel que los abre con un clic. Cualquiera puede verla sin DocuBox ni contraseña: útil para enviársela a tu gestor o para una auditoría.</p>
     <p class="nota">Esa copia no está protegida. Tus documentos de DocuBox siguen cifrados.</p>
-    <p><strong>¿Qué proyectos?</strong></p>
+    <p><strong>¿Qué quieres exportar?</strong></p>
     <div id="exportar-proyectos"></div>
     <label class="bloque">¿Qué periodo?
       <select id="exportar-periodo"></select>
@@ -264,15 +308,17 @@
 
   <!-- Ventana: proyectos, casillas del formulario y listas de opciones -->
   <dialog id="dialogo-organizar" class="ancho">
-    <h2>Proyectos, casillas y listas</h2>
+    <h2>Casillas y listas</h2>
     <p class="aviso">Los cambios se guardan solos.</p>
 
+    <div hidden>
     <h3>Proyectos o empresas</h3>
     <p class="nota">Cada documento va a uno. Tienen su propia carpeta y su propia hoja en el Excel.</p>
     <ul class="lista-editable" id="org-proyectos"></ul>
     <div class="fila nuevo">
       <input type="text" id="nuevo-proyecto" maxlength="60" placeholder="Nombre del proyecto nuevo">
       <button class="boton" type="button" id="anadir-proyecto">Añadir proyecto</button>
+    </div>
     </div>
 
     <h3>Listas de opciones</h3>

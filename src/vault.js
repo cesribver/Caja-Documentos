@@ -94,6 +94,12 @@ class Vault {
     return true;
   }
 
+  /** ¿Es la contraseña de esta caja? (para confirmar cosas delicadas, como borrar un apartado con documentos) */
+  comprobar(contrasena) {
+    if (!this.creada) return false;
+    return !!abrir(this.datos.porContrasena, String(contrasena || ''));
+  }
+
   /** Recupera el acceso con la hoja de rescate y pone una contraseña nueva. */
   rescatar(codigo, nuevaContrasena) {
     if (!this.creada) throw new Error('Todavía no hay caja');
