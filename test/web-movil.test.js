@@ -11,7 +11,7 @@ const { execFileSync } = require('child_process');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { /* sin navegador: se salta */ }
 
-test('app del móvil en internet: QR, guardar sin conexión e importar desde Proton Drive', { skip: !chromium }, async () => {
+test('app del móvil en internet: QR, guardar sin conexión e importar desde Proton Drive', { skip: !chromium, timeout: 180000 }, async () => {
   const web = fs.mkdtempSync(path.join(os.tmpdir(), 'docubox-web-'));
   execFileSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'web-movil.js'), web]);
   assert.ok(fs.existsSync(path.join(web, 'sw.js')));

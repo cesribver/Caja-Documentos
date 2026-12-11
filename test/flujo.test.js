@@ -26,7 +26,7 @@ test('formato: cifra y descifra', () => {
   assert.strictEqual(Formato.carpetaDe('2026-01-31'), '2026/T1');
 });
 
-test('flujo completo en el navegador', { skip: !chromium }, async () => {
+test('flujo completo en el navegador', { skip: !chromium, timeout: 240000 }, async () => {
   const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'caja-'));
   // Una "casa" de mentira con Proton Drive instalado (como en un Mac)
   const casa = fs.mkdtempSync(path.join(os.tmpdir(), 'casa-'));
@@ -37,8 +37,9 @@ test('flujo completo en el navegador', { skip: !chromium }, async () => {
   try {
     // ---- Ordenador: crear la caja ----
     const pc = await navegador.newPage();
+    pc.setDefaultTimeout(20000);
     const errores = [];
-    pc.on('pageerror', (e) => errores.push(e.message));
+    pc.on('pageerror', (e) => { errores.push(e.message); console.log('# error en la página:', e.message); });
     await pc.goto(s.direccionPanel);
     await pc.fill('#crear-1', 'contraseña-segura');
     await pc.fill('#crear-2', 'contraseña-segura');
