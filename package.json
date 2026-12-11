@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "dev": "node scripts/dev.js",
-    "test": "node --test test/*.test.js",
+    "test": "node --test --test-force-exit --test-timeout=240000 test/*.test.js",
     "dist": "electron-builder"
   },
   "dependencies": {
