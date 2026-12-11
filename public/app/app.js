@@ -347,7 +347,8 @@
         menu.hidden = !estaba;
       });
       envoltura.appendChild(abrir); envoltura.appendChild(menu);
-      chips.appendChild(envoltura);
+      // si ya están abiertas todas las opciones del área, no hace falta el botón
+      if (area.opciones.some(function (id) { return p.abiertas.indexOf(id) < 0; })) chips.appendChild(envoltura);
       caja.appendChild(chips);
       cont.appendChild(caja);
     });
