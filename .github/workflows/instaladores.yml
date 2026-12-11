@@ -21,7 +21,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
         env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1' }
-      - run: npx -y playwright@1 install --with-deps chromium && npm install --no-save playwright@1
+      - run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
       - run: npm test
 
   instalador:
