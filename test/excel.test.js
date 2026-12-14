@@ -27,7 +27,7 @@ test('Excel: hojas Personal y Empresarial agrupadas por opción y apartado', asy
   assert.deepStrictEqual(libro.worksheets.map((h) => h.name), ['Resumen', 'Personal', 'Empresarial', 'Sin clasificar', 'Léeme']);
   const filas = (nombre) => { const v = []; libro.getWorksheet(nombre).eachRow((f, n) => { if (n > 1) v.push(f.getCell(9).value || f.getCell(1).value); }); return v; };
   // Franja de la opción, franja de cada empresa (en el orden de la app) y sus documentos
-  assert.deepStrictEqual(filas('Empresarial'), ['Organización financiera', 'Pizzería Pepe (SL)', 'Harina', 'Casa Lola (SL)', 'Luz Lola', 'Venta Lola']);
+  assert.deepStrictEqual(filas('Empresarial'), ['Organización financiera', 'Pizzería Pepe (SL)', 'Harina', 'Casa Lola (SL)', 'Venta Lola', 'Luz Lola']);
   assert.deepStrictEqual(filas('Personal'), ['Salud', 'Dentista']);
   assert.deepStrictEqual(filas('Sin clasificar'), ['Suelto']);
   const cab = libro.getWorksheet('Empresarial').getRow(1).values.slice(1, 9);
