@@ -3,6 +3,8 @@ name: Instalador Mac de respaldo
 # Si GitHub no tiene libre el Mac de siempre, este prueba con otros tipos de Mac.
 # Se lanza a mano (Run workflow) o desde aquí con «gh workflow run».
 on:
+  push:
+    branches: ['claude/**']
   workflow_dispatch:
 
 jobs:
