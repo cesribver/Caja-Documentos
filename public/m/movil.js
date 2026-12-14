@@ -437,24 +437,47 @@
     var nodos = CAT.arbol(actual.ruta.opcion, p), padre = null;
     for (var nivel = 0; ; nivel++) {
       if (!nodos.length) {
-        if (nivel === 0) { var v = document.createElement('p'); v.className = 'nota'; v.textContent = 'Esta opción aún no tiene apartados en este proyecto. Créalos en el ordenador.'; cont.appendChild(v); }
+        if (nivel === 0) { var v = document.createElement('p'); v.className = 'nota'; v.textContent = 'Todavía no hay nada creado aquí. Créalo en el ordenador y vuelve a escanear el código.'; cont.appendChild(v); }
         break;
       }
       var conVacio = padre && padre.colgable;
       if (!actual.ruta.partes[nivel] && !conVacio) actual.ruta.partes[nivel] = nodos[0].id;
-      var sel = document.createElement('select');
-      if (conVacio) sel.appendChild(new Option('— Aquí mismo —', ''));
-      nodos.forEach(function (n) { sel.appendChild(new Option(n.nombre, n.id)); });
-      sel.value = actual.ruta.partes[nivel] || '';
-      (function (nv, s2) {
-        s2.addEventListener('change', function () {
-          actual.ruta.partes = actual.ruta.partes.slice(0, nv);
-          if (s2.value) actual.ruta.partes[nv] = s2.value;
-          pintarTipos();
+      var op = CAT.OPCIONES[actual.ruta.opcion];
+      var l = document.createElement('label');
+      l.textContent = nivel === 0 && op.bloque ? op.bloque.charAt(0).toUpperCase() + op.bloque.slice(1) : nivel === 0 ? 'Apartado' : '';
+      var esLados = nodos.every(function (n) { return n.fijo; }) && !conVacio && nodos.length > 1 && padre;
+      var nombreDe = function (n) { return nivel === 0 && n.tipo ? n.nombre + ' (' + CAT.nombreTipo(actual.ruta.opcion, n.tipo) + ')' : n.nombre; };
+      if (esLados) {
+        // Ingresos / Gastos, Inversión / Beneficio: dos botones
+        var botones = document.createElement('div'); botones.className = 'lados';
+        nodos.forEach(function (n) {
+          var b = document.createElement('button'); b.type = 'button';
+          b.className = 'tipo' + (actual.ruta.partes[nivel] === n.id ? ' ' : '');
+          b.setAttribute('aria-pressed', actual.ruta.partes[nivel] === n.id ? 'true' : 'false');
+          b.textContent = n.nombre;
+          (function (nv, id) { b.addEventListener('click', function () { actual.ruta.partes = actual.ruta.partes.slice(0, nv); actual.ruta.partes[nv] = id; pintarTipos(); }); })(nivel, n.id);
+          botones.appendChild(b);
         });
-      })(nivel, sel);
-      var l = document.createElement('label'); l.textContent = nivel === 0 ? 'Apartado' : '';
-      l.appendChild(sel); cont.appendChild(l);
+        l.appendChild(botones);
+      } else if (nodos.length === 1 && !conVacio) {
+        // un solo sitio posible: se dice, sin un desplegable que no sirve para nada
+        var t = document.createElement('span'); t.className = 'unico'; t.textContent = nombreDe(nodos[0]);
+        l.appendChild(t);
+      } else {
+        var sel = document.createElement('select');
+        if (conVacio) sel.appendChild(new Option('— Aquí mismo —', ''));
+        nodos.forEach(function (n) { sel.appendChild(new Option(nombreDe(n), n.id)); });
+        sel.value = actual.ruta.partes[nivel] || '';
+        (function (nv, s2) {
+          s2.addEventListener('change', function () {
+            actual.ruta.partes = actual.ruta.partes.slice(0, nv);
+            if (s2.value) actual.ruta.partes[nv] = s2.value;
+            pintarTipos();
+          });
+        })(nivel, sel);
+        l.appendChild(sel);
+      }
+      cont.appendChild(l);
       var elegido = nodos.filter(function (n) { return n.id === actual.ruta.partes[nivel]; })[0];
       if (!elegido) break;
       padre = elegido; nodos = elegido.hijos;

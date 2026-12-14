@@ -599,6 +599,12 @@ async function crearServidores(opciones) {
       if (!Array.isArray(p.abiertas)) { p.abiertas = []; cambio = true; }
       if (!p.arboles || typeof p.arboles !== 'object') { p.arboles = {}; cambio = true; }
     }
+    // Bloques (empresas, inversiones…): los apartados de prueba anteriores se borran una vez.
+    // Los documentos que estuvieran en ellos pasan a «Sin clasificar».
+    if (!o.estructuraBloques) {
+      for (const p of o.proyectos) p.arboles = {};
+      o.estructuraBloques = true; cambio = true;
+    }
     // Formulario más sencillo: fuera Categoría y Descripción (lo escrito se queda en los documentos).
     if (!o.camposSimplificados) {
       o.campos = o.campos.filter((c) => !Campos.QUITADAS.includes(c.clave));
@@ -965,7 +971,7 @@ async function crearServidores(opciones) {
       const op = Catalogo.OPCIONES[b.opcion];
       if (!op) return responder(res, 400, { error: 'Opción no válida' });
       if (m[2] === 'abrir') {
-        const tieneApartados = op.libre || op.fijos || (op.apartados && op.apartados.length);
+        const tieneApartados = op.libre || (op.apartados && op.apartados.length);
         if (!tieneApartados) return responder(res, 400, { error: 'Esta opción todavía no está disponible' });
         if (!p.abiertas.includes(b.opcion)) p.abiertas.push(b.opcion);
         vault.guardar(); marcarCambio();
@@ -975,14 +981,10 @@ async function crearServidores(opciones) {
       const partes = Array.isArray(b.ruta) ? b.ruta.map(String) : [];
       const vista = Catalogo.camino(Catalogo.arbol(b.opcion, p), partes);
       if (vista.length !== partes.length) return responder(res, 404, { error: 'Ese apartado ya no existe' });
-      // Dónde están guardados los apartados propios: una lista, o una por cada apartado fijo
-      let raiz, resto = partes;
-      if (op.fijos) {
-        if (!partes.length) return responder(res, 400, { error: 'Elige primero dentro de qué apartado' });
-        if (!p.arboles[b.opcion] || Array.isArray(p.arboles[b.opcion])) p.arboles[b.opcion] = {};
-        raiz = (p.arboles[b.opcion][partes[0]] = p.arboles[b.opcion][partes[0]] || []);
-        resto = partes.slice(1);
-      } else raiz = (p.arboles[b.opcion] = Array.isArray(p.arboles[b.opcion]) ? p.arboles[b.opcion] : []);
+      const raiz = (p.arboles[b.opcion] = Array.isArray(p.arboles[b.opcion]) ? p.arboles[b.opcion] : []);
+      const resto = partes;
+      // tipo del bloque (SL, Holding…; Inmobiliaria, Capital…)
+      const tipoValido = (t) => op.tipos && op.tipos.some((x) => x.id === t);
       // los mismos nodos, pero los guardados (para poder cambiarlos)
       const guardados = []; let nivel = raiz;
       for (const id of resto) { const n = nivel.find((x) => x.id === id); guardados.push(n); nivel = n.hijos = n.hijos || []; }
@@ -993,6 +995,10 @@ async function crearServidores(opciones) {
         if (padre && !padre.admiteHijos) return responder(res, 400, { error: 'No se pueden crear más niveles aquí' });
         if (nivel.some((x) => x.nombre.toLowerCase() === nombre.toLowerCase())) return responder(res, 400, { error: 'Ya hay un apartado con ese nombre' });
         const nuevo = { id: nuevoId(), nombre, hijos: [] };
+        if (!resto.length && op.tipos) {
+          if (!tipoValido(b.tipo)) return responder(res, 400, { error: 'Elige el tipo' });
+          nuevo.tipo = b.tipo;
+        }
         if (!resto.length && op.ladosPrimerNivel) nuevo.hijos = op.ladosPrimerNivel.map((l) => ({ id: l.id, nombre: l.nombre, fijo: true, hijos: [] }));
         nivel.push(nuevo);
         vault.guardar(); marcarCambio();
@@ -1001,8 +1007,12 @@ async function crearServidores(opciones) {
       const nodo = guardados[guardados.length - 1];
       if (!nodo || nodo.fijo) return responder(res, 400, { error: 'Este apartado no se puede cambiar' });
       const hermanos = guardados.length > 1 ? guardados[guardados.length - 2].hijos : raiz;
-      if (!guardados.length) return responder(res, 400, { error: 'Este apartado no se puede cambiar' });
       if (m[2] === 'apartados/renombrar') {
+        if (b.tipo !== undefined && guardados.length === 1 && op.tipos) {
+          if (!tipoValido(b.tipo)) return responder(res, 400, { error: 'Elige el tipo' });
+          nodo.tipo = b.tipo;
+          if (!nombre) { vault.guardar(); marcarCambio(); return responder(res, 200, { ok: true }); }
+        }
         if (!nombre) return responder(res, 400, { error: 'Escribe un nombre' });
         if (hermanos.some((x) => x !== nodo && x.nombre.toLowerCase() === nombre.toLowerCase())) return responder(res, 400, { error: 'Ya hay un apartado con ese nombre' });
         nodo.nombre = nombre;
@@ -1272,7 +1282,7 @@ async function crearServidores(opciones) {
 
   // Lo que el móvil necesita de cada proyecto: opciones abiertas y apartados propios.
   function proyectoParaMovil(p) {
-    const podar = (nodos) => (nodos || []).map((n) => ({ id: n.id, nombre: n.nombre, ...(n.fijo ? { fijo: true } : {}), hijos: podar(n.hijos) }));
+    const podar = (nodos) => (nodos || []).map((n) => ({ id: n.id, nombre: n.nombre, ...(n.fijo ? { fijo: true } : {}), ...(n.tipo ? { tipo: n.tipo } : {}), hijos: podar(n.hijos) }));
     const arboles = {};
     for (const k of Object.keys(p.arboles || {})) {
       const v = p.arboles[k];

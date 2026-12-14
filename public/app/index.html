@@ -116,17 +116,15 @@
       </div>
       <div id="areas" class="areas"></div>
       <section id="panel-opcion" class="panel-opcion" hidden>
-        <h3 id="panel-titulo"></h3>
-        <div class="panel-fila">
-          <span class="panel-etiqueta">Apartado</span>
-          <div id="panel-apartados" class="selector-ruta"></div>
-          <span id="panel-gestion" class="gestion">
-            <button class="boton boton-apartado" id="apartado-nuevo" type="button">+ Nuevo apartado</button>
-            <button class="boton boton-apartado" id="apartado-renombrar" type="button">Cambiar nombre</button>
-            <button class="boton boton-apartado" id="apartado-borrar" type="button">Borrar</button>
-          </span>
+        <div class="panel-cabecera">
+          <h3 id="panel-titulo"></h3>
           <button class="boton principal" id="panel-anadir" type="button">Añadir documento</button>
         </div>
+        <div class="panel-fila" id="panel-fila-fija">
+          <span class="panel-etiqueta">Apartado</span>
+          <div id="panel-apartados" class="selector-ruta"></div>
+        </div>
+        <div id="panel-bloques" class="bloques-zona"></div>
         <p class="panel-totales" id="panel-totales"></p>
       </section>
       <p class="pista" id="pista-proyecto" hidden></p>
@@ -213,8 +211,8 @@
     <label class="bloque" id="apartado-nombre-zona">Nombre
       <input type="text" id="apartado-nombre" maxlength="60" placeholder="Por ejemplo: Casa de la playa">
     </label>
-    <label class="bloque" id="apartado-donde-zona">Dónde
-      <select id="apartado-donde"></select>
+    <label class="bloque" id="apartado-tipo-zona">Tipo
+      <select id="apartado-tipo"></select>
     </label>
     <div id="apartado-clave-zona" hidden>
       <p id="apartado-clave-texto"></p>

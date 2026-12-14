@@ -12,10 +12,10 @@
  *       Organización financiera › Discos Manolo SL › Ingresos › Tienda › …
  *     (en Organización financiera cada apartado de primer nivel lleva dentro «Ingresos» y «Gastos»)
  *     Se guardan en proyecto.arboles[opcion] = [{ id, nombre, fijo?, hijos: [...] }]
- *   - fijos con apartados propios dentro:
- *       Organización empresarial › Empresas › Discos Manolo SL › …
- *       Inversiones › Inmobiliaria › Piso calle Mayor › Inversión / Beneficio
- *     Se guardan en proyecto.arboles[opcion] = { empresas: [nodos propios], holding: [...] }
+ *   - por bloques con tipo: cada bloque (empresa, inversión) tiene un tipo y se agrupan por tipo:
+ *       Organización empresarial › Casa Lola (SL) › Barcelona › …
+ *       Inversiones › Piso calle Mayor (Inmobiliaria) › Inversión / Beneficio › …
+ *     El tipo va en el bloque (nodo.tipo), no en la ruta: cambiarlo no mueve los documentos.
  *
  * Un documento guarda ruta = { opcion: 'salud', partes: ['medico'] } (ids del camino).
  */
@@ -43,10 +43,10 @@
     'educacion': { nombre: 'Educación', color: '#2F6FD6', apartados: lista(['Personal', 'Familia']) },
     'reparto': { nombre: '% Repartición de bienes', color: '#8B4FD1', apartados: lista(['Hijos', 'Familia']) },
     'donativos': { nombre: 'Donativos', color: '#D6407A', lados: lista(['Donativos ofrecidos', 'Donativos recibidos']), apartados: lista(['Fundaciones/organizaciones', 'Familia/amigos', 'Persona con necesidad', 'Becas']) },
-    'proyectos-personales': { nombre: 'Proyectos personales', color: '#A0652E', libre: true },
-    'org-financiera': { nombre: 'Organización financiera', color: '#5E8A1A', libre: true, ladosPrimerNivel: lista(['Ingresos', 'Gastos']) },
-    'org-empresarial': { nombre: 'Organización empresarial', color: '#1E5F8C', fijos: lista(['Empresas', 'Holding', 'Fundación', 'LLC', 'Trust']) },
-    'inversiones': { nombre: 'Inversiones', color: '#0E8C8C', fijos: lista(['Inmobiliaria/bienes raíces', 'Capital', 'Medios de transporte', 'Minerales', 'Tecnología', 'Commodities', 'Fiducias', 'Plataformas de alto rendimiento', 'Joyería y arte', 'Cuidado del medio']), ladosPrimerNivel: lista(['Inversión', 'Beneficio']) }
+    'proyectos-personales': { nombre: 'Proyectos personales', color: '#A0652E', libre: true, bloque: 'proyecto' },
+    'org-financiera': { nombre: 'Organización financiera', color: '#5E8A1A', libre: true, bloque: 'apartado', ladosPrimerNivel: lista(['Ingresos', 'Gastos']) },
+    'org-empresarial': { nombre: 'Organización empresarial', color: '#1E5F8C', libre: true, bloque: 'empresa', tipos: lista(['SL', 'SA', 'LLC', 'Holding', 'Fundación', 'Trust']) },
+    'inversiones': { nombre: 'Inversiones', color: '#0E8C8C', libre: true, bloque: 'inversión', tipos: lista(['Inmobiliaria/bienes raíces', 'Capital', 'Medios de transporte', 'Minerales', 'Tecnología', 'Commodities', 'Fiducias', 'Plataformas de alto rendimiento', 'Joyería y arte', 'Cuidado del medio']), ladosPrimerNivel: lista(['Inversión', 'Beneficio']) }
   };
 
   var NIVELES_PROPIOS = 3; // niveles de apartados que crea el usuario (sin contar Ingresos/Gastos)
@@ -64,30 +64,27 @@
    *   nivelPropio (1..3), admiteHijos (se pueden crear apartados dentro), hijos }
    */
   /** ¿Se pueden crear apartados propios en esta opción? */
-  function admitePropios(opcion) { var op = OPCIONES[opcion]; return !!(op && (op.libre || op.fijos)); }
+  function admitePropios(opcion) { var op = OPCIONES[opcion]; return !!(op && op.libre); }
+  function nombreTipo(opcion, tipo) {
+    var op = OPCIONES[opcion], t = op && op.tipos && op.tipos.filter(function (x) { return x.id === tipo; })[0];
+    return t ? t.nombre : '';
+  }
 
   function arbol(opcion, proyecto) {
     var op = OPCIONES[opcion];
     if (!op) return [];
-    if (!op.libre && !op.fijos) {
+    if (!op.libre) {
       if (op.lados) return op.lados.map(function (l) { return copiaFija(l, false, op.apartados.map(function (a) { return copiaFija(a, true); })); });
       return op.apartados.map(function (a) { return copiaFija(a, true); });
     }
-    var guardado = (proyecto && proyecto.arboles && proyecto.arboles[opcion]) || (op.fijos ? {} : []);
+    var guardado = (proyecto && proyecto.arboles && proyecto.arboles[opcion]) || [];
     var convertir = function (nodos, nivel) {
       return nodos.map(function (n) {
         if (n.fijo) return { id: n.id, nombre: n.nombre, fijo: true, colgable: true, propio: false, nivelPropio: nivel - 1, admiteHijos: nivel <= NIVELES_PROPIOS, hijos: convertir(n.hijos || [], nivel) };
         var conLados = op.ladosPrimerNivel && nivel === 1;
-        return { id: n.id, nombre: n.nombre, fijo: false, colgable: !conLados, propio: true, nivelPropio: nivel, admiteHijos: !conLados && nivel < NIVELES_PROPIOS, hijos: convertir(n.hijos || [], nivel + 1) };
+        return { id: n.id, nombre: n.nombre, tipo: nivel === 1 ? n.tipo : undefined, fijo: false, colgable: !conLados, propio: true, nivelPropio: nivel, admiteHijos: !conLados && nivel < NIVELES_PROPIOS, hijos: convertir(n.hijos || [], nivel + 1) };
       });
     };
-    if (op.fijos) {
-      // apartados fijos y, dentro de cada uno, los propios
-      var mapa = Array.isArray(guardado) ? {} : guardado;
-      return op.fijos.map(function (f) {
-        return { id: f.id, nombre: f.nombre, fijo: true, colgable: !op.ladosPrimerNivel, propio: false, nivelPropio: 0, admiteHijos: true, hijos: convertir(mapa[f.id] || [], 1) };
-      });
-    }
     return convertir(Array.isArray(guardado) ? guardado : [], 1);
   }
 
@@ -115,7 +112,9 @@
   function nombres(proyecto, ruta) {
     if (!ruta || !OPCIONES[ruta.opcion]) return [];
     var c = camino(arbol(ruta.opcion, proyecto), ruta.partes);
-    return [OPCIONES[ruta.opcion].nombre].concat(c.map(function (n) { return n.nombre; }));
+    return [OPCIONES[ruta.opcion].nombre].concat(c.map(function (n, i) {
+      return i === 0 && n.tipo ? n.nombre + ' (' + nombreTipo(ruta.opcion, n.tipo) + ')' : n.nombre;
+    }));
   }
 
   /** ¿Está el documento (ruta) dentro de esta opción y camino? */
@@ -125,5 +124,5 @@
     return true;
   }
 
-  return { AREAS: AREAS, OPCIONES: OPCIONES, NIVELES_PROPIOS: NIVELES_PROPIOS, areaDe: areaDe, admitePropios: admitePropios, arbol: arbol, camino: camino, rutaValida: rutaValida, nombres: nombres, dentroDe: dentroDe };
+  return { AREAS: AREAS, OPCIONES: OPCIONES, NIVELES_PROPIOS: NIVELES_PROPIOS, areaDe: areaDe, admitePropios: admitePropios, nombreTipo: nombreTipo, arbol: arbol, camino: camino, rutaValida: rutaValida, nombres: nombres, dentroDe: dentroDe };
 });

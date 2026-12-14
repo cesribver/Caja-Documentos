@@ -14,11 +14,14 @@ test('catálogo: áreas, apartados fijos, lados y apartados propios', () => {
   assert.ok(C.rutaValida({}, { opcion: 'salud', partes: ['medico'] }));
   assert.strictEqual(C.rutaValida({}, { opcion: 'salud', partes: [] }), null, 'hace falta el apartado');
   assert.strictEqual(C.rutaValida({}, { opcion: 'donativos', partes: ['donativos-ofrecidos'] }), null, 'falta el apartado dentro del lado');
-  assert.ok(C.rutaValida({}, { opcion: 'org-empresarial', partes: ['holding'] }));
-  assert.strictEqual(C.rutaValida({}, { opcion: 'inversiones', partes: ['capital'] }), null, 'en Inversiones hace falta la inversión y el lado');
-  const p = { arboles: { inversiones: { capital: [{ id: 'f', nombre: 'Fondo A', hijos: [{ id: 'inversion', nombre: 'Inversión', fijo: true, hijos: [] }, { id: 'beneficio', nombre: 'Beneficio', fijo: true, hijos: [] }] }] } } };
-  assert.deepStrictEqual(C.nombres(p, { opcion: 'inversiones', partes: ['capital', 'f', 'beneficio'] }), ['Inversiones', 'Capital', 'Fondo A', 'Beneficio']);
-  assert.ok(C.rutaValida(p, { opcion: 'inversiones', partes: ['capital', 'f', 'beneficio'] }));
+  const p = { arboles: {
+    inversiones: [{ id: 'f', nombre: 'Fondo A', tipo: 'capital', hijos: [{ id: 'inversion', nombre: 'Inversión', fijo: true, hijos: [] }, { id: 'beneficio', nombre: 'Beneficio', fijo: true, hijos: [] }] }],
+    'org-empresarial': [{ id: 'e', nombre: 'Casa Lola', tipo: 'sl', hijos: [] }] } };
+  assert.strictEqual(C.rutaValida(p, { opcion: 'inversiones', partes: ['f'] }), null, 'en Inversiones hace falta Inversión o Beneficio');
+  assert.deepStrictEqual(C.nombres(p, { opcion: 'inversiones', partes: ['f', 'beneficio'] }), ['Inversiones', 'Fondo A (Capital)', 'Beneficio']);
+  assert.ok(C.rutaValida(p, { opcion: 'inversiones', partes: ['f', 'beneficio'] }));
+  assert.ok(C.rutaValida(p, { opcion: 'org-empresarial', partes: ['e'] }), 'los documentos pueden ir en la empresa');
+  assert.deepStrictEqual(C.nombres(p, { opcion: 'org-empresarial', partes: ['e'] }), ['Organización empresarial', 'Casa Lola (SL)']);
 });
 
 test('API: abrir opciones, crear apartados propios y borrar con contraseña', async () => {
@@ -54,13 +57,20 @@ test('API: abrir opciones, crear apartados propios y borrar con contraseña', as
     const n3 = await (await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'proyectos-personales', ruta: n2.ruta, nombre: 'Reforma' })).json();
     const n4 = await (await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'proyectos-personales', ruta: n3.ruta, nombre: 'Cocina' })).json();
     assert.strictEqual((await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'proyectos-personales', ruta: n4.ruta, nombre: 'Más' })).status, 400);
-    // Organización empresarial: tus empresas dentro de Empresas / Holding…
-    assert.strictEqual((await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'org-empresarial', nombre: 'Sin sitio' })).status, 400);
-    const emp = await (await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'org-empresarial', ruta: ['empresas'], nombre: 'Discos Manolo SL' })).json();
-    assert.deepStrictEqual(emp.ruta, ['empresas', emp.id]);
+    // Organización empresarial: cada empresa es un bloque con su tipo (SL, Holding…)
+    assert.strictEqual((await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'org-empresarial', nombre: 'Sin tipo' })).status, 400, 'hace falta el tipo');
+    const emp = await (await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'org-empresarial', nombre: 'Casa Lola', tipo: 'sl' })).json();
+    const pizz = await (await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'org-empresarial', nombre: 'Pizzería Pepe', tipo: 'sl' })).json();
+    await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'org-empresarial', ruta: emp.ruta, nombre: 'Barcelona' });
+    let empresas = (await org()).proyectos[0].arboles['org-empresarial'];
+    assert.deepStrictEqual(empresas.map((e) => [e.nombre, e.tipo, e.hijos.length]), [['Casa Lola', 'sl', 1], ['Pizzería Pepe', 'sl', 0]], 'cada empresa por separado');
+    // cambiar el tipo
+    assert.strictEqual((await post('/api/proyectos/' + p.id + '/apartados/renombrar', { opcion: 'org-empresarial', ruta: pizz.ruta, nombre: 'Pizzería Pepe', tipo: 'holding' })).status, 200);
+    empresas = (await org()).proyectos[0].arboles['org-empresarial'];
+    assert.strictEqual(empresas[1].tipo, 'holding');
     // Inversiones: cada inversión trae Inversión y Beneficio dentro
-    const fondo = await (await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'inversiones', ruta: ['capital'], nombre: 'Fondo A' })).json();
-    const arbInv = (await org()).proyectos[0].arboles.inversiones.capital;
+    const fondo = await (await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'inversiones', nombre: 'Fondo A', tipo: 'capital' })).json();
+    const arbInv = (await org()).proyectos[0].arboles.inversiones;
     assert.deepStrictEqual(arbInv[0].hijos.map((h) => h.nombre), ['Inversión', 'Beneficio']);
     assert.ok(C.rutaValida((await org()).proyectos[0], { opcion: 'inversiones', partes: [...fondo.ruta, 'beneficio'] }));
     // cambiar el nombre

@@ -305,3 +305,32 @@ dialog::backdrop { background: rgba(31,42,55,.35); backdrop-filter: blur(2px); }
 #apartado-borrar { color: var(--rojo); }
 .panel-totales { margin: .9rem 0 0; color: var(--suave); font-size: .95rem; font-variant-numeric: tabular-nums; }
 .panel-totales:empty { display: none; }
+
+/* ===================== Bloques (empresas, inversiones, apartados propios) ===================== */
+.panel-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .9rem; }
+.panel-cabecera h3 { margin: 0; }
+.bloques-zona { display: flex; flex-direction: column; gap: 1.1rem; }
+.grupo-tipo h4 { margin: 0 0 .55rem; font-size: .8rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--c); }
+.bloques-fila { display: flex; flex-wrap: wrap; gap: .8rem; align-items: stretch; }
+.bloque-tarjeta { min-width: 250px; max-width: 420px; flex: 0 1 auto; background: #fff; border: 1px solid var(--linea); border-radius: 16px; padding: .85rem 1rem 1rem; transition: border-color .15s, box-shadow .15s; }
+.bloque-tarjeta.elegida { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 6px 20px rgba(31,42,55,.07); }
+.bloque-cab { display: flex; align-items: baseline; justify-content: space-between; gap: .8rem; }
+.bloque-nombre { background: none; border: 0; padding: 0; font: inherit; font-size: 1.08rem; font-weight: 600; color: var(--tinta); cursor: pointer; text-align: left; }
+.bloque-nombre:hover { color: var(--c); }
+.acciones-pequenas { display: inline-flex; gap: .55rem; font-size: .78rem; color: var(--suave); white-space: nowrap; }
+.acciones-pequenas.sub { display: flex; margin: .45rem 0 0; }
+.enlace-pequeno { background: none; border: 0; padding: 0; font: inherit; font-size: .78rem; color: var(--suave); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.enlace-pequeno:hover { color: var(--tinta); }
+.enlace-pequeno.peligro:hover { color: var(--rojo); }
+.bloque-resumen { margin-top: .5rem; font-size: .85rem; color: var(--suave); }
+.chips-apartados { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .7rem; padding-top: .7rem; border-top: 1px dashed var(--linea); }
+.apartado-chip { background: #F6F4EF; border: 1px solid var(--linea); border-radius: 999px; padding: .32rem .75rem; font: inherit; font-size: .88rem; font-weight: 500; color: var(--tinta); cursor: pointer; }
+.apartado-chip:hover { border-color: #cfc8b9; }
+.apartado-chip.elegida { background: var(--c); border-color: var(--c); color: #fff; }
+.chips-apartados.lados .apartado-chip { border-radius: 10px; padding: .4rem .95rem; }
+.apartado-mas { width: 2rem; height: 2rem; border-radius: 999px; border: 1px dashed #b9b2a3; background: transparent; font: inherit; font-size: 1.1rem; line-height: 1; color: var(--suave); cursor: pointer; }
+.apartado-mas:hover { color: var(--tinta); border-color: var(--tinta); }
+.bloque-mas { width: 120px; min-height: 96px; border: 1.5px dashed #b9b2a3; border-radius: 16px; background: rgba(255,255,255,.55); font: inherit; font-size: 2.2rem; font-weight: 300; color: var(--suave); cursor: pointer; align-self: stretch; }
+.bloques-zona > .bloque-mas { width: 100%; min-height: 64px; }
+.bloque-mas:hover { color: var(--c); border-color: var(--c); background: #fff; }
+.selector-ruta .unico { padding: .6rem .8rem; border: 1px solid var(--linea); border-radius: 10px; background: #FBFAF7; font-weight: 500; }
