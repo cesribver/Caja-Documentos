@@ -150,7 +150,9 @@ function fechaHoy() {
 function limpiarDatos(d, origen, camposCaja) {
   const fecha = /^\d{4}-\d{2}-\d{2}$/.test(d.fecha) ? d.fecha : fechaHoy();
   // Tipo y sitio de acuerdo: lo de «Documentación» es Documentación (y al revés)
-  const sitio = Catalogo.encajar(null, limpiarRuta(d.ruta), Formato.TIPOS[d.tipo] ? d.tipo : 'otro');
+  // (al llegar un documento manda el sitio: si va en una «Documentación», es Documentación)
+  const rutaLimpia = limpiarRuta(d.ruta);
+  const sitio = Catalogo.encajar(null, rutaLimpia, Catalogo.esDoc(rutaLimpia) ? Catalogo.TIPO_DOC : Formato.TIPOS[d.tipo] ? d.tipo : 'otro');
   return {
     nombre: String(d.nombre || 'Documento').slice(0, 120),
     tipo: sitio.tipo,
