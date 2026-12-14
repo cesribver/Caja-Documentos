@@ -231,7 +231,7 @@ test('flujo completo en el navegador', { skip: !chromium, timeout: 240000 }, asy
     assert.strictEqual(fs.readdirSync(luzCaja[0].replace(/\.caja$/, '.adjuntos')).length, 1);
     assert.match(await pc.textContent('#lista'), /Eléctrica del Sur/);
 
-    // ---- Excel: una hoja «Documentos» y un resumen ----
+    // ---- Excel: como la app (Personal, Empresarial, Sin clasificar) y un resumen ----
     const ExcelJS = require('exceljs');
     const rutaExcel = path.join(carpeta, 'Resumen de documentos.xlsx');
     const leerExcel = async () => { const l = new ExcelJS.Workbook(); await l.xlsx.readFile(rutaExcel); return l; };
@@ -241,14 +241,14 @@ test('flujo completo en el navegador', { skip: !chromium, timeout: 240000 }, asy
       await new Promise((ok) => setTimeout(ok, 250));
       if (!fs.existsSync(rutaExcel)) continue;
       const l = await leerExcel().catch(() => null);
-      const hoja = l && l.getWorksheet('Documentos');
+      const hoja = l && l.getWorksheet('Sin clasificar');
       if (hoja && hoja.rowCount === 4 && filaDe(hoja, 'Eléctrica del Sur')) { libro = l; break; }
     }
-    assert.ok(libro, 'el Excel debe tener la hoja «Documentos» con el recibo de la luz');
-    assert.deepStrictEqual(libro.worksheets.map((h) => h.name), ['Resumen', 'Documentos', 'Léeme']);
-    const hojaDocs = libro.getWorksheet('Documentos');
+    assert.ok(libro, 'el Excel debe tener la hoja «Sin clasificar» con el recibo de la luz');
+    assert.deepStrictEqual(libro.worksheets.map((h) => h.name), ['Resumen', 'Personal', 'Empresarial', 'Sin clasificar', 'Léeme']);
+    const hojaDocs = libro.getWorksheet('Sin clasificar');
     const cabeceras = hojaDocs.getRow(1).values.slice(1);
-    assert.deepStrictEqual(cabeceras.slice(5, 8), ['Área', 'Opción', 'Apartado']);
+    assert.deepStrictEqual(cabeceras.slice(5, 8), ['Opción', 'Apartado', 'Subapartado']);
     assert.deepStrictEqual(cabeceras.slice(8, 18), ['Proveedor', 'Concepto', 'Nº de factura', 'Método de pago', 'Importe sin IVA', 'IVA (%)', 'Importe total', 'Notas', 'Datos', 'Otros documentos']);
     const luz = filaDe(hojaDocs, 'Eléctrica del Sur');
     assert.deepStrictEqual([luz[9], luz[13], luz[14], luz[15], luz[16], luz[18]], ['Eléctrica del Sur', 45.79, 21, 55.4, 'Recibo de la luz', 1]);
@@ -276,7 +276,7 @@ test('flujo completo en el navegador', { skip: !chromium, timeout: 240000 }, asy
     assert.ok(exp.documentos >= 2, JSON.stringify(exp));
     const libroExp = new ExcelJS.Workbook(); await libroExp.xlsx.readFile(path.join(exp.carpeta, 'Resumen de documentos.xlsx'));
     let enlaceExp = null;
-    libroExp.getWorksheet('Documentos').eachRow((f) => { if (f.getCell(9).value === 'Ferretería López') enlaceExp = f.getCell(1).value; });
+    libroExp.getWorksheet('Sin clasificar').eachRow((f) => { if (f.getCell(9).value === 'Ferretería López') enlaceExp = f.getCell(1).value; });
     const archivoExp = path.join(exp.carpeta, ...decodeURIComponent(enlaceExp.hyperlink).split('/'));
     assert.ok(fs.existsSync(archivoExp), 'el enlace del Excel exportado apunta al PDF: ' + enlaceExp.hyperlink);
     assert.strictEqual(fs.readFileSync(archivoExp).subarray(0, 4).toString(), '%PDF', 'el PDF no está cifrado');
@@ -288,8 +288,8 @@ test('flujo completo en el navegador', { skip: !chromium, timeout: 240000 }, asy
     assert.match(ficha, /Visa BBVA/);
     const textoResumen = [];
     libro.getWorksheet('Resumen').eachRow((f) => textoResumen.push(f.values.slice(1).join('|')));
-    assert.ok(textoResumen.some((t) => t.startsWith('Visa BBVA|||1|0|0|121')), textoResumen.join('\n'));
-    assert.ok(textoResumen.some((t) => t.startsWith('Documentos|2026|3.º (jul-sep)|1|45.79|9.61|55.4')), textoResumen.join('\n'));
+    assert.ok(textoResumen.some((t) => t.startsWith('Visa BBVA||1|0|0|121')), textoResumen.join('\n'));
+    assert.ok(textoResumen.some((t) => t.startsWith('2026|3.º (jul-sep)|1|45.79|9.61|55.4')), textoResumen.join('\n'));
 
     // ---- Copia del Excel en Proton Drive ----
     await pc.click('#boton-copia-excel');
