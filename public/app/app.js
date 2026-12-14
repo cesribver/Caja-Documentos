@@ -381,15 +381,10 @@
     panel.className = 'panel-opcion area-' + area.id;
     panel.style.setProperty('--c', op.color);
     $('panel-titulo').textContent = op.nombre;
-    var libre = CAT.admitePropios(estado.sel.opcion);
-    $('panel-fila-fija').hidden = libre;
-    $('panel-bloques').hidden = !libre;
-    if (libre) { pintarBloques(); return; }
-    panelSelector = selectorRuta($('panel-apartados'), {
-      proyectoId: function () { return estado.vista; }, ruta: estado.sel, modo: 'ver',
-      alCambiar: function (r) { estado.sel = r; pintarDocsProyecto(); }
-    });
-    estado.sel = panelSelector.valor();
+    // Todas las opciones igual: tarjetas. Las de apartados fijos no tienen + (no se añade nada).
+    $('panel-fila-fija').hidden = true;
+    $('panel-bloques').hidden = false;
+    pintarBloques();
   }
 
   // ----- Bloques: empresas, inversiones, apartados de Organización financiera, proyectos personales -----
@@ -407,6 +402,7 @@
     var zona = $('panel-bloques'); zona.textContent = '';
     var p = proyectoPorId(estado.vista), opcion = estado.sel.opcion, op = CAT.OPCIONES[opcion];
     var nodos = CAT.arbol(opcion, p);
+    var propios = CAT.admitePropios(opcion);
     var fila = function (lista, extra) {
       var f = document.createElement('div'); f.className = 'bloques-fila';
       lista.forEach(function (n) { f.appendChild(tarjeta(n)); });
@@ -426,8 +422,10 @@
       var sinTipo = nodos.filter(function (n) { return !op.tipos.some(function (t) { return t.id === n.tipo; }); });
       if (sinTipo.length) zona.appendChild(fila(sinTipo));
       zona.appendChild(masGrande(nodos.length ? 'Añadir otro tipo' : 'Añadir la primera ' + op.bloque, function () { abrirApartado('nuevo', [], null); }));
-    } else {
+    } else if (propios) {
       zona.appendChild(fila(nodos, masGrande('Añadir ' + (op.bloque === 'apartado' ? 'un apartado' : 'un ' + op.bloque), function () { abrirApartado('nuevo', [], null); })));
+    } else {
+      zona.appendChild(fila(nodos)); // apartados fijos (Salud › Médico, Dental…)
     }
     if (!nodos.length) {
       var v = document.createElement('p'); v.className = 'pista';
@@ -438,16 +436,21 @@
   function tarjeta(n) {
     var opcion = estado.sel.opcion;
     var t = document.createElement('div');
-    t.className = 'bloque-tarjeta' + (estado.sel.partes[0] === n.id ? ' elegida' : '');
+    t.className = 'bloque-tarjeta' + (n.propio ? '' : ' fija') + (estado.sel.partes[0] === n.id ? ' elegida' : '');
     var cab = document.createElement('div'); cab.className = 'bloque-cab';
     var nombre = document.createElement('button'); nombre.type = 'button'; nombre.className = 'bloque-nombre';
     nombre.textContent = n.nombre;
     nombre.addEventListener('click', function () { elegir([n.id]); });
     cab.appendChild(nombre);
-    var acc = document.createElement('span'); acc.className = 'acciones-pequenas';
-    acc.appendChild(enlacePequeno('cambiar', function () { abrirApartado('renombrar', [n.id], n.tipo || null); }));
-    acc.appendChild(enlacePequeno('borrar', function () { abrirApartado('borrar', [n.id]); }, true));
-    cab.appendChild(acc);
+    if (n.propio) {
+      var acc = document.createElement('span'); acc.className = 'acciones-pequenas';
+      acc.appendChild(enlacePequeno('cambiar', function () { abrirApartado('renombrar', [n.id], n.tipo || null); }));
+      acc.appendChild(enlacePequeno('borrar', function () { abrirApartado('borrar', [n.id]); }, true));
+      cab.appendChild(acc);
+    } else {
+      // tarjeta fija: toda ella se pulsa
+      t.addEventListener('click', function (e) { if (e.target === t) elegir([n.id]); });
+    }
     t.appendChild(cab);
     // filas de apartados dentro del bloque (chips), con un + pequeño
     var nivel = function (padre, ruta) {

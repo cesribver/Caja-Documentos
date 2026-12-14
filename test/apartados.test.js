@@ -45,7 +45,7 @@ test('API: abrir opciones, crear apartados propios y borrar con contraseña', as
     assert.strictEqual((await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'salud', nombre: 'Otro' })).status, 400);
 
     // Organización financiera: un apartado propio trae Ingresos y Gastos dentro
-    const discos = await (await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'org-financiera', nombre: 'Discos Manolo SL' })).json();
+    const discos = await (await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'org-financiera', nombre: 'Discos Manolo SL', tipo: 'sl' })).json();
     const arbol = (await org()).proyectos[0].arboles['org-financiera'];
     assert.deepStrictEqual(arbol[0].hijos.map((h) => h.nombre), ['Ingresos', 'Gastos']);
     const tienda = await (await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'org-financiera', ruta: [discos.id, 'ingresos'], nombre: 'Tienda' })).json();

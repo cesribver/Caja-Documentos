@@ -44,7 +44,7 @@
     'reparto': { nombre: '% Repartición de bienes', color: '#8B4FD1', apartados: lista(['Hijos', 'Familia']) },
     'donativos': { nombre: 'Donativos', color: '#D6407A', lados: lista(['Donativos ofrecidos', 'Donativos recibidos']), apartados: lista(['Fundaciones/organizaciones', 'Familia/amigos', 'Persona con necesidad', 'Becas']) },
     'proyectos-personales': { nombre: 'Proyectos personales', color: '#A0652E', libre: true, bloque: 'proyecto' },
-    'org-financiera': { nombre: 'Organización financiera', color: '#5E8A1A', libre: true, bloque: 'apartado', ladosPrimerNivel: lista(['Ingresos', 'Gastos']) },
+    'org-financiera': { nombre: 'Organización financiera', color: '#5E8A1A', libre: true, bloque: 'empresa', tipos: lista(['SL', 'SA', 'LLC', 'Holding', 'Fundación', 'Trust']), ladosPrimerNivel: lista(['Ingresos', 'Gastos']) },
     'org-empresarial': { nombre: 'Organización empresarial', color: '#1E5F8C', libre: true, bloque: 'empresa', tipos: lista(['SL', 'SA', 'LLC', 'Holding', 'Fundación', 'Trust']) },
     'inversiones': { nombre: 'Inversiones', color: '#0E8C8C', libre: true, bloque: 'inversión', tipos: lista(['Inmobiliaria/bienes raíces', 'Capital', 'Medios de transporte', 'Minerales', 'Tecnología', 'Commodities', 'Fiducias', 'Plataformas de alto rendimiento', 'Joyería y arte', 'Cuidado del medio']), ladosPrimerNivel: lista(['Inversión', 'Beneficio']) }
   };

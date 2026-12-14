@@ -334,3 +334,5 @@ dialog::backdrop { background: rgba(31,42,55,.35); backdrop-filter: blur(2px); }
 .bloques-zona > .bloque-mas { width: 100%; min-height: 64px; }
 .bloque-mas:hover { color: var(--c); border-color: var(--c); background: #fff; }
 .selector-ruta .unico { padding: .6rem .8rem; border: 1px solid var(--linea); border-radius: 10px; background: #FBFAF7; font-weight: 500; }
+.bloque-tarjeta.fija { min-width: 170px; cursor: pointer; }
+.bloque-tarjeta.fija .bloque-nombre { width: 100%; }
