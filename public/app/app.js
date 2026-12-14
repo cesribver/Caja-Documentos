@@ -448,7 +448,7 @@
   function tarjeta(n) {
     var opcion = estado.sel.opcion;
     var t = document.createElement('div');
-    t.className = 'bloque-tarjeta' + (n.propio ? '' : ' fija') + (n.documentacion ? ' doc' : '') + (estado.sel.partes[0] === n.id ? ' elegida' : '');
+    t.className = 'bloque-tarjeta' + (n.propio ? '' : ' fija') + (n.documentacion ? ' documentacion' : '') + (estado.sel.partes[0] === n.id ? ' elegida' : '');
     var cab = document.createElement('div'); cab.className = 'bloque-cab';
     var nombre = document.createElement('button'); nombre.type = 'button'; nombre.className = 'bloque-nombre';
     nombre.textContent = n.nombre;
@@ -473,7 +473,7 @@
       var chip = function (h) {
         var r = ruta.concat(h.id);
         var b = document.createElement('button'); b.type = 'button';
-        b.className = 'apartado-chip' + (h.documentacion ? ' doc' : '') + (igualHasta(r) ? ' elegida' : '');
+        b.className = 'apartado-chip' + (h.documentacion ? ' documentacion' : '') + (igualHasta(r) ? ' elegida' : '');
         b.textContent = h.nombre;
         b.addEventListener('click', function () { elegir(r); });
         f.appendChild(b);

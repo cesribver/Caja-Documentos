@@ -54,7 +54,7 @@ form .boton.principal, #rescate-continuar { width: 100%; margin-top: .6rem; padd
 .total { color: var(--suave); margin-left: auto; }
 .trimestre { margin-top: 1.4rem; }
 .trimestre h2 { border-bottom: 2px solid var(--borde); padding-bottom: .3rem; margin-bottom: .4rem; }
-.doc { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) 7rem 8.5rem auto auto auto; gap: .7rem; align-items: center; background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: .55rem .8rem; margin: .45rem 0; }
+.doc { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) 7rem 10rem auto auto auto; gap: .7rem; align-items: center; background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: .55rem .8rem; margin: .45rem 0; }
 .doc .fecha { color: var(--suave); font-variant-numeric: tabular-nums; }
 .doc .nombre { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc select.tipo { margin: 0; padding: .4rem .5rem; font-size: .95rem; }
@@ -338,11 +338,11 @@ dialog::backdrop { background: rgba(31,42,55,.35); backdrop-filter: blur(2px); }
 .bloque-tarjeta.fija .bloque-nombre { width: 100%; }
 
 /* ===================== Documentación (lo que no es un gasto) ===================== */
-.bloque-tarjeta.doc { background: #FBFAF7; border-style: dashed; }
-.bloque-tarjeta.doc .bloque-nombre::before { content: '📁 '; }
-.bloque-tarjeta.doc.elegida { border-style: solid; background: #fff; }
-.apartado-chip.doc { background: transparent; border-style: dashed; }
-.apartado-chip.doc::before { content: '📁 '; }
-.apartado-chip.doc.elegida { border-style: solid; }
+.bloque-tarjeta.documentacion { background: #FBFAF7; border-style: dashed; }
+.bloque-tarjeta.documentacion .bloque-nombre::before { content: '📁 '; }
+.bloque-tarjeta.documentacion.elegida { border-style: solid; background: #fff; }
+.apartado-chip.documentacion { background: transparent; border-style: dashed; }
+.apartado-chip.documentacion::before { content: '📁 '; }
+.apartado-chip.documentacion.elegida { border-style: solid; background: var(--c); border-color: var(--c); color: #fff; }
 .doc.es-doc { background: #FBFAF7; }
 .doc.es-doc .nombre::before { content: '📁 '; }
