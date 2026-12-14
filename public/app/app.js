@@ -482,12 +482,7 @@
         nivel(elegido, ruta.concat(elegido.id));
       }
     };
-    if (estado.sel.partes[0] === n.id || n.hijos.some(function (h) { return h.fijo; })) nivel(n, [n.id]);
-    else if (n.hijos.length) {
-      var res = document.createElement('div'); res.className = 'bloque-resumen';
-      res.textContent = n.hijos.map(function (h) { return h.nombre; }).join(' · ');
-      t.appendChild(res);
-    }
+    nivel(n, [n.id]); // siempre se ven sus apartados y el + para añadir; lo de dentro, al elegir
     return t;
   }
   document.addEventListener('click', function () {
