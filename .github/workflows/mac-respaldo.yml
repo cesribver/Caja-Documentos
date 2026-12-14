@@ -1,0 +1,43 @@
+name: Instalador Mac de respaldo
+
+# Si GitHub no tiene libre el Mac de siempre, este prueba con otros tipos de Mac.
+# Se lanza a mano (Run workflow) o desde aquí con «gh workflow run».
+on:
+  workflow_dispatch:
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-26]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Probar la lectura rápida con el lector de texto del sistema
+        run: node test/ocr-sistema.js
+      - name: Crear instalador (sin firmar)
+        run: npx electron-builder --publish never --mac --x64 --arm64
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          # Firma ad-hoc (sin certificado ni secretos): también en las propuestas de cambios.
+          CSC_FOR_PULL_REQUEST: 'true'
+      - name: Comprobar la firma del Mac
+        run: |
+          for app in dist/mac*/*.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign -dv "$app" 2>&1 | grep -E 'Signature=adhoc|Identifier'
+          done
+      - name: Abrir el programa y pulsar un enlace «Ver» del Excel
+        run: node test/arranque.js
+        timeout-minutes: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DocuBox-macOS-${{ matrix.os }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
+          if-no-files-found: error
