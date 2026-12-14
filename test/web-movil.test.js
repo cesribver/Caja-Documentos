@@ -69,6 +69,15 @@ test('app del móvil en internet: QR, guardar sin conexión e importar desde Pro
     await movil.fill('label:has(#c-pago) .fila-nueva input', 'Tarjeta Revolut');
     await movil.click('label:has(#c-pago) .fila-nueva button');
     assert.strictEqual(await movil.$eval('#c-pago', (x) => x.selectedOptions[0].textContent), 'Tarjeta Revolut');
+    // ¿Dónde va? Una empresa nueva creada en el móvil, en Organización financiera › Ingresos
+    await movil.click('#ruta-areas .area-empresarial .chip.mas');
+    await movil.click('#ruta-areas .chip:has-text("Organización financiera")');
+    await movil.click('.nuevo-ruta');
+    await movil.fill('.form-nuevo input', 'Gasolinera Sol SL');
+    await movil.selectOption('.form-nuevo select', 'sl');
+    await movil.click('.form-nuevo .crear');
+    await movil.waitForSelector('.selector-ruta .lados');
+    assert.strictEqual(await movil.textContent('.selector-ruta .lados [aria-pressed="true"]'), 'Ingresos');
     await movil.click('#guardar');
     await movil.waitForSelector('#vista-inicio:not([hidden])');
     await movil.waitForSelector('#envios li .enviar-proton');
@@ -95,6 +104,11 @@ test('app del móvil en internet: QR, guardar sin conexión e importar desde Pro
     const revolut = pagos.find((p) => p.nombre === 'Tarjeta Revolut');
     assert.ok(revolut, 'la opción nueva del móvil se añade a la lista del ordenador');
     assert.strictEqual(docs[0].campos.pago, revolut.id);
+    // la empresa creada en el móvil existe ahora en el ordenador, con su tipo, y el documento está dentro
+    const fin = estado.organizacion.proyectos[0].arboles['org-financiera'];
+    assert.deepStrictEqual(fin.map((e) => [e.nombre, e.tipo]), [['Gasolinera Sol SL', 'sl']]);
+    assert.deepStrictEqual(docs[0].ruta, { opcion: 'org-financiera', partes: [fin[0].id, 'ingresos'] });
+    assert.ok(estado.organizacion.proyectos[0].abiertas.includes('org-financiera'));
     assert.deepStrictEqual(errores, []);
   } finally {
     await navegador.close();

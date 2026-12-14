@@ -258,6 +258,31 @@ async function crearServidores(opciones) {
     const vistas = new Set();
     return lista.filter((d) => { try { return !vistas.has(d) && vistas.add(d) && fs.statSync(d).isDirectory(); } catch { return false; } });
   }
+  function rutaDesdeMovil(ruta, nombres) {
+    const op = Catalogo.OPCIONES[ruta && ruta.opcion];
+    if (!op || !op.libre) return null;
+    const p = principal();
+    if (!Array.isArray(p.arboles[ruta.opcion])) p.arboles[ruta.opcion] = [];
+    let lista = p.arboles[ruta.opcion], cambio = false;
+    const partes = [];
+    for (const [i, seg] of nombres.slice(0, 8).entries()) {
+      const nombre = String((seg && seg.nombre) || '').trim().slice(0, 60);
+      if (!nombre) return null;
+      let n = lista.find((x) => x.id === seg.id) || lista.find((x) => x.nombre.toLowerCase() === nombre.toLowerCase());
+      if (!n) {
+        if (seg.fijo || i >= 6) return null; // Ingresos/Gastos… existen siempre
+        n = { id: nuevoId(), nombre, hijos: [] };
+        if (i === 0 && op.tipos) n.tipo = op.tipos.some((t) => t.id === seg.tipo) ? seg.tipo : op.tipos[0].id;
+        if (i === 0 && op.ladosPrimerNivel) n.hijos = op.ladosPrimerNivel.map((l) => ({ id: l.id, nombre: l.nombre, fijo: true, hijos: [] }));
+        lista.push(n); cambio = true;
+      }
+      partes.push(n.id);
+      lista = n.hijos = n.hijos || [];
+    }
+    if (cambio) vault.guardar();
+    return { opcion: ruta.opcion, partes };
+  }
+
   function datosDelPdf(bytes) {
     const m = /\/Subject\s*\(DocuBox:([A-Za-z0-9_-]+)\)/g;
     const texto = Buffer.from(bytes).toString('latin1');
@@ -300,6 +325,9 @@ async function crearServidores(opciones) {
         const meta = datosDelPdf(bytes);
         if (!meta || meta.v !== 1 || !/^[a-f0-9]{24,40}$/.test(String(meta.id))) continue; // no es de DocuBox
         if (!rutaDe(meta.id)) {
+          // Empresas, inversiones o apartados creados en el móvil: se crean aquí (o se usan los que ya
+          // hay con el mismo nombre) y el documento va dentro.
+          if (meta.ruta && Array.isArray(meta.rutaNombres)) meta.ruta = rutaDesdeMovil(meta.ruta, meta.rutaNombres) || meta.ruta;
           // Opciones de lista que se añadieron en el móvil sin conexión («➕ Nueva opción»)
           if (Array.isArray(meta.nuevas) && meta.campos) {
             let cambio = false;

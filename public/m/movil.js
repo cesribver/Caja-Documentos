@@ -435,9 +435,11 @@
     var cont = $('ruta-apartados'); cont.textContent = '';
     if (!actual.ruta) return;
     var nodos = CAT.arbol(actual.ruta.opcion, p), padre = null;
+    var opR = CAT.OPCIONES[actual.ruta.opcion];
     for (var nivel = 0; ; nivel++) {
       if (!nodos.length) {
-        if (nivel === 0) { var v = document.createElement('p'); v.className = 'nota'; v.textContent = 'Todavía no hay nada creado aquí. Créalo en el ordenador y vuelve a escanear el código.'; cont.appendChild(v); }
+        if (nivel === 0 && !opR.libre) { var v = document.createElement('p'); v.className = 'nota'; v.textContent = 'Todavía no hay nada aquí.'; cont.appendChild(v); }
+        if (nivel === 0 && opR.libre) cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, 0), null));
         break;
       }
       var conVacio = padre && padre.colgable;
@@ -478,11 +480,85 @@
         l.appendChild(sel);
       }
       cont.appendChild(l);
+      // + para crear al mismo nivel (empresa, apartado…), como en el ordenador
+      if (opR.libre && !esLados && (nivel === 0 || (padre && padre.admiteHijos))) cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, nivel), padre));
       var elegido = nodos.filter(function (n) { return n.id === actual.ruta.partes[nivel]; })[0];
       if (!elegido) break;
+      // si lo elegido no tiene nada dentro pero se puede, + para crear dentro
+      if (opR.libre && !elegido.hijos.length && elegido.admiteHijos) { cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, nivel + 1), elegido)); break; }
       padre = elegido; nodos = elegido.hijos;
     }
     actual.ruta.partes = actual.ruta.partes.slice(0, CAT.camino(CAT.arbol(actual.ruta.opcion, p), actual.ruta.partes).length);
+  }
+
+  // ----- Crear en el móvil (empresas, inversiones, apartados…). Viaja con el documento y el ordenador lo crea. -----
+  function botonNuevoRuta(rutaPadre, padre) {
+    var op = CAT.OPCIONES[actual.ruta.opcion];
+    var esBloque = !rutaPadre.length;
+    var que = esBloque ? (op.bloque === 'empresa' ? 'Nueva empresa' : op.bloque === 'inversión' ? 'Nueva inversión' : op.bloque === 'proyecto' ? 'Nuevo proyecto' : 'Nuevo apartado')
+      : 'Nuevo apartado' + (padre ? ' en «' + padre.nombre + '»' : '');
+    var zona = document.createElement('div'); zona.className = 'nuevo-ruta-zona';
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'nuevo-ruta'; b.textContent = '+ ' + que;
+    b.addEventListener('click', function () {
+      b.hidden = true;
+      var f = document.createElement('div'); f.className = 'form-nuevo';
+      var nombre = document.createElement('input'); nombre.type = 'text'; nombre.maxLength = 60; nombre.placeholder = 'Nombre';
+      f.appendChild(nombre);
+      var tipo = null;
+      if (esBloque && op.tipos) {
+        tipo = document.createElement('select');
+        tipo.appendChild(new Option('— Tipo —', ''));
+        op.tipos.forEach(function (t) { tipo.appendChild(new Option(t.nombre, t.id)); });
+        f.appendChild(tipo);
+      }
+      var err = document.createElement('p'); err.className = 'error';
+      var crear = document.createElement('button'); crear.type = 'button'; crear.className = 'boton crear'; crear.textContent = 'Crear';
+      var cancelar = document.createElement('button'); cancelar.type = 'button'; cancelar.className = 'boton secundario'; cancelar.textContent = 'Cancelar';
+      cancelar.addEventListener('click', function () { f.remove(); b.hidden = false; });
+      crear.addEventListener('click', function () {
+        var n = nombre.value.trim();
+        if (!n) { err.textContent = 'Escribe el nombre.'; return; }
+        if (tipo && !tipo.value) { err.textContent = 'Elige el tipo.'; return; }
+        var r = crearEnMovil(rutaPadre, n, tipo ? tipo.value : undefined);
+        if (r.error) { err.textContent = r.error; return; }
+        actual.ruta.partes = r.ruta;
+        pintarTipos();
+      });
+      var fila = document.createElement('div'); fila.className = 'fila-botones'; fila.appendChild(cancelar); fila.appendChild(crear);
+      f.appendChild(err); f.appendChild(fila);
+      zona.appendChild(f);
+      nombre.focus();
+    });
+    zona.appendChild(b);
+    return zona;
+  }
+  function crearEnMovil(rutaPadre, nombre, tipo) {
+    var p = proyectoActual(), opcion = actual.ruta.opcion, op = CAT.OPCIONES[opcion];
+    p.arboles = p.arboles || {};
+    if (!Array.isArray(p.arboles[opcion])) p.arboles[opcion] = [];
+    var lista = p.arboles[opcion];
+    for (var i = 0; i < rutaPadre.length; i++) {
+      var x = lista.filter(function (n) { return n.id === rutaPadre[i]; })[0];
+      if (!x) return { error: 'No se encuentra dónde crearlo.' };
+      lista = x.hijos = x.hijos || [];
+    }
+    if (lista.some(function (n) { return n.nombre.toLowerCase() === nombre.toLowerCase(); })) return { error: 'Ya hay uno con ese nombre.' };
+    var nuevo = { id: 'n' + idAleatorio().slice(0, 12), nombre: nombre, hijos: [], nuevo: true };
+    if (!rutaPadre.length && tipo) nuevo.tipo = tipo;
+    if (!rutaPadre.length && op.ladosPrimerNivel) nuevo.hijos = op.ladosPrimerNivel.map(function (l) { return { id: l.id, nombre: l.nombre, fijo: true, hijos: [] }; });
+    lista.push(nuevo);
+    localStorage.setItem('caja-org', JSON.stringify(org));
+    return { ruta: rutaPadre.concat(nuevo.id) };
+  }
+  // Nombres del camino, para que el ordenador cree lo que no tenga (lo creado en el móvil)
+  function nombresRuta(ruta) {
+    if (!ruta) return undefined;
+    return CAT.camino(CAT.arbol(ruta.opcion, proyectoActual()), ruta.partes).map(function (n) {
+      var o = { id: n.id, nombre: n.nombre };
+      if (n.tipo) o.tipo = n.tipo;
+      if (n.fijo) o.fijo = true;
+      return o;
+    });
   }
 
   function idAleatorio() {
@@ -530,7 +606,7 @@
       if (actual.extra.length) etiqueta += ' · 📎 ' + (actual.extra.length + 1);
       var idEnvio = idAleatorio();
       // PDF con los datos dentro, listo para «Enviar a Proton Drive» (el ordenador los lee al importarlo).
-      var meta = { v: 1, id: idEnvio, fecha: fecha, proyecto: actual.proyecto || '', ruta: rutaGuardar(), tipo: tipo, nombre: nombre, campos: campos || {}, extras: actual.extra.length, nuevas: opcionesNuevas(campos) };
+      var meta = { v: 1, id: idEnvio, fecha: fecha, proyecto: actual.proyecto || '', ruta: rutaGuardar(), rutaNombres: nombresRuta(rutaGuardar()), tipo: tipo, nombre: nombre, campos: campos || {}, extras: actual.extra.length, nuevas: opcionesNuevas(campos) };
       var pdfProton = actual.pdf ? (ponerDatosEnPdf(actual.pdf.bytes, meta) || actual.pdf.bytes) : fotosAPdf(actual.paginas, meta);
       var proton = {
         nombre: nombreSeguro(etiquetaBase + ' ' + idEnvio.slice(0, 6)) + '.pdf',
