@@ -245,7 +245,7 @@ test('flujo completo en el navegador', { skip: !chromium, timeout: 240000 }, asy
       if (hoja && hoja.rowCount === 4 && filaDe(hoja, 'Eléctrica del Sur')) { libro = l; break; }
     }
     assert.ok(libro, 'el Excel debe tener la hoja «Sin clasificar» con el recibo de la luz');
-    assert.deepStrictEqual(libro.worksheets.map((h) => h.name), ['Resumen', 'Personal', 'Empresarial', 'Sin clasificar', 'Léeme']);
+    assert.deepStrictEqual(libro.worksheets.map((h) => h.name), ['Resumen', 'Personal', 'Empresarial', 'Sin clasificar', 'Documentación', 'Léeme']);
     const hojaDocs = libro.getWorksheet('Sin clasificar');
     const cabeceras = hojaDocs.getRow(1).values.slice(1);
     assert.deepStrictEqual(cabeceras.slice(5, 8), ['Opción', 'Apartado', 'Subapartado']);

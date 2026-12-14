@@ -22,6 +22,19 @@ test('catálogo: áreas, apartados fijos, lados y apartados propios', () => {
   assert.ok(C.rutaValida(p, { opcion: 'inversiones', partes: ['f', 'beneficio'] }));
   assert.ok(C.rutaValida(p, { opcion: 'org-empresarial', partes: ['e'] }), 'los documentos pueden ir en la empresa');
   assert.deepStrictEqual(C.nombres(p, { opcion: 'org-empresarial', partes: ['e'] }), ['Organización empresarial', 'Casa Lola (SL)']);
+  // Documentación: en la raíz de cada opción y dentro de cada empresa/inversión
+  assert.ok(C.rutaValida({}, { opcion: 'salud', partes: ['documentacion'] }));
+  assert.ok(C.rutaValida({}, { opcion: 'donativos', partes: ['documentacion'] }));
+  assert.ok(C.rutaValida(p, { opcion: 'inversiones', partes: ['f', 'documentacion'] }));
+  assert.deepStrictEqual(C.nombres(p, { opcion: 'inversiones', partes: ['f', 'documentacion'] }), ['Inversiones', 'Fondo A (Capital)', 'Documentación']);
+  // para Documentación solo se eligen las Documentación (la general, primero); para lo demás, nunca
+  assert.deepStrictEqual(C.arbolPara('inversiones', p, 'documentacion').map((n) => [n.id, n.hijos.map((h) => h.id)]), [['documentacion', []], ['f', ['documentacion']]]);
+  assert.deepStrictEqual(C.arbolPara('inversiones', p, 'ticket').map((n) => [n.id, n.hijos.map((h) => h.id)]), [['f', ['inversion', 'beneficio']]]);
+  assert.deepStrictEqual(C.arbolPara('salud', p, 'documentacion').map((n) => n.id), ['documentacion']);
+  assert.deepStrictEqual(C.encajar(p, { opcion: 'inversiones', partes: ['f', 'beneficio'] }, 'documentacion').ruta, { opcion: 'inversiones', partes: ['f', 'documentacion'] });
+  assert.deepStrictEqual(C.encajar(p, { opcion: 'salud', partes: ['medico'] }, 'documentacion').ruta, { opcion: 'salud', partes: ['documentacion'] });
+  assert.strictEqual(C.encajar(p, { opcion: 'salud', partes: ['documentacion'] }, 'factura-recibida').ruta, undefined);
+  assert.strictEqual(C.encajar(p, { opcion: 'salud', partes: ['documentacion'] }, undefined).tipo, 'documentacion');
 });
 
 test('API: abrir opciones, crear apartados propios y borrar con contraseña', async () => {
@@ -100,6 +113,33 @@ test('API: abrir opciones, crear apartados propios y borrar con contraseña', as
     assert.deepStrictEqual((await org()).proyectos[0].arboles['org-financiera'], []);
     // vacío: se borra sin contraseña
     assert.strictEqual((await post('/api/proyectos/' + p.id + '/apartados/borrar', { opcion: 'proyectos-personales', ruta: n2.ruta })).status, 200);
+
+    // ---- Documentación: lo que no es un gasto, en Casa Lola (SL) › Documentación ----
+    const anadir = (d) => fetch(s.origenPanel + '/api/anadir', { method: 'POST', headers: { 'X-Caja-Llave': llave, 'X-Caja-Datos': encodeURIComponent(JSON.stringify(d)), 'Content-Type': 'application/octet-stream' }, body: Buffer.from('%PDF-1.4 prueba') });
+    const rutaDoc = { opcion: 'org-empresarial', partes: [emp.id, 'documentacion'] };
+    // aunque llegue como «Otro», si va en una Documentación es Documentación, con su formulario corto
+    assert.strictEqual((await anadir({ nombre: 'escritura.pdf', tipo: 'otro', fecha: '2026-03-01', mime: 'application/pdf', ruta: rutaDoc, campos: { titulo: 'Escritura de constitución', caduca: '2030-01-31', importe: '99' } })).status, 200);
+    let escritura = (await docs()).find((d) => d.nombre === 'escritura.pdf');
+    assert.strictEqual(escritura.tipo, 'documentacion');
+    assert.deepStrictEqual(escritura.ruta, rutaDoc);
+    assert.deepStrictEqual(escritura.campos, { titulo: 'Escritura de constitución', caduca: '2030-01-31', notas: '' }, 'sin importes');
+    // de tipo Documentación en una empresa: va a la Documentación de esa empresa
+    await anadir({ nombre: 'contrato.pdf', tipo: 'documentacion', fecha: '2026-03-02', mime: 'application/pdf', ruta: { opcion: 'org-empresarial', partes: [emp.id] } });
+    assert.deepStrictEqual((await docs()).find((d) => d.nombre === 'contrato.pdf').ruta, rutaDoc);
+    // en Salud, la Documentación general
+    await anadir({ nombre: 'seguro.pdf', tipo: 'documentacion', fecha: '2026-03-03', mime: 'application/pdf', ruta: { opcion: 'salud', partes: ['documentacion'] } });
+    assert.deepStrictEqual((await docs()).find((d) => d.nombre === 'seguro.pdf').ruta, { opcion: 'salud', partes: ['documentacion'] });
+    // dentro de Documentación no se crea nada, ni se cambia
+    assert.strictEqual((await post('/api/proyectos/' + p.id + '/apartados', { opcion: 'org-empresarial', ruta: [emp.id, 'documentacion'], nombre: 'Más' })).status, 400);
+    assert.ok(!(await org()).proyectos[0].arboles['org-empresarial'][0].hijos.some((h) => h.id === 'documentacion'), 'no se guarda en el árbol');
+    // si deja de ser Documentación, sale de ella (queda sin clasificar) y no se pierde lo escrito
+    assert.strictEqual((await post('/api/documento/' + escritura.id + '/tipo', { tipo: 'ticket' })).status, 200);
+    escritura = (await docs()).find((d) => d.id === escritura.id);
+    assert.strictEqual(escritura.tipo, 'ticket');
+    assert.strictEqual(escritura.ruta, undefined);
+    assert.strictEqual((await post('/api/documento/' + escritura.id + '/datos', { tipo: 'documentacion', ruta: rutaDoc, campos: { titulo: 'Escritura de constitución', notas: 'Notaría López' } })).status, 200);
+    escritura = (await docs()).find((d) => d.id === escritura.id);
+    assert.deepStrictEqual([escritura.tipo, escritura.campos.titulo, escritura.campos.notas], ['documentacion', 'Escritura de constitución', 'Notaría López']);
   } finally {
     await s.cerrar();
   }

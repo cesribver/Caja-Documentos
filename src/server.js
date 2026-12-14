@@ -149,15 +149,17 @@ function fechaHoy() {
 
 function limpiarDatos(d, origen, camposCaja) {
   const fecha = /^\d{4}-\d{2}-\d{2}$/.test(d.fecha) ? d.fecha : fechaHoy();
+  // Tipo y sitio de acuerdo: lo de «Documentación» es Documentación (y al revés)
+  const sitio = Catalogo.encajar(null, limpiarRuta(d.ruta), Formato.TIPOS[d.tipo] ? d.tipo : 'otro');
   return {
     nombre: String(d.nombre || 'Documento').slice(0, 120),
-    tipo: Formato.TIPOS[d.tipo] ? d.tipo : 'otro',
+    tipo: sitio.tipo,
     fecha,
     mime: MIME_PERMITIDOS.includes(d.mime) ? d.mime : 'application/octet-stream',
     paginas: Number.isInteger(d.paginas) ? d.paginas : undefined,
     proyecto: typeof d.proyecto === 'string' ? d.proyecto.slice(0, 40) : undefined,
-    ruta: limpiarRuta(d.ruta),
-    campos: d.campos ? Campos.limpiar(d.campos, camposCaja) : undefined,
+    ruta: sitio.ruta,
+    campos: d.campos ? Campos.limpiar(d.campos, Campos.para(sitio.tipo, camposCaja)) : undefined,
     tipoPorIA: d.tipoPorIA === true || undefined,
     fechaPorIA: d.fechaPorIA === true || undefined,
     nombreAutomatico: typeof d.nombreAutomatico === 'string' ? d.nombreAutomatico.slice(0, 120) : undefined,
@@ -266,6 +268,7 @@ async function crearServidores(opciones) {
     let lista = p.arboles[ruta.opcion], cambio = false;
     const partes = [];
     for (const [i, seg] of nombres.slice(0, 8).entries()) {
+      if (seg && seg.id === Catalogo.DOC && i === nombres.length - 1 && i <= 1) { partes.push(Catalogo.DOC); break; } // Documentación: fija
       const nombre = String((seg && seg.nombre) || '').trim().slice(0, 60);
       if (!nombre) return null;
       let n = lista.find((x) => x.id === seg.id) || lista.find((x) => x.nombre.toLowerCase() === nombre.toLowerCase());
@@ -501,7 +504,7 @@ async function crearServidores(opciones) {
     for (const d of elegidos) {
       const r = rutaDe(d.id); if (!r) continue;
       const p = proyectoDe(d.proyecto);
-      const titulo = sinBarras([d.fecha, (d.campos && (d.campos.proveedor || d.campos.concepto)) || d.nombre].filter(Boolean).join(' ')).slice(0, 90) || d.id;
+      const titulo = sinBarras([d.fecha, (d.campos && (d.campos.titulo || d.campos.proveedor || d.campos.concepto)) || d.nombre].filter(Boolean).join(' ')).slice(0, 90) || d.id;
       // Una carpeta por gasto: la ficha con los datos y sus documentos.
       const sitio = Catalogo.nombres(p, d.ruta).map((x) => sinBarras(x).slice(0, 60)).filter(Boolean);
       const dirRel = libre(path.join(...(sitio.length ? sitio : ['Sin clasificar']), String(d.anio || ''), String(d.trimestre || ''), titulo));
@@ -525,12 +528,13 @@ async function crearServidores(opciones) {
           nombres.push(n);
         } catch { /* documento dañado: se salta */ }
       });
-      const valores = Campos.limpiar(d.campos, campos);
+      const suyos = Campos.para(d.tipo, campos);
+      const valores = Campos.limpiar(d.campos, suyos);
       const filas = [
         ['Dónde va', d.ruta ? (Catalogo.areaDe(d.ruta.opcion).nombre + ' › ' + Catalogo.nombres(p, d.ruta).join(' › ')) : 'Sin clasificar'],
         ['Fecha', fechaEs(d.fecha)],
         ['Tipo', Formato.TIPOS[d.tipo] || 'Otro'],
-        ...campos.map((c) => [c.etiqueta, mostrarValor(c, valores[c.clave])]),
+        ...suyos.map((c) => [c.etiqueta, mostrarValor(c, valores[c.clave])]),
         ['Llegó desde', d.origen === 'movil' ? 'Móvil' : 'Ordenador'],
         ['Añadido el', d.anadido ? new Date(d.anadido).toLocaleString('es-ES') : ''],
         ['Documentos', nombres.join('\n')]
@@ -552,7 +556,7 @@ async function crearServidores(opciones) {
         let datos;
         try { datos = Formato.leerDatos(new Uint8Array(fs.readFileSync(ruta)), vault.claveSecreta); }
         catch { datos = { nombre: 'Documento dañado', tipo: 'otro', fecha: '', danado: true }; }
-        if (datos.campos) datos.campos = Campos.limpiar(datos.campos, camposDe()); // lo que llega del móvil, siempre limpio
+        if (datos.campos) datos.campos = Campos.limpiar(datos.campos, Campos.para(datos.tipo, camposDe())); // lo que llega del móvil, siempre limpio
         entrada = { mtime: st.mtimeMs, datos };
         cacheDatos.set(ruta, entrada);
       }
@@ -567,6 +571,7 @@ async function crearServidores(opciones) {
       const p = principal();
       if (!d.ruta || !p) continue;
       if (!Catalogo.rutaValida(p, d.ruta)) { d.ruta = undefined; continue; }
+      if (Catalogo.esDoc(d.ruta)) d.tipo = Catalogo.TIPO_DOC;
       if (!p.abiertas.includes(d.ruta.opcion)) { p.abiertas.push(d.ruta.opcion); abiertaNueva = true; }
     }
     if (abiertaNueva) vault.guardar();
@@ -577,10 +582,10 @@ async function crearServidores(opciones) {
   function guardarDatos(ruta, cambios) {
     const caja = new Uint8Array(fs.readFileSync(ruta));
     const antes = Formato.leerDatos(caja, vault.claveSecreta);
-    // Lo escrito en casillas que ya no están en el formulario (p. ej. Categoría) no se borra.
+    // Lo escrito en casillas que no están en este formulario (p. ej. Categoría, o los importes
+    // si pasa a ser Documentación) no se borra: vuelve a verse si vuelve la casilla.
     if (cambios.campos && antes.campos) {
-      const actuales = new Set(camposDe().map((c) => c.clave));
-      for (const [k, v] of Object.entries(antes.campos)) if (!actuales.has(k) && !(k in cambios.campos)) cambios.campos[k] = v;
+      for (const [k, v] of Object.entries(antes.campos)) if (!(k in cambios.campos)) cambios.campos[k] = v;
     }
     const datos = { ...antes, ...cambios };
     const nueva = Formato.cambiarDatos(caja, datos, vault.clavePublica);
@@ -774,7 +779,7 @@ async function crearServidores(opciones) {
     if (!vault.abierta || ajustes().modo !== 'ia' || !configIA()) return;
     for (const d of documentos()) {
       const completo = d.campos && camposDe().every((c) => !c.obligatoria || !Campos.vacio(c, d.campos[c.clave]));
-      if (d.danado || completo || d.ia || d.revisado || leyendo.has(d.id)) continue;
+      if (d.danado || completo || d.ia || d.revisado || d.tipo === Catalogo.TIPO_DOC || leyendo.has(d.id)) continue;
       leyendo.add(d.id);
       colaIA = colaIA.then(() => {
         leyendo.delete(d.id);
@@ -904,7 +909,9 @@ async function crearServidores(opciones) {
       if (!r) return responder(res, 404, { error: 'No existe' });
       const { tipo } = await leerJSON(req);
       if (!Formato.TIPOS[tipo]) return responder(res, 400, { error: 'Tipo no válido' });
-      guardarDatos(r, { tipo, tipoPorIA: false });
+      const doc = documentos().find((x) => x.id === m[1]);
+      const sitio = Catalogo.encajar(principal(), doc && doc.ruta, tipo);
+      guardarDatos(r, { tipo: sitio.tipo, ruta: sitio.ruta, tipoPorIA: false });
       return responder(res, 200, { ok: true });
     }
     if (req.method === 'POST' && (m = /^\/api\/documento\/([a-f0-9]+)\/papelera$/.exec(ruta))) {
@@ -969,7 +976,7 @@ async function crearServidores(opciones) {
       const r = rutaDe(m[1]);
       if (!r) return responder(res, 404, { error: 'No existe' });
       const b = await leerJSON(req);
-      const cambios = { campos: Campos.limpiar(b.campos, camposDe()), tipoPorIA: false, fechaPorIA: false };
+      const cambios = { tipoPorIA: false, fechaPorIA: false };
       cambios.proyecto = principal().id;
       if ('ruta' in b) {
         const proyecto = principal();
@@ -978,6 +985,10 @@ async function crearServidores(opciones) {
         if (cambios.ruta && !proyecto.abiertas.includes(cambios.ruta.opcion)) { proyecto.abiertas.push(cambios.ruta.opcion); vault.guardar(); }
       }
       if (Formato.TIPOS[b.tipo]) cambios.tipo = b.tipo;
+      const antes = documentos().find((x) => x.id === m[1]) || {};
+      const sitio = Catalogo.encajar(principal(), 'ruta' in cambios ? cambios.ruta : antes.ruta, cambios.tipo || antes.tipo);
+      cambios.tipo = sitio.tipo; cambios.ruta = sitio.ruta;
+      cambios.campos = Campos.limpiar(b.campos, Campos.para(sitio.tipo, camposDe()));
       if (/^\d{4}-\d{2}-\d{2}$/.test(b.fecha || '')) cambios.fecha = b.fecha;
       if (typeof b.nombre === 'string' && b.nombre.trim()) cambios.nombre = b.nombre.trim().slice(0, 120);
       cambios.revisado = true;
@@ -1009,6 +1020,7 @@ async function crearServidores(opciones) {
       const partes = Array.isArray(b.ruta) ? b.ruta.map(String) : [];
       const vista = Catalogo.camino(Catalogo.arbol(b.opcion, p), partes);
       if (vista.length !== partes.length) return responder(res, 404, { error: 'Ese apartado ya no existe' });
+      if (partes.includes(Catalogo.DOC)) return responder(res, 400, { error: 'La Documentación es fija: no se puede cambiar ni crear nada dentro' });
       const raiz = (p.arboles[b.opcion] = Array.isArray(p.arboles[b.opcion]) ? p.arboles[b.opcion] : []);
       const resto = partes;
       // tipo del bloque (SL, Holding…; Inmobiliaria, Capital…)

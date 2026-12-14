@@ -126,6 +126,7 @@
     TIPOS: {
       'factura-recibida': 'Factura',
       'ticket': 'Ticket',
+      'documentacion': 'Documentación',
       'otro': 'Otro'
     }
   };

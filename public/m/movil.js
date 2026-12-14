@@ -37,7 +37,8 @@
     org = { proyectos: d.proyectos, listas: d.listas || [], campos: d.campos && d.campos.length ? d.campos : CajaCampos.CAMPOS };
     localStorage.setItem('caja-org', JSON.stringify(org));
   }
-  function campos() { return org.campos; }
+  // Las casillas según el tipo: Documentación lleva un formulario corto, sin importes
+  function campos() { return CajaCampos.para(actual && actual.tipo, org.campos); }
   function listaPorId(id) { return org.listas.filter(function (l) { return l.id === id; })[0]; }
 
   function mostrar(nombre) {
@@ -176,6 +177,7 @@
     $('fecha').value = hoy();
     $('fecha').dataset.tocada = '';
     $('error-revisar').textContent = '';
+    $('lista-campos').textContent = ''; // documento nuevo: casillas vacías
     pintarCampos();
     $('campos').open = false;
     $('nota-campos').textContent = modo === 'ia'
@@ -188,7 +190,11 @@
 
   // Las casillas son las del ordenador: el móvil las recibe al conectar y enseña el mismo formulario.
   function pintarCampos() {
-    var cont = $('lista-campos'); cont.textContent = '';
+    var cont = $('lista-campos');
+    // lo ya escrito se conserva al cambiar de formulario (p. ej. las notas)
+    var escritos = {};
+    Array.prototype.forEach.call(cont.querySelectorAll('[id^="c-"]'), function (e) { escritos[e.id] = e.value; });
+    cont.textContent = '';
     campos().forEach(function (c) {
       var label = document.createElement('label');
       label.textContent = c.etiqueta + (c.requerida ? ' *' : '') + (c.tipo === 'euros' ? ' (€)' : '') + ' ';
@@ -205,6 +211,7 @@
         else if (c.tipo === 'texto') { campo.maxLength = 160; if (c.ayuda) campo.placeholder = c.ayuda; }
       }
       campo.id = 'c-' + c.clave;
+      if (escritos[campo.id]) campo.value = escritos[campo.id];
       label.appendChild(campo);
       if (c.tipo === 'lista') label.appendChild(botonNuevaOpcion(c, campo));
       cont.appendChild(label);
@@ -375,11 +382,16 @@
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'tipo'; b.textContent = F.TIPOS[t];
       b.setAttribute('aria-pressed', String(actual.tipo === t));
-      b.addEventListener('click', function () { actual.tipo = t; pintarTipos(); });
+      b.addEventListener('click', function () {
+        var cambiaForm = (actual.tipo === CAT.TIPO_DOC) !== (t === CAT.TIPO_DOC);
+        actual.tipo = t;
+        if (cambiaForm) pintarCampos();
+        pintarTipos();
+      });
       cont.appendChild(b);
     });
     var faltaProyecto = false;
-    var faltaApartado = actual.ruta && !CAT.rutaValida(proyectoActual(), actual.ruta);
+    var faltaApartado = actual.ruta && (!CAT.rutaValida(proyectoActual(), actual.ruta) || CAT.esDoc(actual.ruta) !== (actual.tipo === CAT.TIPO_DOC));
     var listo = !faltaProyecto && !faltaApartado && (actual.tipo || modo === 'ia');
     $('guardar').disabled = !listo;
     $('guardar').textContent = listo ? 'Guardar' : faltaProyecto ? 'Elige el proyecto para guardar' : faltaApartado ? 'Elige el apartado para guardar' : 'Elige qué es para guardar';
@@ -434,7 +446,8 @@
     // apartados (desplegables encadenados)
     var cont = $('ruta-apartados'); cont.textContent = '';
     if (!actual.ruta) return;
-    var nodos = CAT.arbol(actual.ruta.opcion, p), padre = null;
+    var arbolR = function () { return CAT.arbolPara(actual.ruta.opcion, p, actual.tipo); }; // Documentación: solo sus sitios
+    var nodos = arbolR(), padre = null;
     var opR = CAT.OPCIONES[actual.ruta.opcion];
     for (var nivel = 0; ; nivel++) {
       if (!nodos.length) {
@@ -443,6 +456,7 @@
         break;
       }
       var conVacio = padre && padre.colgable;
+      if (actual.ruta.partes[nivel] && !nodos.some(function (x) { return x.id === actual.ruta.partes[nivel]; })) actual.ruta.partes = actual.ruta.partes.slice(0, nivel);
       if (!actual.ruta.partes[nivel] && !conVacio) actual.ruta.partes[nivel] = nodos[0].id;
       var op = CAT.OPCIONES[actual.ruta.opcion];
       var l = document.createElement('label');
@@ -488,7 +502,7 @@
       if (opR.libre && !elegido.hijos.length && elegido.admiteHijos) { cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, nivel + 1), elegido)); break; }
       padre = elegido; nodos = elegido.hijos;
     }
-    actual.ruta.partes = actual.ruta.partes.slice(0, CAT.camino(CAT.arbol(actual.ruta.opcion, p), actual.ruta.partes).length);
+    actual.ruta.partes = actual.ruta.partes.slice(0, CAT.camino(arbolR(), actual.ruta.partes).length);
   }
 
   // ----- Crear en el móvil (empresas, inversiones, apartados…). Viaja con el documento y el ordenador lo crea. -----
@@ -582,7 +596,7 @@
       var fecha = /^\d{4}-\d{2}-\d{2}$/.test($('fecha').value) ? $('fecha').value : hoy();
       var campos = leerCampos();
       var tipo = actual.tipo || 'otro';
-      var etiqueta = (campos && (campos.proveedor || campos.concepto)) || (actual.tipo ? F.TIPOS[actual.tipo] : 'Documento');
+      var etiqueta = (campos && (campos.titulo || campos.proveedor || campos.concepto)) || (actual.tipo ? F.TIPOS[actual.tipo] : 'Documento');
       etiqueta += ' ' + fecha.split('-').reverse().join('/');
       var etiquetaBase = etiqueta;
       var contenido = actual.pdf ? actual.pdf.bytes : fotosAPdf(actual.paginas);

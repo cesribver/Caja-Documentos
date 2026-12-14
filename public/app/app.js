@@ -231,8 +231,11 @@
    */
   function selectorRuta(cont, cfg) {
     var sel = { opcion: cfg.ruta ? cfg.ruta.opcion : '', partes: cfg.ruta ? cfg.ruta.partes.slice() : [] };
+    // cfg.tipo(): si es Documentación, solo se eligen las «Documentación»; si no, todo menos ellas
+    function tipo() { return cfg.tipo ? cfg.tipo() : null; }
+    function arbolSel() { return CAT.arbolPara(sel.opcion, proyectoPorId(cfg.proyectoId()), tipo()); }
     function nodosDe(nivel) {
-      var nodos = CAT.arbol(sel.opcion, proyectoPorId(cfg.proyectoId()));
+      var nodos = arbolSel();
       for (var i = 0; i < nivel; i++) {
         var n = nodos.filter(function (x) { return x.id === sel.partes[i]; })[0];
         if (!n) return null;
@@ -259,12 +262,14 @@
       for (var nivel = 0; ; nivel++) {
         var nodos = nodosDe(nivel);
         if (!nodos) break;
-        var padre = nivel > 0 ? CAT.camino(CAT.arbol(sel.opcion, proyectoPorId(cfg.proyectoId())), sel.partes.slice(0, nivel)).pop() : null;
+        var padre = nivel > 0 ? CAT.camino(arbolSel(), sel.partes.slice(0, nivel)).pop() : null;
         if (!nodos.length) {
           if (nivel === 0) { var v = document.createElement('span'); v.className = 'sin-apartados'; v.textContent = 'Todavía no hay apartados'; cont.appendChild(v); }
           break;
         }
         var conVacio = padre && padre.colgable;
+        // lo elegido ya no está entre los sitios posibles (p. ej. al cambiar a Documentación): se vuelve a elegir
+        if (sel.partes[nivel] && !nodos.some(function (x) { return x.id === sel.partes[nivel]; })) sel.partes = sel.partes.slice(0, nivel);
         // si no se puede quedar en el padre, se elige el primero
         if (!sel.partes[nivel] && !conVacio) sel.partes[nivel] = nodos[0].id;
         if (nodos.length === 1 && !conVacio) {
@@ -286,7 +291,7 @@
         if (!sel.partes[nivel]) break;
       }
       // quitar partes que ya no existen
-      var c = CAT.camino(CAT.arbol(sel.opcion, proyectoPorId(cfg.proyectoId())), sel.partes);
+      var c = CAT.camino(arbolSel(), sel.partes);
       sel.partes = sel.partes.slice(0, c.length);
     }
     function avisar() { if (cfg.alCambiar) cfg.alCambiar(valor()); }
@@ -295,7 +300,7 @@
     return {
       valor: valor,
       /** null = sin clasificar; si hay opción, tiene que acabar en un sitio donde se pueden guardar documentos */
-      valida: function () { var v = valor(); return !v || !!CAT.rutaValida(proyectoPorId(cfg.proyectoId()), v); },
+      valida: function () { var v = valor(); return !v || (!!CAT.rutaValida(proyectoPorId(cfg.proyectoId()), v) && CAT.esDoc(v) === (tipo() === CAT.TIPO_DOC)); },
       poner: function (ruta) { sel.opcion = ruta ? ruta.opcion : ''; sel.partes = ruta ? ruta.partes.slice() : []; pintar(); },
       pintar: pintar
     };
@@ -401,7 +406,9 @@
   function pintarBloques() {
     var zona = $('panel-bloques'); zona.textContent = '';
     var p = proyectoPorId(estado.vista), opcion = estado.sel.opcion, op = CAT.OPCIONES[opcion];
-    var nodos = CAT.arbol(opcion, p);
+    var todos = CAT.arbol(opcion, p);
+    var docGeneral = todos.filter(function (n) { return n.documentacion; })[0];
+    var nodos = todos.filter(function (n) { return !n.documentacion; });
     var propios = CAT.admitePropios(opcion);
     var fila = function (lista, extra) {
       var f = document.createElement('div'); f.className = 'bloques-fila';
@@ -427,7 +434,12 @@
     } else {
       zona.appendChild(fila(nodos)); // apartados fijos (Salud › Médico, Dental…)
     }
-    if (!nodos.length) {
+    if (docGeneral) {
+      var fd = document.createElement('div'); fd.className = 'bloques-fila fila-doc';
+      fd.appendChild(tarjeta(docGeneral));
+      zona.appendChild(fd);
+    }
+    if (!nodos.length && op.libre) {
       var v = document.createElement('p'); v.className = 'pista';
       v.textContent = op.tipos ? 'Pulsa + para añadir la primera ' + op.bloque + ' y elegir su tipo.' : 'Pulsa + para crear el primero.';
       zona.insertBefore(v, zona.firstChild);
@@ -436,7 +448,7 @@
   function tarjeta(n) {
     var opcion = estado.sel.opcion;
     var t = document.createElement('div');
-    t.className = 'bloque-tarjeta' + (n.propio ? '' : ' fija') + (estado.sel.partes[0] === n.id ? ' elegida' : '');
+    t.className = 'bloque-tarjeta' + (n.propio ? '' : ' fija') + (n.documentacion ? ' doc' : '') + (estado.sel.partes[0] === n.id ? ' elegida' : '');
     var cab = document.createElement('div'); cab.className = 'bloque-cab';
     var nombre = document.createElement('button'); nombre.type = 'button'; nombre.className = 'bloque-nombre';
     nombre.textContent = n.nombre;
@@ -455,23 +467,25 @@
     // filas de apartados dentro del bloque (chips), con un + pequeño
     var nivel = function (padre, ruta) {
       var hijos = padre.hijos;
-      var lados = hijos.length && hijos.every(function (h) { return h.fijo; });
+      var lados = hijos.some(function (h) { return !h.documentacion; }) && hijos.every(function (h) { return h.fijo; });
       if (!hijos.length && !padre.admiteHijos) return;
       var f = document.createElement('div'); f.className = 'chips-apartados' + (lados ? ' lados' : '');
-      hijos.forEach(function (h) {
+      var chip = function (h) {
         var r = ruta.concat(h.id);
         var b = document.createElement('button'); b.type = 'button';
-        b.className = 'apartado-chip' + (igualHasta(r) ? ' elegida' : '');
+        b.className = 'apartado-chip' + (h.documentacion ? ' doc' : '') + (igualHasta(r) ? ' elegida' : '');
         b.textContent = h.nombre;
         b.addEventListener('click', function () { elegir(r); });
         f.appendChild(b);
-      });
+      };
+      hijos.filter(function (h) { return !h.documentacion; }).forEach(chip);
       if (padre.admiteHijos) {
         var mas = document.createElement('button'); mas.type = 'button'; mas.className = 'apartado-mas'; mas.textContent = '+';
         mas.title = 'Nuevo apartado dentro de «' + padre.nombre + '»';
         mas.addEventListener('click', function () { abrirApartado('nuevo', ruta, null); });
         f.appendChild(mas);
       }
+      hijos.filter(function (h) { return h.documentacion; }).forEach(chip); // Documentación, al final
       t.appendChild(f);
       var elegido = hijos.filter(function (h) { return estado.sel.partes[ruta.length] === h.id && igualHasta(ruta); })[0];
       if (elegido) {
@@ -579,6 +593,9 @@
     var s = estado.sel;
     if (!s || s.opcion === 'sin' || !CAT.OPCIONES[s.opcion]) { p.textContent = ''; return; }
     var op = CAT.OPCIONES[s.opcion];
+    var nDoc = docs.filter(function (d) { return d.tipo === CAT.TIPO_DOC; }).length;
+    docs = docs.filter(function (d) { return d.tipo !== CAT.TIPO_DOC; }); // la Documentación no es un gasto
+    if (CAT.esDoc(s)) { p.textContent = nDoc === 1 ? '1 documento' : nDoc + ' documentos'; return; }
     var total = docs.reduce(function (t, d) { return t + importeDe(d); }, 0);
     var texto = docs.length + (docs.length === 1 ? ' documento' : ' documentos') + ' · ' + euros(total);
     var lados = op.ladosPrimerNivel || op.lados;
@@ -593,6 +610,7 @@
         texto += ' · Rentabilidad: ' + (neto >= 0 ? '+' : '') + euros(neto) + (suma[0] ? ' (' + (neto >= 0 ? '+' : '') + (neto / suma[0] * 100).toFixed(1).replace('.', ',') + ' %)' : '');
       }
     }
+    if (nDoc) texto += '   |   Documentación: ' + nDoc;
     p.textContent = texto;
   }
 
@@ -646,6 +664,17 @@
     return { texto: partes.join(' · ') };
   }
 
+  // Documentación: dónde está y si caduca
+  function detalleDoc(d) {
+    var c = d.campos || {}, partes = [];
+    if (d.ruta) partes.push(CAT.nombres(proyectoPorId(principalId()), d.ruta).slice(0, -1).join(' › '));
+    if (c.caduca) {
+      var caducado = c.caduca < hoy();
+      partes.push((caducado ? 'Caducó el ' : 'Caduca el ') + c.caduca.split('-').reverse().join('/'));
+      return { texto: partes.join(' · '), alerta: caducado };
+    }
+    return { texto: partes.join(' · ') };
+  }
   function fila(d) {
     var c = d.campos || {};
     var f = document.createElement('div');
@@ -663,21 +692,23 @@
       etiqueta.textContent = nombreProyecto(d.proyecto);
       nombre.appendChild(etiqueta);
     }
-    nombre.appendChild(document.createTextNode((c.proveedor || c.concepto || d.nombre)));
+    var esDoc = d.tipo === CAT.TIPO_DOC;
+    nombre.appendChild(document.createTextNode(esDoc ? (c.titulo || d.nombre) : (c.proveedor || c.concepto || d.nombre)));
     if (d.adjuntos && d.adjuntos.length) {
       var clip = document.createElement('span'); clip.className = 'clip';
       clip.textContent = '📎 ' + (d.adjuntos.length + 1);
       clip.title = (d.adjuntos.length + 1) + ' documentos en este gasto';
       nombre.appendChild(clip);
     }
-    var det = detalleDe(d);
+    var det = esDoc ? detalleDoc(d) : detalleDe(d);
     var detalle = document.createElement('span');
     detalle.className = 'detalle' + (det.alerta ? ' alerta' : '');
     detalle.textContent = det.texto;
     info.appendChild(nombre); info.appendChild(detalle);
     var importe = document.createElement('span');
-    importe.className = 'importe' + (typeof c.importe === 'number' ? '' : ' sin-importe');
-    importe.textContent = typeof c.importe === 'number' ? euros(c.importe) : '—';
+    importe.className = 'importe' + (typeof c.importe === 'number' && !esDoc ? '' : ' sin-importe');
+    importe.textContent = esDoc ? '' : typeof c.importe === 'number' ? euros(c.importe) : '—';
+    if (esDoc) f.classList.add('es-doc');
     var tipo = document.createElement('select');
     tipo.className = 'tipo tipo-' + d.tipo;
     tipo.setAttribute('aria-label', 'Tipo de documento');
@@ -721,10 +752,11 @@
 
   // Las casillas salen de la caja ("Casillas y listas"): se vuelven a construir cada vez que se abre la ventana.
   // Casillas del formulario. Se usan en «Datos» (prefijo c-) y al añadir un archivo (prefijo ac-).
-  function construirCampos(contId, prefijo, errorId) {
+  function camposDe(tipo) { return CajaCampos.para(tipo, campos()); }
+  function construirCampos(contId, prefijo, errorId, lista) {
     prefijo = prefijo || 'c-';
     var cont = $(contId || 'd-campos'); cont.textContent = '';
-    campos().forEach(function (c) {
+    (lista || campos()).forEach(function (c) {
       var label = document.createElement('label');
       if (c.tipo === 'textoLargo') label.className = 'doble';
       label.appendChild(document.createTextNode(c.etiqueta + (c.requerida ? ' *' : '') + (c.tipo === 'euros' ? ' (€)' : '') + ' '));
@@ -780,6 +812,19 @@
     sel.value = valor || '';
   }
 
+  // Pone los valores en las casillas (prefijo c- o ac-)
+  function ponerValores(lista, prefijo, c, faltan) {
+    lista.forEach(function (k) {
+      var campo = $(prefijo + k.clave), v = c[k.clave];
+      if (k.tipo === 'lista') rellenarSelect(campo, opcionesDe(k.lista), v, '— Elige —');
+      else if (k.tipo === 'euros') campo.value = typeof v === 'number' ? aTexto(v) : (v || '');
+      else if (k.tipo === 'porcentaje' || k.tipo === 'numero') campo.value = typeof v === 'number' ? String(v).replace('.', ',') : (v || '');
+      else campo.value = v || '';
+      campo.classList.toggle('falta', (faltan || []).indexOf(k.clave) >= 0);
+    });
+  }
+  function leerValores(lista, prefijo) { return lista.reduce(function (o, c) { o[c.clave] = $(prefijo + c.clave).value; return o; }, {}); }
+
   var datosRuta = null;
   $('d-proyecto').addEventListener('change', function () { if (datosRuta) datosRuta.poner(null); });
   function abrirDatos(d) {
@@ -788,19 +833,13 @@
     rellenarSelect($('d-proyecto'), org().proyectos, d.proyecto);
     $('d-proyecto').value = principalId();
     $('d-proyecto').parentNode.hidden = true;
-    datosRuta = selectorRuta($('d-ruta'), { proyectoId: function () { return $('d-proyecto').value; }, ruta: d.ruta || null, modo: 'colgar', conOpcion: true });
     $('d-tipo').value = TIPOS[d.tipo] ? d.tipo : 'otro';
+    datosRuta = selectorRuta($('d-ruta'), { proyectoId: function () { return $('d-proyecto').value; }, tipo: function () { return $('d-tipo').value; }, ruta: d.ruta || null, modo: 'colgar', conOpcion: true });
     $('d-fecha').value = d.fecha || '';
     var faltan = faltanDe(d);
-    construirCampos();
-    campos().forEach(function (k) {
-      var campo = $('c-' + k.clave), v = c[k.clave];
-      if (k.tipo === 'lista') rellenarSelect(campo, opcionesDe(k.lista), v, '— Elige —');
-      else if (k.tipo === 'euros') campo.value = aTexto(v);
-      else if (k.tipo === 'porcentaje' || k.tipo === 'numero') campo.value = typeof v === 'number' ? String(v).replace('.', ',') : '';
-      else campo.value = v || '';
-      campo.classList.toggle('falta', faltan.indexOf(k.clave) >= 0);
-    });
+    datosValores = Object.assign({}, c);
+    datosTipoAntes = $('d-tipo').value;
+    pintarCamposDatos(faltan);
     $('d-fecha').classList.toggle('falta', faltan.indexOf('fecha') >= 0);
     $('d-nombre').value = d.nombre || '';
     $('datos-error').textContent = '';
@@ -813,6 +852,24 @@
     pintarAdjuntos(d);
     if (!$('dialogo-datos').open) $('dialogo-datos').showModal();
   }
+
+  // Casillas de «Datos» según el tipo: al cambiarlo, se cambia el formulario sin perder lo escrito
+  var datosValores = {};
+  function pintarCamposDatos(faltan) {
+    var lista = camposDe($('d-tipo').value);
+    construirCampos('d-campos', 'c-', 'datos-error', lista);
+    ponerValores(lista, 'c-', datosValores, faltan);
+    var esDoc = $('d-tipo').value === CAT.TIPO_DOC;
+    $('dialogo-datos').querySelector('.adjuntos h3').textContent = esDoc ? '📎 Más archivos de este documento' : '📎 Otros documentos de este gasto';
+  }
+  $('d-tipo').addEventListener('change', function () {
+    Object.assign(datosValores, leerValores(camposDe(datosTipoAntes), 'c-'));
+    datosTipoAntes = this.value;
+    pintarCamposDatos([]);
+    if (datosRuta) datosRuta.pintar();
+  });
+  var datosTipoAntes = null;
+  $('d-tipo').addEventListener('focus', function () { datosTipoAntes = this.value; });
 
   // ---------- Otros documentos del mismo gasto ----------
   function pintarAdjuntos(d) {
@@ -869,13 +926,14 @@
   $('datos-guardar').addEventListener('click', function () {
     var boton = this;
     if (!$('d-fecha').value) { $('datos-error').textContent = 'Pon la fecha del documento.'; return; }
-    var sinRellenar = campos().filter(function (c) { return c.requerida && !$('c-' + c.clave).value.trim(); });
+    var listaDatos = camposDe($('d-tipo').value);
+    var sinRellenar = listaDatos.filter(function (c) { return c.requerida && !$('c-' + c.clave).value.trim(); });
     if (sinRellenar.length) { $('datos-error').textContent = 'Falta rellenar: ' + sinRellenar.map(function (c) { return c.etiqueta; }).join(', ') + '.'; return; }
     if (!datosRuta.valida()) { $('datos-error').textContent = 'Elige el apartado donde va el documento.'; return; }
     boton.disabled = true;
     api('/api/documento/' + docAbierto.id + '/datos', { json: {
       tipo: $('d-tipo').value, fecha: $('d-fecha').value, nombre: $('d-nombre').value, proyecto: $('d-proyecto').value, ruta: datosRuta.valor(),
-      campos: campos().reduce(function (o, c) { o[c.clave] = $('c-' + c.clave).value; return o; }, {})
+      campos: leerValores(listaDatos, 'c-')
     } }).then(function () {
       $('dialogo-datos').close();
       return cargarDocumentos();
@@ -1151,10 +1209,23 @@
     b.addEventListener('click', function () { elegirJuntos(b.dataset.juntos === 'si'); });
   });
   function elegirTipo(t) {
+    var antes = estado.tipoAnadir;
     estado.tipoAnadir = t;
     document.querySelectorAll('#anadir-tipos .tipo-boton').forEach(function (b) {
       b.setAttribute('aria-pressed', String(b.dataset.tipo === t));
     });
+    // Documentación lleva su formulario (corto) y solo se guarda en una «Documentación»
+    if ($('dialogo-anadir').open || estado.camposAnadir) {
+      var valores = estado.camposAnadir ? leerValores(camposDe(antes), 'ac-') : {};
+      pintarCamposAnadir(valores);
+      if (anadirRuta) anadirRuta.pintar();
+    }
+  }
+  function pintarCamposAnadir(valores) {
+    var lista = camposDe(estado.tipoAnadir);
+    construirCampos('anadir-campos', 'ac-', 'anadir-error', lista);
+    ponerValores(lista, 'ac-', valores || {});
+    estado.camposAnadir = true;
   }
 
   function pintarProyectosAnadir() {
@@ -1171,7 +1242,7 @@
       zona.appendChild(b);
     });
     zona.hidden = zona.previousElementSibling.hidden = true;
-    anadirRuta = selectorRuta($('anadir-ruta'), { proyectoId: function () { return estado.proyectoAnadir; }, ruta: estado.rutaAnadir || null, modo: 'colgar', conOpcion: true,
+    anadirRuta = selectorRuta($('anadir-ruta'), { proyectoId: function () { return estado.proyectoAnadir; }, tipo: function () { return estado.tipoAnadir; }, ruta: estado.rutaAnadir || null, modo: 'colgar', conOpcion: true,
       alCambiar: function (r) { estado.rutaAnadir = r; } });
   }
   var anadirRuta = null;
@@ -1180,6 +1251,9 @@
     if (estado.vista && estado.vista !== 'todos') estado.proyectoAnadir = estado.vista;
     var n = nodoElegido();
     estado.rutaAnadir = n && n.colgable ? { opcion: estado.sel.opcion, partes: estado.sel.partes.slice() } : null;
+    // Si estás en una «Documentación», lo que añades es Documentación (y al revés)
+    if (n && n.documentacion) estado.tipoAnadir = CAT.TIPO_DOC;
+    else if (estado.tipoAnadir === CAT.TIPO_DOC) estado.tipoAnadir = 'factura-recibida';
     $('selector-archivos').click();
   });
   $('selector-archivos').addEventListener('change', function () {
@@ -1194,20 +1268,21 @@
     $('anadir-fecha').dataset.tocada = '';
     estado.tipoTocado = false;
     $('anadir-error').textContent = '';
+    estado.camposAnadir = false;
     elegirTipo(estado.tipoAnadir);
     pintarProyectosAnadir();
-    construirCampos('anadir-campos', 'ac-', 'anadir-error');
-    campos().forEach(function (k) { if (k.tipo === 'lista') rellenarSelect($('ac-' + k.clave), opcionesDe(k.lista), '', '— Elige —'); });
+    pintarCamposAnadir({});
     $('dialogo-anadir').showModal();
   });
   $('anadir-fecha').addEventListener('change', function () { this.dataset.tocada = '1'; });
   $('anadir-cancelar').addEventListener('click', function () { $('dialogo-anadir').close(); });
   $('anadir-guardar').addEventListener('click', function () {
     if (!estado.proyectoAnadir) { $('anadir-error').textContent = 'Elige el proyecto.'; return; }
-    if (anadirRuta && !anadirRuta.valida()) { $('anadir-error').textContent = 'Elige el apartado donde va.'; return; }
-    var sinRellenar = campos().filter(function (c) { return c.requerida && !$('ac-' + c.clave).value.trim(); });
+    if (anadirRuta && !anadirRuta.valida()) { $('anadir-error').textContent = estado.tipoAnadir === CAT.TIPO_DOC ? 'Elige en qué Documentación va.' : 'Elige el apartado donde va.'; return; }
+    var listaAnadir = camposDe(estado.tipoAnadir);
+    var sinRellenar = listaAnadir.filter(function (c) { return c.requerida && !$('ac-' + c.clave).value.trim(); });
     if (sinRellenar.length) { $('anadir-error').textContent = 'Falta rellenar: ' + sinRellenar.map(function (c) { return c.etiqueta; }).join(', ') + '.'; return; }
-    var valores = campos().reduce(function (o, c) { o[c.clave] = $('ac-' + c.clave).value; return o; }, {});
+    var valores = leerValores(listaAnadir, 'ac-');
     var rutaElegida = anadirRuta ? anadirRuta.valor() : null;
     var boton = this; boton.disabled = true; boton.textContent = 'Guardando…';
     var fecha = $('anadir-fecha').value || hoy();

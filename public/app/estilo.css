@@ -336,3 +336,13 @@ dialog::backdrop { background: rgba(31,42,55,.35); backdrop-filter: blur(2px); }
 .selector-ruta .unico { padding: .6rem .8rem; border: 1px solid var(--linea); border-radius: 10px; background: #FBFAF7; font-weight: 500; }
 .bloque-tarjeta.fija { min-width: 170px; cursor: pointer; }
 .bloque-tarjeta.fija .bloque-nombre { width: 100%; }
+
+/* ===================== Documentación (lo que no es un gasto) ===================== */
+.bloque-tarjeta.doc { background: #FBFAF7; border-style: dashed; }
+.bloque-tarjeta.doc .bloque-nombre::before { content: '📁 '; }
+.bloque-tarjeta.doc.elegida { border-style: solid; background: #fff; }
+.apartado-chip.doc { background: transparent; border-style: dashed; }
+.apartado-chip.doc::before { content: '📁 '; }
+.apartado-chip.doc.elegida { border-style: solid; }
+.doc.es-doc { background: #FBFAF7; }
+.doc.es-doc .nombre::before { content: '📁 '; }

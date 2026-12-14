@@ -18,6 +18,11 @@
  *     El tipo va en el bloque (nodo.tipo), no en la ruta: cambiarlo no mueve los documentos.
  *
  * Un documento guarda ruta = { opcion: 'salud', partes: ['medico'] } (ids del camino).
+ *
+ * «Documentación» (contratos, escrituras, seguros…: lo que no es un gasto): un apartado fijo en la
+ * raíz de cada opción y dentro de cada empresa, inversión o proyecto. Va siempre al final de la ruta:
+ *   { opcion: 'salud', partes: ['documentacion'] } · { opcion: 'org-financiera', partes: ['casa-lola', 'documentacion'] }
+ * No se guarda en proyecto.arboles: lo añade arbol(). Sus documentos son de tipo 'documentacion'.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -56,6 +61,9 @@
     return null;
   }
 
+  var DOC = 'documentacion', TIPO_DOC = 'documentacion';
+  function nodoDoc() { return { id: DOC, nombre: 'Documentación', fijo: true, colgable: true, propio: false, documentacion: true, admiteHijos: false, hijos: [] }; }
+
   function copiaFija(n, colgable, hijos) { return { id: n.id, nombre: n.nombre, fijo: true, colgable: colgable, hijos: hijos || [] }; }
 
   /**
@@ -74,18 +82,57 @@
     var op = OPCIONES[opcion];
     if (!op) return [];
     if (!op.libre) {
-      if (op.lados) return op.lados.map(function (l) { return copiaFija(l, false, op.apartados.map(function (a) { return copiaFija(a, true); })); });
-      return op.apartados.map(function (a) { return copiaFija(a, true); });
+      if (op.lados) return op.lados.map(function (l) { return copiaFija(l, false, op.apartados.map(function (a) { return copiaFija(a, true); })); }).concat(nodoDoc());
+      return op.apartados.map(function (a) { return copiaFija(a, true); }).concat(nodoDoc());
     }
     var guardado = (proyecto && proyecto.arboles && proyecto.arboles[opcion]) || [];
     var convertir = function (nodos, nivel) {
       return nodos.map(function (n) {
         if (n.fijo) return { id: n.id, nombre: n.nombre, fijo: true, colgable: true, propio: false, nivelPropio: nivel - 1, admiteHijos: nivel <= NIVELES_PROPIOS, hijos: convertir(n.hijos || [], nivel) };
         var conLados = op.ladosPrimerNivel && nivel === 1;
-        return { id: n.id, nombre: n.nombre, tipo: nivel === 1 ? n.tipo : undefined, fijo: false, colgable: !conLados, propio: true, nivelPropio: nivel, admiteHijos: !conLados && nivel < NIVELES_PROPIOS, hijos: convertir(n.hijos || [], nivel + 1) };
+        var hijos = convertir((n.hijos || []).filter(function (h) { return h.id !== DOC; }), nivel + 1);
+        if (nivel === 1) hijos.push(nodoDoc()); // cada empresa, inversión o proyecto tiene su Documentación
+        return { id: n.id, nombre: n.nombre, tipo: nivel === 1 ? n.tipo : undefined, fijo: false, colgable: !conLados, propio: true, nivelPropio: nivel, admiteHijos: !conLados && nivel < NIVELES_PROPIOS, hijos: hijos };
       });
     };
-    return convertir(Array.isArray(guardado) ? guardado : [], 1);
+    return convertir((Array.isArray(guardado) ? guardado : []).filter(function (n) { return n.id !== DOC; }), 1).concat(nodoDoc());
+  }
+
+  /** ¿Es una ruta de Documentación? */
+  function esDoc(ruta) { return !!(ruta && ruta.partes && ruta.partes.length && ruta.partes[ruta.partes.length - 1] === DOC); }
+
+  /**
+   * Los sitios que se pueden elegir según lo que se sube: si es Documentación, solo las
+   * «Documentación» (y las empresas/proyectos que llevan a una); si no, todo menos ellas.
+   */
+  function filtrar(nodos, doc) {
+    return nodos.map(function (n) {
+      if (n.documentacion) return doc ? n : null;
+      var hijos = filtrar(n.hijos || [], doc);
+      if (doc && !hijos.length) return null;
+      return Object.assign({}, n, { hijos: hijos, colgable: doc ? false : n.colgable, admiteHijos: doc ? false : n.admiteHijos });
+    }).filter(Boolean).sort(function (a, b) { return (b.documentacion ? 1 : 0) - (a.documentacion ? 1 : 0); }); // la general, primero
+  }
+  function arbolPara(opcion, proyecto, tipo) { return filtrar(arbol(opcion, proyecto), tipo === TIPO_DOC); }
+
+  /**
+   * Pone de acuerdo el tipo y el sitio: lo que está en «Documentación» es de tipo Documentación;
+   * un documento de tipo Documentación en otro sitio pasa a la Documentación de ese sitio;
+   * y si deja de ser Documentación, sale de ella (si no hay otro sitio, queda sin clasificar).
+   * Devuelve { tipo, ruta } (ruta puede ser undefined).
+   */
+  function encajar(proyecto, ruta, tipo) {
+    if (!ruta || !OPCIONES[ruta.opcion]) return { tipo: tipo, ruta: undefined };
+    var op = OPCIONES[ruta.opcion], partes = (ruta.partes || []).slice();
+    if (esDoc(ruta)) {
+      if (tipo === TIPO_DOC || !tipo) return { tipo: TIPO_DOC, ruta: ruta };
+      return { tipo: tipo, ruta: undefined };
+    }
+    if (tipo === TIPO_DOC) {
+      var base = op.libre && partes.length ? partes.slice(0, 1) : [];
+      return { tipo: tipo, ruta: { opcion: ruta.opcion, partes: base.concat(DOC) } };
+    }
+    return { tipo: tipo, ruta: ruta };
   }
 
   /** Camino de nodos para unas partes (ids). Devuelve [] si no existe. */
@@ -124,5 +171,5 @@
     return true;
   }
 
-  return { AREAS: AREAS, OPCIONES: OPCIONES, NIVELES_PROPIOS: NIVELES_PROPIOS, areaDe: areaDe, admitePropios: admitePropios, nombreTipo: nombreTipo, arbol: arbol, camino: camino, rutaValida: rutaValida, nombres: nombres, dentroDe: dentroDe };
+  return { AREAS: AREAS, OPCIONES: OPCIONES, DOC: DOC, TIPO_DOC: TIPO_DOC, esDoc: esDoc, filtrar: filtrar, arbolPara: arbolPara, encajar: encajar, NIVELES_PROPIOS: NIVELES_PROPIOS, areaDe: areaDe, admitePropios: admitePropios, nombreTipo: nombreTipo, arbol: arbol, camino: camino, rutaValida: rutaValida, nombres: nombres, dentroDe: dentroDe };
 });
