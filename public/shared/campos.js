@@ -31,6 +31,15 @@
     { clave: 'notas', etiqueta: 'Notas', tipo: 'textoLargo', obligatoria: false }
   ];
 
+  // Documentación (contratos, escrituras, seguros…): formulario corto, sin importes.
+  var CAMPOS_DOC = [
+    { clave: 'titulo', etiqueta: 'Nombre del documento', tipo: 'texto', obligatoria: false, ayuda: 'Contrato de alquiler, escritura, póliza…' },
+    { clave: 'caduca', etiqueta: 'Caduca el', tipo: 'fecha', obligatoria: false },
+    { clave: 'notas', etiqueta: 'Notas', tipo: 'textoLargo', obligatoria: false }
+  ];
+  /** Las casillas que lleva un documento según su tipo. */
+  function para(tipo, campos) { return tipo === 'documentacion' ? CAMPOS_DOC : (campos || CAMPOS); }
+
   var TIPOS_CAMPO = {
     texto: 'Texto corto',
     textoLargo: 'Texto largo',
@@ -42,8 +51,11 @@
   };
 
   /** Copia de las casillas iniciales, para guardarlas en la caja. */
+  // Casillas que ya no salen al empezar: la opción y el apartado ya clasifican el documento,
+  // y Concepto + Notas cubren lo que hacía Descripción.
+  var QUITADAS = ['descripcion', 'categoria'];
   function camposIniciales() {
-    return CAMPOS.map(function (c) { return Object.assign({}, c); });
+    return CAMPOS.filter(function (c) { return QUITADAS.indexOf(c.clave) < 0; }).map(function (c) { return Object.assign({}, c); });
   }
 
   /** Nombre interno nuevo a partir del nombre que ve el usuario (sin repetir los que ya hay). */
@@ -119,7 +131,7 @@
   }
 
   return {
-    CAMPOS: CAMPOS, TIPOS_CAMPO: TIPOS_CAMPO, camposIniciales: camposIniciales, claveNueva: claveNueva, TIPOS_PAGO: TIPOS_PAGO, CATEGORIAS_INICIALES: CATEGORIAS_INICIALES,
+    CAMPOS: CAMPOS, CAMPOS_DOC: CAMPOS_DOC, para: para, TIPOS_CAMPO: TIPOS_CAMPO, camposIniciales: camposIniciales, QUITADAS: QUITADAS, claveNueva: claveNueva, TIPOS_PAGO: TIPOS_PAGO, CATEGORIAS_INICIALES: CATEGORIAS_INICIALES,
     aNumero: aNumero, limpiar: limpiar, vacio: vacio, completar: completar
   };
 });

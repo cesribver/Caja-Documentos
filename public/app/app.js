@@ -162,6 +162,7 @@
 
   function entrar(vista) {
     estado.vista = vista;
+    estado.sel = null;
     $('filtro-proyecto').value = vista && vista !== 'todos' ? vista : '';
     $('titulo-proyecto').textContent = vista === 'todos' ? 'Todos los documentos' : nombreProyecto(vista);
     $('filtro-anio').value = '';
@@ -174,14 +175,31 @@
     $('selector-archivos').click();
   });
 
+  // Ya no hay proyectos: la pantalla principal es directamente Personal / Empresarial.
+  // (Por dentro queda uno solo, el primero, que guarda las opciones abiertas y los apartados.)
+  function principalId() { return org().proyectos.length ? org().proyectos[0].id : null; }
   function pintarLista() {
-    if (estado.vista && estado.vista !== 'todos' && !nombreProyecto(estado.vista)) estado.vista = null; // proyecto borrado
-    $('vista-proyectos').hidden = !!estado.vista;
-    $('vista-documentos').hidden = !estado.vista;
-    if (!estado.vista) return pintarProyectos();
-    $('titulo-proyecto').textContent = estado.vista === 'todos' ? 'Todos los documentos' : nombreProyecto(estado.vista);
+    estado.vista = principalId();
+    if (!estado.vista) return;
+    $('vista-proyectos').hidden = true;
+    $('vista-documentos').hidden = false;
+    var enProyecto = true;
+    $('anadir-aqui').hidden = enProyecto;
+    if (enProyecto) pintarAreas(); else { $('areas').hidden = true; $('panel-opcion').hidden = true; $('pista-proyecto').hidden = true; }
+    pintarDocsProyecto();
+  }
+
+  function pintarDocsProyecto() {
+    var enProyecto = estado.vista && estado.vista !== 'todos';
     var anio = $('filtro-anio').value, tipo = $('filtro-tipo').value, proyecto = $('filtro-proyecto').value;
-    var docs = estado.documentos.filter(function (d) { return (!anio || d.anio === anio) && (!tipo || d.tipo === tipo) && (!proyecto || d.proyecto === proyecto); });
+    var docs = estado.documentos.filter(function (d) { return (!anio || d.anio === anio) && (!tipo || d.tipo === tipo); });
+    if (enProyecto) {
+      var s = estado.sel;
+      docs = !s ? [] : docs.filter(function (d) { return s.opcion === 'sin' ? !d.ruta : CAT.dentroDe(d.ruta, s.opcion, s.partes); });
+    }
+    $('vista-documentos').querySelector('.barra').hidden = enProyecto && !estado.sel;
+    pintarTotales(docs);
+    $('vacio').querySelector('.grande').textContent = enProyecto && estado.sel && estado.sel.opcion !== 'sin' ? 'Todavía no hay documentos aquí.' : 'Todavía no hay documentos.';
     var lista = $('lista');
     lista.textContent = '';
     $('vacio').hidden = docs.length > 0;
@@ -200,6 +218,405 @@
     });
   }
 
+
+  // ---------- Personal / Empresarial: opciones y apartados de cada proyecto ----------
+  var CAT = CajaCatalogo;
+  function proyectoPorId(id) { return org().proyectos.filter(function (p) { return p.id === id; })[0] || null; }
+
+  /**
+   * Desplegables encadenados para elegir dónde va un documento (opción › apartados).
+   * modo 'colgar': solo deja elegir sitios donde se pueden guardar documentos.
+   * modo 'ver': para mirar (el panel del proyecto).
+   * conOpcion: añade el desplegable de la opción (Personal / Empresarial) delante.
+   */
+  function selectorRuta(cont, cfg) {
+    var sel = { opcion: cfg.ruta ? cfg.ruta.opcion : '', partes: cfg.ruta ? cfg.ruta.partes.slice() : [] };
+    // cfg.tipo(): si es Documentación, solo se eligen las «Documentación»; si no, todo menos ellas
+    function tipo() { return cfg.tipo ? cfg.tipo() : null; }
+    function arbolSel() { return CAT.arbolPara(sel.opcion, proyectoPorId(cfg.proyectoId()), tipo()); }
+    function nodosDe(nivel) {
+      var nodos = arbolSel();
+      for (var i = 0; i < nivel; i++) {
+        var n = nodos.filter(function (x) { return x.id === sel.partes[i]; })[0];
+        if (!n) return null;
+        nodos = n.hijos;
+      }
+      return nodos;
+    }
+    function pintar() {
+      cont.textContent = '';
+      if (cfg.conOpcion) {
+        var so = document.createElement('select');
+        so.setAttribute('aria-label', 'Opción');
+        so.appendChild(new Option('Sin clasificar', ''));
+        CAT.AREAS.forEach(function (a) {
+          var g = document.createElement('optgroup'); g.label = a.nombre;
+          a.opciones.forEach(function (id) { g.appendChild(new Option(CAT.OPCIONES[id].nombre, id)); });
+          so.appendChild(g);
+        });
+        so.value = sel.opcion;
+        so.addEventListener('change', function () { sel.opcion = so.value; sel.partes = []; pintar(); avisar(); });
+        cont.appendChild(so);
+      }
+      if (!sel.opcion) return;
+      for (var nivel = 0; ; nivel++) {
+        var nodos = nodosDe(nivel);
+        if (!nodos) break;
+        var padre = nivel > 0 ? CAT.camino(arbolSel(), sel.partes.slice(0, nivel)).pop() : null;
+        if (!nodos.length) {
+          if (nivel === 0) { var v = document.createElement('span'); v.className = 'sin-apartados'; v.textContent = 'Todavía no hay apartados'; cont.appendChild(v); }
+          break;
+        }
+        var conVacio = padre && padre.colgable;
+        // lo elegido ya no está entre los sitios posibles (p. ej. al cambiar a Documentación): se vuelve a elegir
+        if (sel.partes[nivel] && !nodos.some(function (x) { return x.id === sel.partes[nivel]; })) sel.partes = sel.partes.slice(0, nivel);
+        // si no se puede quedar en el padre, se elige el primero
+        if (!sel.partes[nivel] && !conVacio) sel.partes[nivel] = nodos[0].id;
+        if (nodos.length === 1 && !conVacio) {
+          // un solo sitio posible: se dice, sin un desplegable que no sirve para nada
+          var u = document.createElement('span'); u.className = 'unico';
+          u.textContent = nodos[0].nombre + (nivel === 0 && nodos[0].tipo ? ' (' + CAT.nombreTipo(sel.opcion, nodos[0].tipo) + ')' : '');
+          cont.appendChild(u);
+          continue;
+        }
+        var s2 = document.createElement('select');
+        s2.setAttribute('aria-label', 'Apartado, nivel ' + (nivel + 1));
+        if (conVacio) s2.appendChild(new Option(cfg.modo === 'ver' ? 'Todo' : '— Aquí mismo —', ''));
+        nodos.forEach(function (n) { s2.appendChild(new Option(n.nombre + (nivel === 0 && n.tipo ? ' (' + CAT.nombreTipo(sel.opcion, n.tipo) + ')' : ''), n.id)); });
+        s2.value = sel.partes[nivel] || '';
+        (function (nv, s3) {
+          s3.addEventListener('change', function () { sel.partes = sel.partes.slice(0, nv); if (s3.value) sel.partes[nv] = s3.value; pintar(); avisar(); });
+        })(nivel, s2);
+        cont.appendChild(s2);
+        if (!sel.partes[nivel]) break;
+      }
+      // quitar partes que ya no existen
+      var c = CAT.camino(arbolSel(), sel.partes);
+      sel.partes = sel.partes.slice(0, c.length);
+    }
+    function avisar() { if (cfg.alCambiar) cfg.alCambiar(valor()); }
+    function valor() { return sel.opcion ? { opcion: sel.opcion, partes: sel.partes.filter(Boolean) } : null; }
+    pintar();
+    return {
+      valor: valor,
+      /** null = sin clasificar; si hay opción, tiene que acabar en un sitio donde se pueden guardar documentos */
+      valida: function () { var v = valor(); return !v || (!!CAT.rutaValida(proyectoPorId(cfg.proyectoId()), v) && CAT.esDoc(v) === (tipo() === CAT.TIPO_DOC)); },
+      poner: function (ruta) { sel.opcion = ruta ? ruta.opcion : ''; sel.partes = ruta ? ruta.partes.slice() : []; pintar(); },
+      pintar: pintar
+    };
+  }
+
+  // Panel del proyecto: áreas con sus opciones abiertas (etiquetas de color) y la opción elegida.
+  var panelSelector = null;
+  function pintarAreas() {
+    var p = proyectoPorId(estado.vista);
+    var cont = $('areas');
+    cont.textContent = '';
+    $('panel-opcion').hidden = true; $('pista-proyecto').hidden = true;
+    if (!p) { cont.hidden = true; return; }
+    cont.hidden = false;
+    var sinClasificar = estado.documentos.some(function (d) { return !d.ruta; });
+    if (!estado.sel || (estado.sel.opcion !== 'sin' && p.abiertas.indexOf(estado.sel.opcion) < 0) || (estado.sel.opcion === 'sin' && !sinClasificar)) {
+      var primera = CAT.AREAS.reduce(function (a, ar) { return a.concat(ar.opciones); }, []).filter(function (o) { return p.abiertas.indexOf(o) >= 0; })[0];
+      estado.sel = primera ? { opcion: primera, partes: [] } : sinClasificar ? { opcion: 'sin', partes: [] } : null;
+    }
+    CAT.AREAS.forEach(function (area) {
+      var caja = document.createElement('section');
+      caja.className = 'area area-' + area.id;
+      var h = document.createElement('h3'); h.textContent = area.nombre; caja.appendChild(h);
+      var chips = document.createElement('div'); chips.className = 'chips';
+      area.opciones.forEach(function (id) {
+        if (p.abiertas.indexOf(id) < 0) return;
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'chip' + (estado.sel && estado.sel.opcion === id ? ' elegida' : '');
+        b.style.setProperty('--c', CAT.OPCIONES[id].color);
+        b.textContent = CAT.OPCIONES[id].nombre;
+        b.addEventListener('click', function () { estado.sel = { opcion: id, partes: [] }; pintarLista(); });
+        chips.appendChild(b);
+      });
+      // «+ Abrir una opción»: menú con las opciones del área (las ya abiertas, más claras)
+      var envoltura = document.createElement('span'); envoltura.className = 'abrir-zona';
+      var abrir = document.createElement('button');
+      abrir.type = 'button'; abrir.className = 'chip abrir'; abrir.textContent = '+ Abrir una opción';
+      var menu = document.createElement('div'); menu.className = 'menu-opciones'; menu.hidden = true;
+      area.opciones.forEach(function (id) {
+        var o = document.createElement('button'); o.type = 'button';
+        o.className = p.abiertas.indexOf(id) >= 0 ? 'usada' : '';
+        var punto = document.createElement('i'); punto.style.background = CAT.OPCIONES[id].color;
+        o.appendChild(punto); o.appendChild(document.createTextNode(CAT.OPCIONES[id].nombre));
+        o.addEventListener('click', function () {
+          menu.hidden = true;
+          api('/api/proyectos/' + p.id + '/abrir', { json: { opcion: id } }).then(function () {
+            estado.sel = { opcion: id, partes: [] };
+            return recargarOrg();
+          }).catch(function (e) { alert(e.message); });
+        });
+        menu.appendChild(o);
+      });
+      abrir.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var estaba = menu.hidden;
+        Array.prototype.forEach.call(document.querySelectorAll('.menu-opciones'), function (m) { m.hidden = true; });
+        menu.hidden = !estaba;
+      });
+      envoltura.appendChild(abrir); envoltura.appendChild(menu);
+      // si ya están abiertas todas las opciones del área, no hace falta el botón
+      if (area.opciones.some(function (id) { return p.abiertas.indexOf(id) < 0; })) chips.appendChild(envoltura);
+      caja.appendChild(chips);
+      cont.appendChild(caja);
+    });
+    if (sinClasificar) {
+      var sc = document.createElement('button');
+      sc.type = 'button'; sc.className = 'chip sin-clasificar' + (estado.sel && estado.sel.opcion === 'sin' ? ' elegida' : '');
+      sc.textContent = 'Sin clasificar';
+      sc.title = 'Documentos que todavía no tienen opción ni apartado. Pulsa «Datos» en cada uno para colocarlo.';
+      sc.addEventListener('click', function () { estado.sel = { opcion: 'sin', partes: [] }; pintarLista(); });
+      cont.appendChild(sc);
+    }
+    if (!estado.sel) {
+      $('pista-proyecto').hidden = false;
+      $('pista-proyecto').textContent = 'Pulsa «+ Abrir una opción» en Personal o Empresarial para empezar.';
+      return;
+    }
+    if (estado.sel.opcion === 'sin') return;
+    var op = CAT.OPCIONES[estado.sel.opcion];
+    var area = CAT.areaDe(estado.sel.opcion);
+    var panel = $('panel-opcion');
+    panel.hidden = false;
+    panel.className = 'panel-opcion area-' + area.id;
+    panel.style.setProperty('--c', op.color);
+    $('panel-titulo').textContent = op.nombre;
+    // Todas las opciones igual: tarjetas. Las de apartados fijos no tienen + (no se añade nada).
+    $('panel-fila-fija').hidden = true;
+    $('panel-bloques').hidden = false;
+    pintarBloques();
+  }
+
+  // ----- Bloques: empresas, inversiones, apartados de Organización financiera, proyectos personales -----
+  function elegir(partes) { estado.sel = { opcion: estado.sel.opcion, partes: partes }; pintarBloques(); pintarDocsProyecto(); }
+  function igualHasta(partes) { for (var i = 0; i < partes.length; i++) if (estado.sel.partes[i] !== partes[i]) return false; return true; }
+  function enlacePequeno(texto, alPulsar, peligro) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'enlace-pequeno' + (peligro ? ' peligro' : '');
+    b.textContent = texto; b.addEventListener('click', function (e) { e.stopPropagation(); alPulsar(); }); return b;
+  }
+  function masGrande(titulo, alPulsar) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'bloque-mas'; b.textContent = '+';
+    b.title = titulo; b.setAttribute('aria-label', titulo); b.addEventListener('click', alPulsar); return b;
+  }
+  function pintarBloques() {
+    var zona = $('panel-bloques'); zona.textContent = '';
+    var p = proyectoPorId(estado.vista), opcion = estado.sel.opcion, op = CAT.OPCIONES[opcion];
+    var todos = CAT.arbol(opcion, p);
+    var docGeneral = todos.filter(function (n) { return n.documentacion; })[0];
+    var nodos = todos.filter(function (n) { return !n.documentacion; });
+    var propios = CAT.admitePropios(opcion);
+    var fila = function (lista, extra) {
+      var f = document.createElement('div'); f.className = 'bloques-fila';
+      lista.forEach(function (n) { f.appendChild(tarjeta(n)); });
+      if (extra) f.appendChild(extra);
+      return f;
+    };
+    if (op.tipos) {
+      // un apartado por cada tipo (SL, Holding…), con sus bloques y un + para añadir otro de ese tipo
+      op.tipos.forEach(function (t) {
+        var deTipo = nodos.filter(function (n) { return n.tipo === t.id; });
+        if (!deTipo.length) return;
+        var g = document.createElement('section'); g.className = 'grupo-tipo';
+        var h = document.createElement('h4'); h.textContent = t.nombre; g.appendChild(h);
+        g.appendChild(fila(deTipo, masGrande('Añadir otra ' + op.bloque + ' ' + t.nombre, function () { abrirApartado('nuevo', [], t.id); })));
+        zona.appendChild(g);
+      });
+      var sinTipo = nodos.filter(function (n) { return !op.tipos.some(function (t) { return t.id === n.tipo; }); });
+      if (sinTipo.length) zona.appendChild(fila(sinTipo));
+      zona.appendChild(masGrande(nodos.length ? 'Añadir otro tipo' : 'Añadir la primera ' + op.bloque, function () { abrirApartado('nuevo', [], null); }));
+    } else if (propios) {
+      zona.appendChild(fila(nodos, masGrande('Añadir ' + (op.bloque === 'apartado' ? 'un apartado' : 'un ' + op.bloque), function () { abrirApartado('nuevo', [], null); })));
+    } else {
+      zona.appendChild(fila(nodos)); // apartados fijos (Salud › Médico, Dental…)
+    }
+    if (docGeneral) {
+      var fd = document.createElement('div'); fd.className = 'bloques-fila fila-doc';
+      fd.appendChild(tarjeta(docGeneral));
+      zona.appendChild(fd);
+    }
+    if (!nodos.length && op.libre) {
+      var v = document.createElement('p'); v.className = 'pista';
+      v.textContent = op.tipos ? 'Pulsa + para añadir la primera ' + op.bloque + ' y elegir su tipo.' : 'Pulsa + para crear el primero.';
+      zona.insertBefore(v, zona.firstChild);
+    }
+  }
+  function tarjeta(n) {
+    var opcion = estado.sel.opcion;
+    var t = document.createElement('div');
+    t.className = 'bloque-tarjeta' + (n.propio ? '' : ' fija') + (n.documentacion ? ' documentacion' : '') + (estado.sel.partes[0] === n.id ? ' elegida' : '');
+    var cab = document.createElement('div'); cab.className = 'bloque-cab';
+    var nombre = document.createElement('button'); nombre.type = 'button'; nombre.className = 'bloque-nombre';
+    nombre.textContent = n.nombre;
+    nombre.addEventListener('click', function () { elegir([n.id]); });
+    cab.appendChild(nombre);
+    if (n.propio) {
+      var acc = document.createElement('span'); acc.className = 'acciones-pequenas';
+      acc.appendChild(enlacePequeno('cambiar', function () { abrirApartado('renombrar', [n.id], n.tipo || null); }));
+      acc.appendChild(enlacePequeno('borrar', function () { abrirApartado('borrar', [n.id]); }, true));
+      cab.appendChild(acc);
+    } else {
+      // tarjeta fija: toda ella se pulsa
+      t.addEventListener('click', function (e) { if (e.target === t) elegir([n.id]); });
+    }
+    t.appendChild(cab);
+    // filas de apartados dentro del bloque (chips), con un + pequeño
+    var nivel = function (padre, ruta) {
+      var hijos = padre.hijos;
+      var lados = hijos.some(function (h) { return !h.documentacion; }) && hijos.every(function (h) { return h.fijo; });
+      if (!hijos.length && !padre.admiteHijos) return;
+      var f = document.createElement('div'); f.className = 'chips-apartados' + (lados ? ' lados' : '');
+      var chip = function (h) {
+        var r = ruta.concat(h.id);
+        var b = document.createElement('button'); b.type = 'button';
+        b.className = 'apartado-chip' + (h.documentacion ? ' documentacion' : '') + (igualHasta(r) ? ' elegida' : '');
+        b.textContent = h.nombre;
+        b.addEventListener('click', function () { elegir(r); });
+        f.appendChild(b);
+      };
+      hijos.filter(function (h) { return !h.documentacion; }).forEach(chip);
+      if (padre.admiteHijos) {
+        var mas = document.createElement('button'); mas.type = 'button'; mas.className = 'apartado-mas'; mas.textContent = '+';
+        mas.title = 'Nuevo apartado dentro de «' + padre.nombre + '»';
+        mas.addEventListener('click', function () { abrirApartado('nuevo', ruta, null); });
+        f.appendChild(mas);
+      }
+      hijos.filter(function (h) { return h.documentacion; }).forEach(chip); // Documentación, al final
+      t.appendChild(f);
+      var elegido = hijos.filter(function (h) { return estado.sel.partes[ruta.length] === h.id && igualHasta(ruta); })[0];
+      if (elegido) {
+        if (elegido.propio) {
+          var a = document.createElement('div'); a.className = 'acciones-pequenas sub';
+          a.appendChild(document.createTextNode('«' + elegido.nombre + '»: '));
+          a.appendChild(enlacePequeno('cambiar nombre', function () { abrirApartado('renombrar', ruta.concat(elegido.id)); }));
+          a.appendChild(enlacePequeno('borrar', function () { abrirApartado('borrar', ruta.concat(elegido.id)); }, true));
+          t.appendChild(a);
+        }
+        nivel(elegido, ruta.concat(elegido.id));
+      }
+    };
+    nivel(n, [n.id]); // siempre se ven sus apartados y el + para añadir; lo de dentro, al elegir
+    return t;
+  }
+  document.addEventListener('click', function () {
+    Array.prototype.forEach.call(document.querySelectorAll('.menu-opciones'), function (m) { m.hidden = true; });
+  });
+
+  function nodoElegido() {
+    var p = proyectoPorId(estado.vista);
+    if (!p || !estado.sel || estado.sel.opcion === 'sin') return null;
+    return CAT.camino(CAT.arbol(estado.sel.opcion, p), estado.sel.partes).pop() || null;
+  }
+  // ----- Crear, cambiar o borrar un bloque o apartado propio -----
+  // accion: 'nuevo' (dentro de ruta; [] = bloque nuevo), 'renombrar' o 'borrar' (la ruta del apartado)
+  var dlg = null;
+  function abrirApartado(accion, ruta, tipo) {
+    var p = proyectoPorId(estado.vista), opcion = estado.sel.opcion, op = CAT.OPCIONES[opcion];
+    var n = accion === 'nuevo' ? null : CAT.camino(CAT.arbol(opcion, p), ruta).pop();
+    var esBloque = accion === 'nuevo' ? !ruta.length : ruta.length === 1;
+    // el tipo se elige al crear un bloque sin tipo (el + del final) o al cambiar un bloque
+    var pedirTipo = !!op.tipos && esBloque && (accion === 'renombrar' || (accion === 'nuevo' && !tipo));
+    dlg = { accion: accion, ruta: ruta, opcion: opcion, tipo: tipo };
+    $('apartado-error').textContent = '';
+    $('apartado-clave').value = '';
+    $('apartado-clave-zona').hidden = true;
+    $('apartado-nombre-zona').hidden = accion === 'borrar';
+    $('apartado-tipo-zona').hidden = !pedirTipo;
+    if (pedirTipo) {
+      var sel = $('apartado-tipo'); sel.textContent = '';
+      if (accion === 'nuevo') sel.appendChild(new Option('— Elige el tipo —', ''));
+      op.tipos.forEach(function (t) { sel.appendChild(new Option(t.nombre, t.id)); });
+      sel.value = tipo || (n && n.tipo) || '';
+    }
+    var queEs = esBloque ? op.bloque : 'apartado';
+    var padre = accion === 'nuevo' && ruta.length ? CAT.camino(CAT.arbol(opcion, p), ruta).pop() : null;
+    $('apartado-nombre').value = accion === 'renombrar' && n ? n.nombre : '';
+    $('apartado-nombre').placeholder = esBloque && op.tipos ? (opcion === 'inversiones' ? 'Por ejemplo: Piso calle Mayor' : 'Por ejemplo: Casa Lola') : 'Nombre';
+    $('apartado-titulo').textContent = accion === 'nuevo'
+      ? (padre ? 'Nuevo apartado en «' + padre.nombre + '»' : (tipo ? 'Nueva ' + queEs + ' ' + CAT.nombreTipo(opcion, tipo) : 'Nueva ' + queEs))
+      : accion === 'renombrar' ? 'Cambiar «' + n.nombre + '»' : 'Borrar «' + n.nombre + '»';
+    if (queEs === 'proyecto' && accion === 'nuevo' && !padre) $('apartado-titulo').textContent = 'Nuevo proyecto';
+    if (queEs === 'apartado' && accion === 'nuevo' && !padre) $('apartado-titulo').textContent = 'Nuevo apartado';
+    $('apartado-aceptar').textContent = accion === 'nuevo' ? 'Crear' : accion === 'renombrar' ? 'Guardar' : 'Borrar';
+    if (accion === 'borrar') {
+      var cuantos = estado.documentos.filter(function (d) { return CAT.dentroDe(d.ruta, opcion, ruta); }).length;
+      $('apartado-clave-zona').hidden = !cuantos;
+      $('apartado-clave-texto').textContent = cuantos ? 'Tiene ' + (cuantos === 1 ? '1 documento' : cuantos + ' documentos') + '. Irán a la Papelera de DocuBox. Para confirmarlo, escribe tu contraseña.' : '';
+      if (!cuantos) $('apartado-error').textContent = 'Está vacío. ¿Seguro que quieres borrarlo?';
+    }
+    $('dialogo-apartado').showModal();
+    (accion === 'borrar' ? ($('apartado-clave-zona').hidden ? $('apartado-aceptar') : $('apartado-clave')) : $('apartado-nombre')).focus();
+  }
+  $('apartado-cancelar').addEventListener('click', function () { $('dialogo-apartado').close(); });
+  $('apartado-nombre').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('apartado-aceptar').click(); } });
+  $('apartado-clave').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('apartado-aceptar').click(); } });
+  $('apartado-aceptar').addEventListener('click', function () {
+    var p = proyectoPorId(estado.vista), base = '/api/proyectos/' + p.id + '/apartados';
+    var d = dlg, peticion;
+    var tipoElegido = !$('apartado-tipo-zona').hidden ? $('apartado-tipo').value : d.tipo;
+    if (!$('apartado-tipo-zona').hidden && !tipoElegido) { $('apartado-error').textContent = 'Elige el tipo.'; return; }
+    if (d.accion === 'nuevo') {
+      peticion = api(base, { json: { opcion: d.opcion, ruta: d.ruta, nombre: $('apartado-nombre').value, tipo: tipoElegido || undefined } })
+        .then(function (r) { estado.sel = { opcion: d.opcion, partes: r.ruta }; });
+    } else if (d.accion === 'renombrar') {
+      peticion = api(base + '/renombrar', { json: { opcion: d.opcion, ruta: d.ruta, nombre: $('apartado-nombre').value, tipo: $('apartado-tipo-zona').hidden ? undefined : tipoElegido } });
+    } else {
+      peticion = api(base + '/borrar', { json: { opcion: d.opcion, ruta: d.ruta, contrasena: $('apartado-clave').value || undefined } })
+        .then(function () { estado.sel = { opcion: d.opcion, partes: d.ruta.slice(0, -1) }; });
+    }
+    peticion.then(function () { $('dialogo-apartado').close(); return recargarOrg().then(cargarDocumentos); })
+      .catch(function (e) { $('apartado-error').textContent = e.message || 'Escribe tu contraseña para confirmarlo.'; });
+  });
+  $('panel-anadir').addEventListener('click', function () {
+    var n = nodoElegido();
+    if (!n || !n.colgable) {
+      var lados = n && n.hijos.length && n.hijos.every(function (h) { return h.fijo; });
+      alert(lados ? 'Elige primero ' + n.hijos.map(function (h) { return h.nombre; }).join(' o ') + '.' : CAT.admitePropios(estado.sel.opcion) ? 'Elige primero dónde va el documento (pulsa un bloque o un apartado).' : 'Elige primero el apartado donde va el documento.');
+      return;
+    }
+    estado.proyectoAnadir = estado.vista;
+    estado.rutaAnadir = { opcion: estado.sel.opcion, partes: estado.sel.partes.slice() };
+    // Si estás en una «Documentación», lo que añades es Documentación (y al revés)
+    if (n.documentacion) estado.tipoAnadir = CAT.TIPO_DOC;
+    else if (estado.tipoAnadir === CAT.TIPO_DOC) estado.tipoAnadir = 'factura-recibida';
+    $('selector-archivos').click();
+  });
+
+  // Totales del apartado elegido; en Inversiones y Organización financiera, también el resultado.
+  function importeDe(d) {
+    var c = d.campos || {};
+    return typeof c.importe === 'number' ? c.importe : typeof c.base === 'number' ? c.base : 0;
+  }
+  function pintarTotales(docs) {
+    var p = $('panel-totales');
+    var s = estado.sel;
+    if (!s || s.opcion === 'sin' || !CAT.OPCIONES[s.opcion]) { p.textContent = ''; return; }
+    var op = CAT.OPCIONES[s.opcion];
+    var nDoc = docs.filter(function (d) { return d.tipo === CAT.TIPO_DOC; }).length;
+    docs = docs.filter(function (d) { return d.tipo !== CAT.TIPO_DOC; }); // la Documentación no es un gasto
+    if (CAT.esDoc(s)) { p.textContent = nDoc === 1 ? '1 documento' : nDoc + ' documentos'; return; }
+    var total = docs.reduce(function (t, d) { return t + importeDe(d); }, 0);
+    var texto = docs.length + (docs.length === 1 ? ' documento' : ' documentos') + ' · ' + euros(total);
+    var lados = op.ladosPrimerNivel || op.lados;
+    if (lados && docs.length) {
+      var suma = lados.map(function (l) {
+        return docs.filter(function (d) { return d.ruta && d.ruta.partes.indexOf(l.id) >= 0; }).reduce(function (t, d) { return t + importeDe(d); }, 0);
+      });
+      texto += '   |   ' + lados.map(function (l, i) { return l.nombre + ': ' + euros(suma[i]); }).join(' · ');
+      if (s.opcion === 'org-financiera') texto += ' · Resultado: ' + (suma[0] - suma[1] >= 0 ? '+' : '') + euros(suma[0] - suma[1]);
+      if (s.opcion === 'inversiones') {
+        var neto = suma[1] - suma[0];
+        texto += ' · Rentabilidad: ' + (neto >= 0 ? '+' : '') + euros(neto) + (suma[0] ? ' (' + (neto >= 0 ? '+' : '') + (neto / suma[0] * 100).toFixed(1).replace('.', ',') + ' %)' : '');
+      }
+    }
+    if (nDoc) texto += '   |   Documentación: ' + nDoc;
+    p.textContent = texto;
+  }
+
   function euros(n) {
     return typeof n === 'number' ? n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) : '';
   }
@@ -213,11 +630,13 @@
     return c ? c.etiqueta.toLowerCase() : clave;
   }
   function nombrePago(p) { return p.nombre + (p.ultimos4 ? ' ····' + p.ultimos4 : ''); }
-  // Todas las listas de opciones: «pagos», «categorias» y las que crea el usuario.
+  // Todas las listas de opciones: «pagos» y las que crea el usuario.
+  // (Categorías ya no se usa: solo sale si alguna casilla todavía la usa.)
   function todasListas() {
     var o = org();
-    return [{ id: 'pagos', nombre: 'Métodos de pago', opciones: o.pagos || [] },
-            { id: 'categorias', nombre: 'Categorías', opciones: o.categorias || [] }].concat(o.listas || []);
+    var cat = (o.campos || []).some(function (c) { return c.lista === 'categorias'; })
+      ? [{ id: 'categorias', nombre: 'Categorías', opciones: o.categorias || [] }] : [];
+    return [{ id: 'pagos', nombre: 'Métodos de pago', opciones: o.pagos || [] }].concat(cat, o.listas || []);
   }
   function opcionesDe(lista) {
     var l = todasListas().filter(function (x) { return x.id === lista; })[0];
@@ -243,13 +662,23 @@
     if (faltan.length) return { texto: 'Falta: ' + faltan.map(nombreCampo).join(', ') + ' — pulsa Datos', alerta: true };
     var partes = [];
     if (c.concepto && c.proveedor) partes.push(c.concepto);
-    if (c.categoria) partes.push(nombreEnLista('categorias', c.categoria));
     if (c.pago) partes.push(nombreEnLista('pagos', c.pago));
     if (!d.campos) return { texto: 'Sin datos todavía', alerta: true };
     if (d.ia && d.ia.estado === 'leido' && !d.revisado) partes.push(d.ia.quien === 'rapida' ? 'leído solo: revísalo' : 'leído con IA: revísalo');
     return { texto: partes.join(' · ') };
   }
 
+  // Documentación: dónde está y si caduca
+  function detalleDoc(d) {
+    var c = d.campos || {}, partes = [];
+    if (d.ruta) partes.push(CAT.nombres(proyectoPorId(principalId()), d.ruta).slice(0, -1).join(' › '));
+    if (c.caduca) {
+      var caducado = c.caduca < hoy();
+      partes.push((caducado ? 'Caducó el ' : 'Caduca el ') + c.caduca.split('-').reverse().join('/'));
+      return { texto: partes.join(' · '), alerta: caducado };
+    }
+    return { texto: partes.join(' · ') };
+  }
   function fila(d) {
     var c = d.campos || {};
     var f = document.createElement('div');
@@ -267,21 +696,23 @@
       etiqueta.textContent = nombreProyecto(d.proyecto);
       nombre.appendChild(etiqueta);
     }
-    nombre.appendChild(document.createTextNode((c.proveedor || c.concepto || d.nombre)));
+    var esDoc = d.tipo === CAT.TIPO_DOC;
+    nombre.appendChild(document.createTextNode(esDoc ? (c.titulo || d.nombre) : (c.proveedor || c.concepto || d.nombre)));
     if (d.adjuntos && d.adjuntos.length) {
       var clip = document.createElement('span'); clip.className = 'clip';
       clip.textContent = '📎 ' + (d.adjuntos.length + 1);
       clip.title = (d.adjuntos.length + 1) + ' documentos en este gasto';
       nombre.appendChild(clip);
     }
-    var det = detalleDe(d);
+    var det = esDoc ? detalleDoc(d) : detalleDe(d);
     var detalle = document.createElement('span');
     detalle.className = 'detalle' + (det.alerta ? ' alerta' : '');
     detalle.textContent = det.texto;
     info.appendChild(nombre); info.appendChild(detalle);
     var importe = document.createElement('span');
-    importe.className = 'importe' + (typeof c.importe === 'number' ? '' : ' sin-importe');
-    importe.textContent = typeof c.importe === 'number' ? euros(c.importe) : '—';
+    importe.className = 'importe' + (typeof c.importe === 'number' && !esDoc ? '' : ' sin-importe');
+    importe.textContent = esDoc ? '' : typeof c.importe === 'number' ? euros(c.importe) : '—';
+    if (esDoc) f.classList.add('es-doc');
     var tipo = document.createElement('select');
     tipo.className = 'tipo tipo-' + d.tipo;
     tipo.setAttribute('aria-label', 'Tipo de documento');
@@ -324,9 +755,12 @@
   function aTexto(n) { return typeof n === 'number' ? n.toFixed(2).replace('.', ',') : ''; }
 
   // Las casillas salen de la caja ("Casillas y listas"): se vuelven a construir cada vez que se abre la ventana.
-  function construirCampos() {
-    var cont = $('d-campos'); cont.textContent = '';
-    campos().forEach(function (c) {
+  // Casillas del formulario. Se usan en «Datos» (prefijo c-) y al añadir un archivo (prefijo ac-).
+  function camposDe(tipo) { return CajaCampos.para(tipo, campos()); }
+  function construirCampos(contId, prefijo, errorId, lista) {
+    prefijo = prefijo || 'c-';
+    var cont = $(contId || 'd-campos'); cont.textContent = '';
+    (lista || campos()).forEach(function (c) {
       var label = document.createElement('label');
       if (c.tipo === 'textoLargo') label.className = 'doble';
       label.appendChild(document.createTextNode(c.etiqueta + (c.requerida ? ' *' : '') + (c.tipo === 'euros' ? ' (€)' : '') + ' '));
@@ -341,15 +775,15 @@
         if (c.tipo === 'texto') campo.maxLength = 160;
       }
       if (c.ayuda) campo.title = c.ayuda;
-      campo.id = 'c-' + c.clave;
+      campo.id = prefijo + c.clave;
       label.appendChild(campo);
-      if (c.tipo === 'lista') label.appendChild(botonNuevaOpcion(c, campo));
+      if (c.tipo === 'lista') label.appendChild(botonNuevaOpcion(c, campo, errorId));
       cont.appendChild(label);
     });
   }
 
   // «» junto a una lista: añade una opción nueva sin salir del formulario.
-  function botonNuevaOpcion(c, select) {
+  function botonNuevaOpcion(c, select, errorId) {
     var b = document.createElement('button');
     b.type = 'button'; b.className = 'boton pequeno suave'; b.textContent = 'Nueva opción';
     b.addEventListener('click', function () {
@@ -364,7 +798,7 @@
             rellenarSelect(select, opcionesDe(c.lista), op.id, '— Elige —');
             fila.remove(); b.hidden = false;
           });
-        }).catch(function (e) { $('datos-error').textContent = e.message; });
+        }).catch(function (e) { $(errorId || 'datos-error').textContent = e.message; });
       };
       ok.addEventListener('click', hacer);
       i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); hacer(); } });
@@ -382,23 +816,34 @@
     sel.value = valor || '';
   }
 
+  // Pone los valores en las casillas (prefijo c- o ac-)
+  function ponerValores(lista, prefijo, c, faltan) {
+    lista.forEach(function (k) {
+      var campo = $(prefijo + k.clave), v = c[k.clave];
+      if (k.tipo === 'lista') rellenarSelect(campo, opcionesDe(k.lista), v, '— Elige —');
+      else if (k.tipo === 'euros') campo.value = typeof v === 'number' ? aTexto(v) : (v || '');
+      else if (k.tipo === 'porcentaje' || k.tipo === 'numero') campo.value = typeof v === 'number' ? String(v).replace('.', ',') : (v || '');
+      else campo.value = v || '';
+      campo.classList.toggle('falta', (faltan || []).indexOf(k.clave) >= 0);
+    });
+  }
+  function leerValores(lista, prefijo) { return lista.reduce(function (o, c) { o[c.clave] = $(prefijo + c.clave).value; return o; }, {}); }
+
+  var datosRuta = null;
+  $('d-proyecto').addEventListener('change', function () { if (datosRuta) datosRuta.poner(null); });
   function abrirDatos(d) {
     docAbierto = d;
     var c = d.campos || {};
     rellenarSelect($('d-proyecto'), org().proyectos, d.proyecto);
-    $('d-proyecto').parentNode.hidden = org().proyectos.length < 2;
+    $('d-proyecto').value = principalId();
+    $('d-proyecto').parentNode.hidden = true;
     $('d-tipo').value = TIPOS[d.tipo] ? d.tipo : 'otro';
+    datosRuta = selectorRuta($('d-ruta'), { proyectoId: function () { return $('d-proyecto').value; }, tipo: function () { return $('d-tipo').value; }, ruta: d.ruta || null, modo: 'colgar', conOpcion: true });
     $('d-fecha').value = d.fecha || '';
     var faltan = faltanDe(d);
-    construirCampos();
-    campos().forEach(function (k) {
-      var campo = $('c-' + k.clave), v = c[k.clave];
-      if (k.tipo === 'lista') rellenarSelect(campo, opcionesDe(k.lista), v, '— Elige —');
-      else if (k.tipo === 'euros') campo.value = aTexto(v);
-      else if (k.tipo === 'porcentaje' || k.tipo === 'numero') campo.value = typeof v === 'number' ? String(v).replace('.', ',') : '';
-      else campo.value = v || '';
-      campo.classList.toggle('falta', faltan.indexOf(k.clave) >= 0);
-    });
+    datosValores = Object.assign({}, c);
+    datosTipoAntes = $('d-tipo').value;
+    pintarCamposDatos(faltan);
     $('d-fecha').classList.toggle('falta', faltan.indexOf('fecha') >= 0);
     $('d-nombre').value = d.nombre || '';
     $('datos-error').textContent = '';
@@ -411,6 +856,24 @@
     pintarAdjuntos(d);
     if (!$('dialogo-datos').open) $('dialogo-datos').showModal();
   }
+
+  // Casillas de «Datos» según el tipo: al cambiarlo, se cambia el formulario sin perder lo escrito
+  var datosValores = {};
+  function pintarCamposDatos(faltan) {
+    var lista = camposDe($('d-tipo').value);
+    construirCampos('d-campos', 'c-', 'datos-error', lista);
+    ponerValores(lista, 'c-', datosValores, faltan);
+    var esDoc = $('d-tipo').value === CAT.TIPO_DOC;
+    $('dialogo-datos').querySelector('.adjuntos h3').textContent = esDoc ? '📎 Más archivos de este documento' : '📎 Otros documentos de este gasto';
+  }
+  $('d-tipo').addEventListener('change', function () {
+    Object.assign(datosValores, leerValores(camposDe(datosTipoAntes), 'c-'));
+    datosTipoAntes = this.value;
+    pintarCamposDatos([]);
+    if (datosRuta) datosRuta.pintar();
+  });
+  var datosTipoAntes = null;
+  $('d-tipo').addEventListener('focus', function () { datosTipoAntes = this.value; });
 
   // ---------- Otros documentos del mismo gasto ----------
   function pintarAdjuntos(d) {
@@ -467,12 +930,14 @@
   $('datos-guardar').addEventListener('click', function () {
     var boton = this;
     if (!$('d-fecha').value) { $('datos-error').textContent = 'Pon la fecha del documento.'; return; }
-    var sinRellenar = campos().filter(function (c) { return c.requerida && !$('c-' + c.clave).value.trim(); });
+    var listaDatos = camposDe($('d-tipo').value);
+    var sinRellenar = listaDatos.filter(function (c) { return c.requerida && !$('c-' + c.clave).value.trim(); });
     if (sinRellenar.length) { $('datos-error').textContent = 'Falta rellenar: ' + sinRellenar.map(function (c) { return c.etiqueta; }).join(', ') + '.'; return; }
+    if (!datosRuta.valida()) { $('datos-error').textContent = 'Elige el apartado donde va el documento.'; return; }
     boton.disabled = true;
     api('/api/documento/' + docAbierto.id + '/datos', { json: {
-      tipo: $('d-tipo').value, fecha: $('d-fecha').value, nombre: $('d-nombre').value, proyecto: $('d-proyecto').value,
-      campos: campos().reduce(function (o, c) { o[c.clave] = $('c-' + c.clave).value; return o; }, {})
+      tipo: $('d-tipo').value, fecha: $('d-fecha').value, nombre: $('d-nombre').value, proyecto: $('d-proyecto').value, ruta: datosRuta.valor(),
+      campos: leerValores(listaDatos, 'c-')
     } }).then(function () {
       $('dialogo-datos').close();
       return cargarDocumentos();
@@ -748,13 +1213,27 @@
     b.addEventListener('click', function () { elegirJuntos(b.dataset.juntos === 'si'); });
   });
   function elegirTipo(t) {
+    var antes = estado.tipoAnadir;
     estado.tipoAnadir = t;
     document.querySelectorAll('#anadir-tipos .tipo-boton').forEach(function (b) {
       b.setAttribute('aria-pressed', String(b.dataset.tipo === t));
     });
+    // Documentación lleva su formulario (corto) y solo se guarda en una «Documentación»
+    if ($('dialogo-anadir').open || estado.camposAnadir) {
+      var valores = estado.camposAnadir ? leerValores(camposDe(antes), 'ac-') : {};
+      pintarCamposAnadir(valores);
+      if (anadirRuta) anadirRuta.pintar();
+    }
+  }
+  function pintarCamposAnadir(valores) {
+    var lista = camposDe(estado.tipoAnadir);
+    construirCampos('anadir-campos', 'ac-', 'anadir-error', lista);
+    ponerValores(lista, 'ac-', valores || {});
+    estado.camposAnadir = true;
   }
 
   function pintarProyectosAnadir() {
+    estado.proyectoAnadir = principalId();
     var zona = $('anadir-proyectos');
     zona.textContent = '';
     var lista = org().proyectos;
@@ -763,16 +1242,15 @@
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'tipo-boton'; b.textContent = p.nombre;
       b.setAttribute('aria-pressed', String(p.id === estado.proyectoAnadir));
-      b.addEventListener('click', function () { estado.proyectoAnadir = p.id; pintarProyectosAnadir(); });
+      b.addEventListener('click', function () { if (estado.proyectoAnadir !== p.id) estado.rutaAnadir = null; estado.proyectoAnadir = p.id; pintarProyectosAnadir(); });
       zona.appendChild(b);
     });
-    zona.hidden = zona.previousElementSibling.hidden = lista.length < 2;
+    zona.hidden = zona.previousElementSibling.hidden = true;
+    anadirRuta = selectorRuta($('anadir-ruta'), { proyectoId: function () { return estado.proyectoAnadir; }, tipo: function () { return estado.tipoAnadir; }, ruta: estado.rutaAnadir || null, modo: 'colgar', conOpcion: true,
+      alCambiar: function (r) { estado.rutaAnadir = r; } });
   }
+  var anadirRuta = null;
 
-  $('boton-anadir').addEventListener('click', function () {
-    if (estado.vista && estado.vista !== 'todos') estado.proyectoAnadir = estado.vista;
-    $('selector-archivos').click();
-  });
   $('selector-archivos').addEventListener('change', function () {
     estado.archivos = Array.from(this.files);
     this.value = '';
@@ -785,14 +1263,22 @@
     $('anadir-fecha').dataset.tocada = '';
     estado.tipoTocado = false;
     $('anadir-error').textContent = '';
+    estado.camposAnadir = false;
     elegirTipo(estado.tipoAnadir);
     pintarProyectosAnadir();
+    pintarCamposAnadir({});
     $('dialogo-anadir').showModal();
   });
   $('anadir-fecha').addEventListener('change', function () { this.dataset.tocada = '1'; });
   $('anadir-cancelar').addEventListener('click', function () { $('dialogo-anadir').close(); });
   $('anadir-guardar').addEventListener('click', function () {
     if (!estado.proyectoAnadir) { $('anadir-error').textContent = 'Elige el proyecto.'; return; }
+    if (anadirRuta && !anadirRuta.valida()) { $('anadir-error').textContent = estado.tipoAnadir === CAT.TIPO_DOC ? 'Elige en qué Documentación va.' : 'Elige el apartado donde va.'; return; }
+    var listaAnadir = camposDe(estado.tipoAnadir);
+    var sinRellenar = listaAnadir.filter(function (c) { return c.requerida && !$('ac-' + c.clave).value.trim(); });
+    if (sinRellenar.length) { $('anadir-error').textContent = 'Falta rellenar: ' + sinRellenar.map(function (c) { return c.etiqueta; }).join(', ') + '.'; return; }
+    var valores = leerValores(listaAnadir, 'ac-');
+    var rutaElegida = anadirRuta ? anadirRuta.valor() : null;
     var boton = this; boton.disabled = true; boton.textContent = 'Guardando…';
     var fecha = $('anadir-fecha').value || hoy();
     var principales = estado.juntos ? estado.archivos.slice(0, 1) : estado.archivos;
@@ -801,13 +1287,14 @@
       return p.then(function () {
         var auto = estado.ajustes && estado.ajustes.modo === 'ia';
         var nombre = archivo.name.replace(/\.[^.]+$/, '');
-        var datos = { nombre: nombre, nombreAutomatico: nombre, tipo: estado.tipoAnadir, fecha: fecha, mime: archivo.type, proyecto: estado.proyectoAnadir,
+        var datos = { nombre: nombre, nombreAutomatico: nombre, tipo: estado.tipoAnadir, fecha: fecha, mime: archivo.type, proyecto: estado.proyectoAnadir, ruta: rutaElegida, campos: valores,
           tipoPorIA: auto && !estado.tipoTocado, fechaPorIA: auto && !$('anadir-fecha').dataset.tocada };
         return api('/api/anadir', { cuerpo: archivo, cabeceras: { 'X-Caja-Datos': encodeURIComponent(JSON.stringify(datos)), 'Content-Type': 'application/octet-stream' } })
           .then(function (r) { return extra.length ? subirAdjuntos(r.id, extra) : null; });
       });
     }, Promise.resolve()).then(function () {
       $('dialogo-anadir').close();
+      estado.rutaAnadir = null;
       return cargarDocumentos();
     }).catch(function (e) { $('anadir-error').textContent = e.message; })
       .then(function () { boton.disabled = false; boton.textContent = 'Guardar'; });
@@ -969,10 +1456,10 @@
   var NOMBRES_TRIMESTRE = { T1: '1.º trimestre (ene-mar)', T2: '2.º trimestre (abr-jun)', T3: '3.º trimestre (jul-sep)', T4: '4.º trimestre (oct-dic)' };
   $('boton-exportar').addEventListener('click', function () {
     var cont = $('exportar-proyectos'); cont.textContent = '';
-    org().proyectos.forEach(function (p) {
+    CAT.AREAS.map(function (a) { return { id: a.id, nombre: a.nombre }; }).concat([{ id: 'sin', nombre: 'Sin clasificar' }]).forEach(function (a) {
       var l = document.createElement('label'); l.className = 'marca';
-      var c = document.createElement('input'); c.type = 'checkbox'; c.value = p.id; c.checked = true;
-      l.appendChild(c); l.appendChild(document.createTextNode(' ' + p.nombre));
+      var c = document.createElement('input'); c.type = 'checkbox'; c.value = a.id; c.checked = true;
+      l.appendChild(c); l.appendChild(document.createTextNode(' ' + a.nombre));
       cont.appendChild(l);
     });
     var sel = $('exportar-periodo'); sel.textContent = '';
@@ -989,10 +1476,10 @@
   });
   $('exportar-cancelar').addEventListener('click', function () { $('dialogo-exportar').close(); });
   $('exportar-hacer').addEventListener('click', function () {
-    var proyectos = Array.prototype.filter.call(document.querySelectorAll('#exportar-proyectos input'), function (c) { return c.checked; }).map(function (c) { return c.value; });
-    if (!proyectos.length) { $('exportar-error').textContent = 'Marca al menos un proyecto.'; return; }
+    var areas = Array.prototype.filter.call(document.querySelectorAll('#exportar-proyectos input'), function (c) { return c.checked; }).map(function (c) { return c.value; });
+    if (!areas.length) { $('exportar-error').textContent = 'Marca al menos uno.'; return; }
     var boton = this; boton.disabled = true; boton.textContent = 'Exportando…';
-    api('/api/exportar', { json: { proyectos: proyectos, periodo: $('exportar-periodo').value } }).then(function (r) {
+    api('/api/exportar', { json: { areas: areas, periodo: $('exportar-periodo').value } }).then(function (r) {
       boton.disabled = false; boton.textContent = 'Elegir dónde guardarla…';
       if (r.cancelado) return;
       $('dialogo-exportar').close();

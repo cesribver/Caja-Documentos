@@ -37,7 +37,8 @@
     org = { proyectos: d.proyectos, listas: d.listas || [], campos: d.campos && d.campos.length ? d.campos : CajaCampos.CAMPOS };
     localStorage.setItem('caja-org', JSON.stringify(org));
   }
-  function campos() { return org.campos; }
+  // Las casillas según el tipo: Documentación lleva un formulario corto, sin importes
+  function campos() { return CajaCampos.para(actual && actual.tipo, org.campos); }
   function listaPorId(id) { return org.listas.filter(function (l) { return l.id === id; })[0]; }
 
   function mostrar(nombre) {
@@ -176,6 +177,7 @@
     $('fecha').value = hoy();
     $('fecha').dataset.tocada = '';
     $('error-revisar').textContent = '';
+    $('lista-campos').textContent = ''; // documento nuevo: casillas vacías
     pintarCampos();
     $('campos').open = false;
     $('nota-campos').textContent = modo === 'ia'
@@ -188,7 +190,11 @@
 
   // Las casillas son las del ordenador: el móvil las recibe al conectar y enseña el mismo formulario.
   function pintarCampos() {
-    var cont = $('lista-campos'); cont.textContent = '';
+    var cont = $('lista-campos');
+    // lo ya escrito se conserva al cambiar de formulario (p. ej. las notas)
+    var escritos = {};
+    Array.prototype.forEach.call(cont.querySelectorAll('[id^="c-"]'), function (e) { escritos[e.id] = e.value; });
+    cont.textContent = '';
     campos().forEach(function (c) {
       var label = document.createElement('label');
       label.textContent = c.etiqueta + (c.requerida ? ' *' : '') + (c.tipo === 'euros' ? ' (€)' : '') + ' ';
@@ -205,6 +211,7 @@
         else if (c.tipo === 'texto') { campo.maxLength = 160; if (c.ayuda) campo.placeholder = c.ayuda; }
       }
       campo.id = 'c-' + c.clave;
+      if (escritos[campo.id]) campo.value = escritos[campo.id];
       label.appendChild(campo);
       if (c.tipo === 'lista') label.appendChild(botonNuevaOpcion(c, campo));
       cont.appendChild(label);
@@ -364,27 +371,217 @@
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'tipo'; b.textContent = p.nombre;
       b.setAttribute('aria-pressed', String(actual.proyecto === p.id));
-      b.addEventListener('click', function () { actual.proyecto = p.id; pintarTipos(); });
+      b.addEventListener('click', function () { if (actual.proyecto !== p.id) actual.ruta = null; actual.proyecto = p.id; pintarTipos(); });
       zona.appendChild(b);
     });
-    $('zona-proyecto').hidden = org.proyectos.length < 2;
+    $('zona-proyecto').hidden = true; // ya no hay proyectos
+    if (org.proyectos.length) actual.proyecto = org.proyectos[0].id;
+    pintarRuta();
     var cont = $('tipos'); cont.textContent = '';
     Object.keys(F.TIPOS).forEach(function (t) {
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'tipo'; b.textContent = F.TIPOS[t];
       b.setAttribute('aria-pressed', String(actual.tipo === t));
-      b.addEventListener('click', function () { actual.tipo = t; pintarTipos(); });
+      b.addEventListener('click', function () {
+        var cambiaForm = (actual.tipo === CAT.TIPO_DOC) !== (t === CAT.TIPO_DOC);
+        actual.tipo = t;
+        if (cambiaForm) pintarCampos();
+        pintarTipos();
+      });
       cont.appendChild(b);
     });
-    var faltaProyecto = org.proyectos.length > 1 && !actual.proyecto;
-    var listo = !faltaProyecto && (actual.tipo || modo === 'ia');
+    var faltaProyecto = false;
+    var faltaApartado = actual.ruta && (!CAT.rutaValida(proyectoActual(), actual.ruta) || CAT.esDoc(actual.ruta) !== (actual.tipo === CAT.TIPO_DOC));
+    var listo = !faltaProyecto && !faltaApartado && (actual.tipo || modo === 'ia');
     $('guardar').disabled = !listo;
-    $('guardar').textContent = listo ? 'Guardar' : faltaProyecto ? 'Elige el proyecto para guardar' : 'Elige qué es para guardar';
+    $('guardar').textContent = listo ? 'Guardar' : faltaProyecto ? 'Elige el proyecto para guardar' : faltaApartado ? 'Elige el apartado para guardar' : 'Elige qué es para guardar';
+  }
+
+  // ----- ¿Dónde va? Opción (Personal / Empresarial) y apartados -----
+  var CAT = CajaCatalogo;
+  function proyectoActual() {
+    return org.proyectos[0] || null; // ya no hay proyectos: uno solo por dentro
+  }
+  var masAbierto = {};
+  function pintarRuta() {
+    var p = proyectoActual();
+    $('zona-ruta').hidden = !p;
+    if (!p) return;
+    var abiertas = p.abiertas || [];
+    var zona = $('ruta-areas'); zona.textContent = '';
+    CAT.AREAS.forEach(function (area) {
+      var caja = document.createElement('div'); caja.className = 'area area-' + area.id;
+      var h = document.createElement('h3'); h.textContent = area.nombre; caja.appendChild(h);
+      var chips = document.createElement('div'); chips.className = 'chips';
+      area.opciones.forEach(function (id) {
+        var elegida = actual.ruta && actual.ruta.opcion === id;
+        if (abiertas.indexOf(id) < 0 && !elegida) return;
+        var b = document.createElement('button'); b.type = 'button';
+        b.className = 'chip' + (elegida ? ' elegida' : '');
+        b.style.setProperty('--c', CAT.OPCIONES[id].color);
+        b.textContent = CAT.OPCIONES[id].nombre;
+        b.addEventListener('click', function () { actual.ruta = elegida ? null : { opcion: id, partes: [] }; pintarTipos(); });
+        chips.appendChild(b);
+      });
+      // «+»: el resto de opciones del área, más claras, al tocarlo («−» las oculta)
+      var resto = area.opciones.filter(function (id) { return abiertas.indexOf(id) < 0 && !(actual.ruta && actual.ruta.opcion === id); });
+      if (resto.length) {
+        var abierto = !!masAbierto[area.id];
+        if (abierto) resto.forEach(function (id) {
+          var b = document.createElement('button'); b.type = 'button'; b.className = 'chip otra';
+          b.style.setProperty('--c', CAT.OPCIONES[id].color);
+          b.textContent = CAT.OPCIONES[id].nombre;
+          b.addEventListener('click', function () { actual.ruta = { opcion: id, partes: [] }; masAbierto[area.id] = false; pintarTipos(); });
+          chips.appendChild(b);
+        });
+        var mas = document.createElement('button'); mas.type = 'button'; mas.className = 'chip mas';
+        mas.textContent = abierto ? '−' : '+';
+        mas.setAttribute('aria-label', abierto ? 'Ocultar las demás opciones' : 'Ver las demás opciones');
+        mas.addEventListener('click', function () { masAbierto[area.id] = !abierto; pintarTipos(); });
+        chips.appendChild(mas);
+      }
+      caja.appendChild(chips);
+      zona.appendChild(caja);
+    });
+    // apartados (desplegables encadenados)
+    var cont = $('ruta-apartados'); cont.textContent = '';
+    if (!actual.ruta) return;
+    var arbolR = function () { return CAT.arbolPara(actual.ruta.opcion, p, actual.tipo); }; // Documentación: solo sus sitios
+    var nodos = arbolR(), padre = null;
+    var opR = CAT.OPCIONES[actual.ruta.opcion];
+    for (var nivel = 0; ; nivel++) {
+      if (!nodos.length) {
+        if (nivel === 0 && !opR.libre) { var v = document.createElement('p'); v.className = 'nota'; v.textContent = 'Todavía no hay nada aquí.'; cont.appendChild(v); }
+        if (nivel === 0 && opR.libre) cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, 0), null));
+        break;
+      }
+      var conVacio = padre && padre.colgable;
+      if (actual.ruta.partes[nivel] && !nodos.some(function (x) { return x.id === actual.ruta.partes[nivel]; })) actual.ruta.partes = actual.ruta.partes.slice(0, nivel);
+      if (!actual.ruta.partes[nivel] && !conVacio) actual.ruta.partes[nivel] = nodos[0].id;
+      var op = CAT.OPCIONES[actual.ruta.opcion];
+      var l = document.createElement('label');
+      l.textContent = nivel === 0 && op.bloque ? op.bloque.charAt(0).toUpperCase() + op.bloque.slice(1) : nivel === 0 ? 'Apartado' : '';
+      var esLados = nodos.every(function (n) { return n.fijo; }) && !conVacio && nodos.length > 1 && padre;
+      var nombreDe = function (n) { return nivel === 0 && n.tipo ? n.nombre + ' (' + CAT.nombreTipo(actual.ruta.opcion, n.tipo) + ')' : n.nombre; };
+      if (esLados) {
+        // Ingresos / Gastos, Inversión / Beneficio: dos botones
+        var botones = document.createElement('div'); botones.className = 'lados';
+        nodos.forEach(function (n) {
+          var b = document.createElement('button'); b.type = 'button';
+          b.className = 'tipo' + (actual.ruta.partes[nivel] === n.id ? ' ' : '');
+          b.setAttribute('aria-pressed', actual.ruta.partes[nivel] === n.id ? 'true' : 'false');
+          b.textContent = n.nombre;
+          (function (nv, id) { b.addEventListener('click', function () { actual.ruta.partes = actual.ruta.partes.slice(0, nv); actual.ruta.partes[nv] = id; pintarTipos(); }); })(nivel, n.id);
+          botones.appendChild(b);
+        });
+        l.appendChild(botones);
+      } else if (nodos.length === 1 && !conVacio) {
+        // un solo sitio posible: se dice, sin un desplegable que no sirve para nada
+        var t = document.createElement('span'); t.className = 'unico'; t.textContent = nombreDe(nodos[0]);
+        l.appendChild(t);
+      } else {
+        var sel = document.createElement('select');
+        if (conVacio) sel.appendChild(new Option('— Aquí mismo —', ''));
+        nodos.forEach(function (n) { sel.appendChild(new Option(nombreDe(n), n.id)); });
+        sel.value = actual.ruta.partes[nivel] || '';
+        (function (nv, s2) {
+          s2.addEventListener('change', function () {
+            actual.ruta.partes = actual.ruta.partes.slice(0, nv);
+            if (s2.value) actual.ruta.partes[nv] = s2.value;
+            pintarTipos();
+          });
+        })(nivel, sel);
+        l.appendChild(sel);
+      }
+      cont.appendChild(l);
+      // + para crear al mismo nivel (empresa, apartado…), como en el ordenador
+      if (opR.libre && !esLados && (nivel === 0 || (padre && padre.admiteHijos))) cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, nivel), padre));
+      var elegido = nodos.filter(function (n) { return n.id === actual.ruta.partes[nivel]; })[0];
+      if (!elegido) break;
+      // si lo elegido no tiene nada dentro pero se puede, + para crear dentro
+      if (opR.libre && !elegido.hijos.length && elegido.admiteHijos) { cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, nivel + 1), elegido)); break; }
+      padre = elegido; nodos = elegido.hijos;
+    }
+    actual.ruta.partes = actual.ruta.partes.slice(0, CAT.camino(arbolR(), actual.ruta.partes).length);
+  }
+
+  // ----- Crear en el móvil (empresas, inversiones, apartados…). Viaja con el documento y el ordenador lo crea. -----
+  function botonNuevoRuta(rutaPadre, padre) {
+    var op = CAT.OPCIONES[actual.ruta.opcion];
+    var esBloque = !rutaPadre.length;
+    var que = esBloque ? (op.bloque === 'empresa' ? 'Nueva empresa' : op.bloque === 'inversión' ? 'Nueva inversión' : op.bloque === 'proyecto' ? 'Nuevo proyecto' : 'Nuevo apartado')
+      : 'Nuevo apartado' + (padre ? ' en «' + padre.nombre + '»' : '');
+    var zona = document.createElement('div'); zona.className = 'nuevo-ruta-zona';
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'nuevo-ruta'; b.textContent = '+ ' + que;
+    b.addEventListener('click', function () {
+      b.hidden = true;
+      var f = document.createElement('div'); f.className = 'form-nuevo';
+      var nombre = document.createElement('input'); nombre.type = 'text'; nombre.maxLength = 60; nombre.placeholder = 'Nombre';
+      f.appendChild(nombre);
+      var tipo = null;
+      if (esBloque && op.tipos) {
+        tipo = document.createElement('select');
+        tipo.appendChild(new Option('— Tipo —', ''));
+        op.tipos.forEach(function (t) { tipo.appendChild(new Option(t.nombre, t.id)); });
+        f.appendChild(tipo);
+      }
+      var err = document.createElement('p'); err.className = 'error';
+      var crear = document.createElement('button'); crear.type = 'button'; crear.className = 'boton crear'; crear.textContent = 'Crear';
+      var cancelar = document.createElement('button'); cancelar.type = 'button'; cancelar.className = 'boton secundario'; cancelar.textContent = 'Cancelar';
+      cancelar.addEventListener('click', function () { f.remove(); b.hidden = false; });
+      crear.addEventListener('click', function () {
+        var n = nombre.value.trim();
+        if (!n) { err.textContent = 'Escribe el nombre.'; return; }
+        if (tipo && !tipo.value) { err.textContent = 'Elige el tipo.'; return; }
+        var r = crearEnMovil(rutaPadre, n, tipo ? tipo.value : undefined);
+        if (r.error) { err.textContent = r.error; return; }
+        actual.ruta.partes = r.ruta;
+        pintarTipos();
+      });
+      var fila = document.createElement('div'); fila.className = 'fila-botones'; fila.appendChild(cancelar); fila.appendChild(crear);
+      f.appendChild(err); f.appendChild(fila);
+      zona.appendChild(f);
+      nombre.focus();
+    });
+    zona.appendChild(b);
+    return zona;
+  }
+  function crearEnMovil(rutaPadre, nombre, tipo) {
+    var p = proyectoActual(), opcion = actual.ruta.opcion, op = CAT.OPCIONES[opcion];
+    p.arboles = p.arboles || {};
+    if (!Array.isArray(p.arboles[opcion])) p.arboles[opcion] = [];
+    var lista = p.arboles[opcion];
+    for (var i = 0; i < rutaPadre.length; i++) {
+      var x = lista.filter(function (n) { return n.id === rutaPadre[i]; })[0];
+      if (!x) return { error: 'No se encuentra dónde crearlo.' };
+      lista = x.hijos = x.hijos || [];
+    }
+    if (lista.some(function (n) { return n.nombre.toLowerCase() === nombre.toLowerCase(); })) return { error: 'Ya hay uno con ese nombre.' };
+    var nuevo = { id: 'n' + idAleatorio().slice(0, 12), nombre: nombre, hijos: [], nuevo: true };
+    if (!rutaPadre.length && tipo) nuevo.tipo = tipo;
+    if (!rutaPadre.length && op.ladosPrimerNivel) nuevo.hijos = op.ladosPrimerNivel.map(function (l) { return { id: l.id, nombre: l.nombre, fijo: true, hijos: [] }; });
+    lista.push(nuevo);
+    localStorage.setItem('caja-org', JSON.stringify(org));
+    return { ruta: rutaPadre.concat(nuevo.id) };
+  }
+  // Nombres del camino, para que el ordenador cree lo que no tenga (lo creado en el móvil)
+  function nombresRuta(ruta) {
+    if (!ruta) return undefined;
+    return CAT.camino(CAT.arbol(ruta.opcion, proyectoActual()), ruta.partes).map(function (n) {
+      var o = { id: n.id, nombre: n.nombre };
+      if (n.tipo) o.tipo = n.tipo;
+      if (n.fijo) o.fijo = true;
+      return o;
+    });
   }
 
   function idAleatorio() {
     var b = new Uint8Array(16); crypto.getRandomValues(b);
     return Array.from(b, function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+  }
+
+  function rutaGuardar() {
+    return actual.ruta && CAT.rutaValida(proyectoActual(), actual.ruta) ? { opcion: actual.ruta.opcion, partes: actual.ruta.partes.slice() } : undefined;
   }
 
   function guardar() {
@@ -399,14 +596,14 @@
       var fecha = /^\d{4}-\d{2}-\d{2}$/.test($('fecha').value) ? $('fecha').value : hoy();
       var campos = leerCampos();
       var tipo = actual.tipo || 'otro';
-      var etiqueta = (campos && (campos.proveedor || campos.concepto)) || (actual.tipo ? F.TIPOS[actual.tipo] : 'Documento');
+      var etiqueta = (campos && (campos.titulo || campos.proveedor || campos.concepto)) || (actual.tipo ? F.TIPOS[actual.tipo] : 'Documento');
       etiqueta += ' ' + fecha.split('-').reverse().join('/');
       var etiquetaBase = etiqueta;
       var contenido = actual.pdf ? actual.pdf.bytes : fotosAPdf(actual.paginas);
       var nombre = actual.pdf ? actual.pdf.nombre : etiqueta;
       var datos = {
         nombre: nombre, nombreAutomatico: actual.pdf ? undefined : nombre,
-        tipo: tipo, fecha: fecha, mime: 'application/pdf', proyecto: actual.proyecto || undefined,
+        tipo: tipo, fecha: fecha, mime: 'application/pdf', proyecto: actual.proyecto || undefined, ruta: rutaGuardar(),
         paginas: actual.pdf ? undefined : actual.paginas.length, origen: 'movil',
         campos: campos,
         tipoPorIA: modo === 'ia' && !actual.tipo,
@@ -415,7 +612,7 @@
       var caja = WEB ? null : F.crearCaja(datos, contenido, F.deBase64Url(conexion.clave));
       if (actual.proyecto) localStorage.setItem('caja-ultimo-proyecto', actual.proyecto);
       var proyecto = org.proyectos.filter(function (p) { return p.id === actual.proyecto; })[0];
-      if (proyecto && org.proyectos.length > 1) etiqueta = proyecto.nombre + ' · ' + etiqueta;
+      if (rutaGuardar()) etiqueta = CAT.nombres(proyectoActual(), rutaGuardar()).join(' › ') + ' · ' + etiqueta;
       var clave = WEB ? null : F.deBase64Url(conexion.clave);
       var adjuntos = WEB ? [] : actual.extra.map(function (x) {
         return { id: idAleatorio(), caja: F.crearCaja({ nombre: x.nombre, mime: x.mime, origen: 'movil', anadido: new Date().toISOString() }, x.bytes, clave) };
@@ -423,7 +620,7 @@
       if (actual.extra.length) etiqueta += ' · 📎 ' + (actual.extra.length + 1);
       var idEnvio = idAleatorio();
       // PDF con los datos dentro, listo para «Enviar a Proton Drive» (el ordenador los lee al importarlo).
-      var meta = { v: 1, id: idEnvio, fecha: fecha, proyecto: actual.proyecto || '', tipo: tipo, nombre: nombre, campos: campos || {}, extras: actual.extra.length, nuevas: opcionesNuevas(campos) };
+      var meta = { v: 1, id: idEnvio, fecha: fecha, proyecto: actual.proyecto || '', ruta: rutaGuardar(), rutaNombres: nombresRuta(rutaGuardar()), tipo: tipo, nombre: nombre, campos: campos || {}, extras: actual.extra.length, nuevas: opcionesNuevas(campos) };
       var pdfProton = actual.pdf ? (ponerDatosEnPdf(actual.pdf.bytes, meta) || actual.pdf.bytes) : fotosAPdf(actual.paginas, meta);
       var proton = {
         nombre: nombreSeguro(etiquetaBase + ' ' + idEnvio.slice(0, 6)) + '.pdf',

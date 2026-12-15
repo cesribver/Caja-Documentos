@@ -14,6 +14,7 @@
   <script src="/vendor/nacl.js" defer></script>
   <script src="/shared/caja-formato.js" defer></script>
   <script src="/shared/campos.js" defer></script>
+  <script src="/shared/catalogo.js" defer></script>
   <script src="pdf.js" defer></script>
   <script src="movil.js" defer></script>
 </head>
@@ -84,6 +85,11 @@
     <h2>¿Qué es?</h2>
     <p class="nota" id="nota-tipo-ia" hidden>Si no eliges nada, el ordenador intentará averiguarlo.</p>
     <div class="tipos" id="tipos"></div>
+    <section id="zona-ruta" hidden>
+      <h2>¿Dónde va?</h2>
+      <div id="ruta-areas"></div>
+      <div class="selector-ruta" id="ruta-apartados"></div>
+    </section>
     <label class="fecha">Fecha del documento <input type="date" id="fecha"></label>
     <details class="campos" id="campos">
       <summary>Rellenar los datos <span>(opcional)</span></summary>
