@@ -70,6 +70,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: instaladores, merge-multiple: true }
       - run: ls -la instaladores
@@ -82,6 +83,7 @@ jobs:
           files: |
             instaladores/*.dmg
             instaladores/*.exe
+            docs/DocuBox-Guia-de-instalacion.pdf
           body: |
             ## Descargar DocuBox
 
@@ -93,4 +95,6 @@ jobs:
 
             ¿Qué Mac tengo? Menú Apple (arriba a la izquierda) → **About This Mac**. Si pone «Chip Apple M…», el primero; si pone «Intel», el segundo.
 
-            Pulsa el nombre de tu archivo y se descargará en tu carpeta **Downloads**. Después sigue la guía de instalación.
+            Pulsa el nombre de tu archivo y se descargará en tu carpeta **Downloads**.
+
+            📘 **Guía de instalación (PDF, 2 páginas):** [DocuBox-Guia-de-instalacion.pdf](https://github.com/${{ github.repository }}/releases/latest/download/DocuBox-Guia-de-instalacion.pdf)
