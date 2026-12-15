@@ -580,6 +580,9 @@
     }
     estado.proyectoAnadir = estado.vista;
     estado.rutaAnadir = { opcion: estado.sel.opcion, partes: estado.sel.partes.slice() };
+    // Si estás en una «Documentación», lo que añades es Documentación (y al revés)
+    if (n.documentacion) estado.tipoAnadir = CAT.TIPO_DOC;
+    else if (estado.tipoAnadir === CAT.TIPO_DOC) estado.tipoAnadir = 'factura-recibida';
     $('selector-archivos').click();
   });
 
@@ -627,11 +630,13 @@
     return c ? c.etiqueta.toLowerCase() : clave;
   }
   function nombrePago(p) { return p.nombre + (p.ultimos4 ? ' ····' + p.ultimos4 : ''); }
-  // Todas las listas de opciones: «pagos», «categorias» y las que crea el usuario.
+  // Todas las listas de opciones: «pagos» y las que crea el usuario.
+  // (Categorías ya no se usa: solo sale si alguna casilla todavía la usa.)
   function todasListas() {
     var o = org();
-    return [{ id: 'pagos', nombre: 'Métodos de pago', opciones: o.pagos || [] },
-            { id: 'categorias', nombre: 'Categorías', opciones: o.categorias || [] }].concat(o.listas || []);
+    var cat = (o.campos || []).some(function (c) { return c.lista === 'categorias'; })
+      ? [{ id: 'categorias', nombre: 'Categorías', opciones: o.categorias || [] }] : [];
+    return [{ id: 'pagos', nombre: 'Métodos de pago', opciones: o.pagos || [] }].concat(cat, o.listas || []);
   }
   function opcionesDe(lista) {
     var l = todasListas().filter(function (x) { return x.id === lista; })[0];
@@ -657,7 +662,6 @@
     if (faltan.length) return { texto: 'Falta: ' + faltan.map(nombreCampo).join(', ') + ' — pulsa Datos', alerta: true };
     var partes = [];
     if (c.concepto && c.proveedor) partes.push(c.concepto);
-    if (c.categoria) partes.push(nombreEnLista('categorias', c.categoria));
     if (c.pago) partes.push(nombreEnLista('pagos', c.pago));
     if (!d.campos) return { texto: 'Sin datos todavía', alerta: true };
     if (d.ia && d.ia.estado === 'leido' && !d.revisado) partes.push(d.ia.quien === 'rapida' ? 'leído solo: revísalo' : 'leído con IA: revísalo');
@@ -1247,15 +1251,6 @@
   }
   var anadirRuta = null;
 
-  $('boton-anadir').addEventListener('click', function () {
-    if (estado.vista && estado.vista !== 'todos') estado.proyectoAnadir = estado.vista;
-    var n = nodoElegido();
-    estado.rutaAnadir = n && n.colgable ? { opcion: estado.sel.opcion, partes: estado.sel.partes.slice() } : null;
-    // Si estás en una «Documentación», lo que añades es Documentación (y al revés)
-    if (n && n.documentacion) estado.tipoAnadir = CAT.TIPO_DOC;
-    else if (estado.tipoAnadir === CAT.TIPO_DOC) estado.tipoAnadir = 'factura-recibida';
-    $('selector-archivos').click();
-  });
   $('selector-archivos').addEventListener('change', function () {
     estado.archivos = Array.from(this.files);
     this.value = '';
