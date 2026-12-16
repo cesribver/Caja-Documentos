@@ -57,6 +57,23 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     await pc.click('#panel-bloques .bloque-tarjeta:has-text("Documentación")');
     const t3 = await subir('seguro', async () => { await pc.fill('#ac-titulo', 'Póliza Sanitas'); }, 'Póliza Sanitas');
     console.log('# tiempos (ms):', t1, t2, t3);
+
+    // 4) Cada opción de Personal con apartados fijos, abriéndola y entrando en su primer apartado
+    const opciones = [['Deudas', 'Financieras'], ['Compras personales', 'Vivienda'], ['Educación', 'Personal'], ['% Repartición de bienes', 'Hijos']];
+    for (const [opcion, apartado] of opciones) {
+      await pc.click('.area-personal .chip.abrir');
+      await pc.click('.area-personal .menu-opciones button:has-text("' + opcion + '")');
+      await pc.waitForFunction((o) => document.getElementById('panel-titulo').textContent === o, opcion);
+      await pc.click('#panel-bloques .bloque-tarjeta:has(.bloque-nombre:text-is("' + apartado + '"))');
+      await subir('doc-' + apartado.toLowerCase());
+      // y otro más en el mismo apartado, justo después
+      await subir('otro-' + apartado.toLowerCase());
+    }
+    // 5) Volver a Salud por su etiqueta y subir otro en Dental
+    await pc.click('.area-personal .chip:text-is("Salud")');
+    await pc.click('#panel-bloques .bloque-tarjeta:has(.bloque-nombre:text-is("Dental"))');
+    await subir('dentista');
+    assert.strictEqual(await pc.textContent('#excel-error'), '', 'sin avisos de error');
     assert.deepStrictEqual(errores, []);
   } finally {
     await navegador.close();

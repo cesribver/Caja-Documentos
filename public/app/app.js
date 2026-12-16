@@ -112,6 +112,19 @@
     });
   }
 
+  // Redibuja el apartado elegido (lo mismo que pasa al pulsarlo). Si algo falla, se avisa en pantalla.
+  function redibujarApartado() {
+    try {
+      pintarFiltros();
+      if (estado.sel && estado.sel.opcion !== 'sin' && CAT.OPCIONES[estado.sel.opcion]) pintarBloques();
+      pintarDocsProyecto();
+    } catch (e) { avisoRedibujar(e); }
+  }
+  function avisoRedibujar(e) {
+    console.error(e);
+    $('excel-error').textContent = 'El documento se ha guardado, pero la lista no se ha podido actualizar (' + (e && e.message) + '). Pulsa otro apartado y vuelve.';
+  }
+
   function pintarFiltros() {
     var sel = $('filtro-anio'), actual = sel.value;
     var anios = Array.from(new Set(estado.documentos.map(function (d) { return d.anio; }))).sort().reverse();
@@ -1296,14 +1309,23 @@
         var datos = { nombre: nombre, nombreAutomatico: nombre, tipo: estado.tipoAnadir, fecha: fecha, mime: archivo.type, proyecto: estado.proyectoAnadir, ruta: rutaElegida, campos: valores,
           tipoPorIA: auto && !estado.tipoTocado, fechaPorIA: auto && !$('anadir-fecha').dataset.tocada };
         return api('/api/anadir', { cuerpo: archivo, cabeceras: { 'X-Caja-Datos': encodeURIComponent(JSON.stringify(datos)), 'Content-Type': 'application/octet-stream' } })
-          .then(function (r) { return extra.length ? subirAdjuntos(r.id, extra) : null; });
+          .then(function (r) {
+            // se enseña ya, sin esperar a recargar la lista
+            if (r.documento) estado.documentos = estado.documentos.filter(function (d) { return d.id !== r.id; }).concat(r.documento);
+            return extra.length ? subirAdjuntos(r.id, extra) : null;
+          });
       });
     }, Promise.resolve()).then(function () {
       $('dialogo-anadir').close();
       estado.rutaAnadir = null;
       estado.anioMostrar = fecha.slice(0, 4);
-      return cargarDocumentos();
-    }).catch(function (e) { $('anadir-error').textContent = e.message; })
+      // Igual que al pulsar un apartado: se redibujan sus tarjetas y su lista al momento…
+      redibujarApartado();
+      // …y luego se recarga todo por si ha cambiado algo más
+      return cargarDocumentos().then(redibujarApartado, avisoRedibujar);
+    }).catch(function (e) {
+      if ($('dialogo-anadir').open) $('anadir-error').textContent = e.message; else avisoRedibujar(e);
+    })
       .then(function () { boton.disabled = false; boton.textContent = 'Guardar'; });
   });
 

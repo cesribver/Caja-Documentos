@@ -946,7 +946,8 @@ async function crearServidores(opciones) {
       const id = crypto.randomBytes(12).toString('hex');
       datos.proyecto = proyectoDe(datos.proyecto).id;
       guardarCaja(Formato.crearCaja(datos, new Uint8Array(contenido), vault.clavePublica), datos.proyecto, Formato.carpetaDe(datos.fecha), id);
-      return responder(res, 200, { id });
+      // Devuelve el documento ya listo, para que la app lo enseñe al momento
+      return responder(res, 200, { id, documento: documentos().find((d) => d.id === id) || null });
     }
     if (req.method === 'POST' && ruta === '/api/ajustes') {
       const b = await leerJSON(req);
