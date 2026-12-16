@@ -35,7 +35,7 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     await pc.click('#panel-bloques .bloque-tarjeta:has-text("Médico")');
 
     const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
-    const subir = async (nombre, pasos) => {
+    const subir = async (nombre, pasos, seVe = nombre) => {
       const [elegir] = await Promise.all([pc.waitForEvent('filechooser'), pc.click('#panel-anadir')]);
       await elegir.setFiles({ name: nombre + '.pdf', mimeType: 'application/pdf', buffer: pdf });
       await pc.waitForSelector('#dialogo-anadir[open]');
@@ -44,7 +44,7 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
       await pc.click('#anadir-guardar');
       await pc.waitForSelector('#dialogo-anadir', { state: 'hidden' });
       // tiene que salir en la lista sin tocar nada más
-      await pc.waitForFunction((n) => document.getElementById('lista').textContent.includes(n), nombre, { timeout: 3000 })
+      await pc.waitForFunction((n) => document.getElementById('lista').textContent.includes(n), seVe, { timeout: 3000 })
         .catch(async () => { throw new Error('«' + nombre + '» no aparece. Lista: ' + await pc.textContent('#lista') + ' | Error: ' + await pc.textContent('#anadir-error') + ' | Errores: ' + errores.join(' / ')); });
       return Date.now() - inicio;
     };
@@ -55,7 +55,7 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     const t2 = await subir('receta-antigua', async () => { await pc.fill('#anadir-fecha', '2024-05-10'); });
     // 3) En Documentación
     await pc.click('#panel-bloques .bloque-tarjeta:has-text("Documentación")');
-    const t3 = await subir('seguro', async () => { await pc.fill('#ac-titulo', 'Póliza Sanitas'); });
+    const t3 = await subir('seguro', async () => { await pc.fill('#ac-titulo', 'Póliza Sanitas'); }, 'Póliza Sanitas');
     console.log('# tiempos (ms):', t1, t2, t3);
     assert.deepStrictEqual(errores, []);
   } finally {
