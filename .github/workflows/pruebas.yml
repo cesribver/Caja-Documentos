@@ -1,0 +1,19 @@
+name: Pruebas
+
+# Solo las pruebas (sin crear instaladores) en cada cambio de las ramas de trabajo.
+on:
+  push:
+    branches: ['claude/**']
+  workflow_dispatch:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1' }
+      - run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
+      - run: npm test
