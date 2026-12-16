@@ -121,6 +121,11 @@
     anios.forEach(function (a) { sel.appendChild(new Option(a, a)); });
     sel.appendChild(new Option('Todos', ''));
     sel.value = actual && (anios.indexOf(actual) >= 0 || actual === '') ? actual : anios[0];
+    // Lo que acabas de guardar se ve siempre: si es de otro año, la lista salta a ese año
+    if (estado.anioMostrar) {
+      if (sel.value && sel.value !== estado.anioMostrar && anios.indexOf(estado.anioMostrar) >= 0) sel.value = estado.anioMostrar;
+      estado.anioMostrar = null;
+    }
     var pr = $('filtro-proyecto'), prActual = pr.value;
     pr.textContent = '';
     pr.appendChild(new Option('Todos', ''));
@@ -939,6 +944,7 @@
       tipo: $('d-tipo').value, fecha: $('d-fecha').value, nombre: $('d-nombre').value, proyecto: $('d-proyecto').value, ruta: datosRuta.valor(),
       campos: leerValores(listaDatos, 'c-')
     } }).then(function () {
+      estado.anioMostrar = $('d-fecha').value.slice(0, 4);
       $('dialogo-datos').close();
       return cargarDocumentos();
     }).catch(function (e) { $('datos-error').textContent = e.message; })
@@ -1295,6 +1301,7 @@
     }, Promise.resolve()).then(function () {
       $('dialogo-anadir').close();
       estado.rutaAnadir = null;
+      estado.anioMostrar = fecha.slice(0, 4);
       return cargarDocumentos();
     }).catch(function (e) { $('anadir-error').textContent = e.message; })
       .then(function () { boton.disabled = false; boton.textContent = 'Guardar'; });
