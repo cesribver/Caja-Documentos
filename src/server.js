@@ -689,14 +689,14 @@ async function crearServidores(opciones) {
   function todasLasListas() {
     const o = organizacion();
     return [
-      // las tarjetas se enseñan con sus 4 últimos dígitos: «Visa BBVA ····1234» (como en la app)
-      { id: 'pagos', nombre: 'Métodos de pago', opciones: o.pagos.map((x) => (x.ultimos4 ? { ...x, nombre: x.nombre + ' ····' + x.ultimos4 } : x)) },
+      { id: 'pagos', nombre: 'Métodos de pago', opciones: o.pagos }, // (la lista de verdad: aquí se añaden opciones)
       { id: 'categorias', nombre: 'Categorías', opciones: o.categorias },
       ...o.listas
     ];
   }
   const listaPorId = (id) => todasLasListas().find((l) => l.id === id);
-  const listasParaEnviar = () => todasLasListas().map((l) => ({ id: l.id, nombre: l.nombre, opciones: l.opciones.map(({ id, nombre }) => ({ id, nombre })) }));
+  // para el móvil y el Excel: las tarjetas se enseñan con sus 4 últimos dígitos, «Visa BBVA ····1234» (como en la app)
+  const listasParaEnviar = () => todasLasListas().map((l) => ({ id: l.id, nombre: l.nombre, opciones: l.opciones.map(({ id, nombre, ultimos4 }) => ({ id, nombre: l.id === 'pagos' && ultimos4 ? nombre + ' ····' + ultimos4 : nombre })) }));
   const nuevoId = () => crypto.randomBytes(5).toString('hex');
   // Ya no hay proyectos: todo cuelga de Personal / Empresarial. Por dentro queda uno solo
   // (el primero), que guarda las opciones abiertas y los apartados propios.
