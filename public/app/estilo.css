@@ -311,7 +311,7 @@ dialog::backdrop { background: rgba(31,42,55,.35); backdrop-filter: blur(2px); }
 .panel-cabecera h3 { margin: 0; }
 .bloques-zona { display: flex; flex-direction: column; gap: 1.1rem; }
 .grupo-tipo h4 { margin: 0 0 .55rem; font-size: .8rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--c); }
-.bloques-fila { display: flex; flex-wrap: wrap; gap: .8rem; align-items: stretch; }
+.bloques-fila { display: flex; flex-wrap: wrap; gap: .8rem; align-items: flex-start; }
 .bloque-tarjeta { min-width: 250px; max-width: 420px; flex: 0 1 auto; background: #fff; border: 1px solid var(--linea); border-radius: 16px; padding: .85rem 1rem 1rem; transition: border-color .15s, box-shadow .15s; }
 .bloque-tarjeta.elegida { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 6px 20px rgba(31,42,55,.07); }
 .bloque-cab { display: flex; align-items: baseline; justify-content: space-between; gap: .8rem; }
@@ -368,3 +368,4 @@ a.boton { text-decoration: none; display: inline-block; }
 #apartado-campos .pista { display: block; font-weight: 400; font-size: .82rem; color: var(--suave); }
 .bloque-tarjeta.abierta .chips-apartados { margin-top: .4rem; }
 #dialogo-tarjeta .fila { gap: .8rem; flex-wrap: wrap; }
+.detalle-bloque .boton { border: 1px solid var(--borde); background: #fff; color: var(--texto); }
