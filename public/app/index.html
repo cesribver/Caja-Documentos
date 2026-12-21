@@ -213,6 +213,7 @@
     <label class="bloque" id="apartado-tipo-zona">Tipo
       <select id="apartado-tipo"></select>
     </label>
+    <div id="apartado-campos"></div>
     <div id="apartado-clave-zona" hidden>
       <p id="apartado-clave-texto"></p>
       <label class="bloque">Tu contraseña de DocuBox
@@ -223,6 +224,32 @@
     <div class="fila derecha">
       <button class="boton suave" id="apartado-cancelar" type="button">Cancelar</button>
       <button class="boton principal" id="apartado-aceptar" type="button">Crear</button>
+    </div>
+  </dialog>
+
+  <!-- Ventana: tarjeta de pago de una cuenta (Organización financiera) -->
+  <dialog id="dialogo-tarjeta">
+    <h2 id="tarjeta-titulo">Nueva tarjeta</h2>
+    <label class="bloque">Nombre
+      <input type="text" id="tarjeta-nombre" maxlength="60" placeholder="Por ejemplo: Visa BBVA">
+    </label>
+    <div class="fila">
+      <label class="bloque">Tipo
+        <select id="tarjeta-clase"><option value="credito">Crédito</option><option value="debito">Débito</option></select>
+      </label>
+      <label class="bloque">4 últimos dígitos
+        <input type="text" id="tarjeta-ultimos" inputmode="numeric" maxlength="4" placeholder="1234">
+      </label>
+      <label class="bloque">Caduca (MM/AA)
+        <input type="text" id="tarjeta-caduca" maxlength="5" placeholder="08/29">
+      </label>
+    </div>
+    <p class="pista">Por seguridad, nunca se guarda el número entero ni el CVV.</p>
+    <p class="error" id="tarjeta-error" role="alert"></p>
+    <div class="fila derecha">
+      <button class="boton suave peligro" id="tarjeta-borrar" type="button">Borrar</button>
+      <button class="boton suave" id="tarjeta-cancelar" type="button">Cancelar</button>
+      <button class="boton principal" id="tarjeta-aceptar" type="button">Guardar</button>
     </div>
   </dialog>
 

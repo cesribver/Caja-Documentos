@@ -129,8 +129,8 @@ function leerCuerpo(req, max = MAX_SUBIDA) {
   });
 }
 
-async function leerJSON(req) {
-  try { return JSON.parse((await leerCuerpo(req, 64 * 1024)).toString('utf8') || '{}'); }
+async function leerJSON(req, max = 64 * 1024) {
+  try { return JSON.parse((await leerCuerpo(req, max)).toString('utf8') || '{}'); }
   catch { throw Object.assign(new Error('Petición no válida'), { estado: 400 }); }
 }
 
@@ -162,7 +162,7 @@ function limpiarDatos(d, origen, camposCaja) {
   // Tipo y sitio de acuerdo: lo de «Documentación» es Documentación (y al revés)
   // (al llegar un documento manda el sitio: si va en una «Documentación», es Documentación)
   const rutaLimpia = limpiarRuta(d.ruta);
-  const sitio = Catalogo.encajar(null, rutaLimpia, Catalogo.esDoc(rutaLimpia) ? Catalogo.TIPO_DOC : Formato.TIPOS[d.tipo] ? d.tipo : 'otro');
+  const sitio = Catalogo.encajar(null, rutaLimpia, Formato.TIPOS[d.tipo] ? d.tipo : 'otro');
   return {
     nombre: String(d.nombre || 'Documento').slice(0, 120),
     tipo: sitio.tipo,
@@ -276,21 +276,33 @@ async function crearServidores(opciones) {
   }
   function rutaDesdeMovil(ruta, nombres) {
     const op = Catalogo.OPCIONES[ruta && ruta.opcion];
-    if (!op || !op.libre) return null;
+    if (!op || !Catalogo.admitePropios(ruta.opcion)) return null;
     const p = principal();
     if (!Array.isArray(p.arboles[ruta.opcion])) p.arboles[ruta.opcion] = [];
     let lista = p.arboles[ruta.opcion], cambio = false;
     const partes = [];
-    for (const [i, seg] of nombres.slice(0, 8).entries()) {
-      if (seg && seg.id === Catalogo.DOC && i === nombres.length - 1 && i <= 1) { partes.push(Catalogo.DOC); break; } // Documentación: fija
+    let segs = nombres.slice(0, 8);
+    if (!op.libre) {
+      // Billeteras cripto, Proyectos…: lo creado en el móvil va dentro de su apartado fijo
+      const fijo = (op.apartados || []).find((a) => a.abierto && segs[0] && a.id === segs[0].id);
+      if (!fijo) return null;
+      let guardado = lista.find((x) => x.id === fijo.id);
+      if (!guardado) { guardado = { id: fijo.id, fijo: true, hijos: [] }; lista.push(guardado); cambio = true; }
+      partes.push(fijo.id);
+      lista = guardado.hijos = guardado.hijos || [];
+      segs = segs.slice(1);
+    }
+    for (const [i, seg] of segs.entries()) {
       const nombre = String((seg && seg.nombre) || '').trim().slice(0, 60);
       if (!nombre) return null;
       let n = lista.find((x) => x.id === seg.id) || lista.find((x) => x.nombre.toLowerCase() === nombre.toLowerCase());
       if (!n) {
         if (seg.fijo || i >= 6) return null; // Ingresos/Gastos… existen siempre
         n = { id: nuevoId(), nombre, hijos: [] };
-        if (i === 0 && op.tipos) n.tipo = op.tipos.some((t) => t.id === seg.tipo) ? seg.tipo : op.tipos[0].id;
-        if (i === 0 && op.ladosPrimerNivel) n.hijos = op.ladosPrimerNivel.map((l) => ({ id: l.id, nombre: l.nombre, fijo: true, hijos: [] }));
+        const campos = Catalogo.camposDeBloque(ruta.opcion, p, partes);
+        if (campos) { const c = campos.find((x) => x.nombre); n.datos = c ? { [c.clave]: nombre } : {}; }
+        if (i === 0 && op.libre && op.tipos) n.tipo = op.tipos.some((t) => t.id === seg.tipo) ? seg.tipo : op.tipos[0].id;
+        if (i === 0 && op.libre && op.ladosPrimerNivel) n.hijos = op.ladosPrimerNivel.map((l) => ({ id: l.id, nombre: l.nombre, fijo: true, hijos: [] }));
         lista.push(n); cambio = true;
       }
       partes.push(n.id);
@@ -587,7 +599,7 @@ async function crearServidores(opciones) {
       const p = principal();
       if (!d.ruta || !p) continue;
       if (!Catalogo.rutaValida(p, d.ruta)) { d.ruta = undefined; continue; }
-      if (Catalogo.esDoc(d.ruta)) d.tipo = Catalogo.TIPO_DOC;
+      d.tipo = Catalogo.encajar(p, d.ruta, d.tipo).tipo; // en las opciones de documentación, todo es Documentación
       if (!p.abiertas.includes(d.ruta.opcion)) { p.abiertas.push(d.ruta.opcion); abiertaNueva = true; }
     }
     if (abiertaNueva) vault.guardar();
@@ -677,7 +689,8 @@ async function crearServidores(opciones) {
   function todasLasListas() {
     const o = organizacion();
     return [
-      { id: 'pagos', nombre: 'Métodos de pago', opciones: o.pagos },
+      // las tarjetas se enseñan con sus 4 últimos dígitos: «Visa BBVA ····1234» (como en la app)
+      { id: 'pagos', nombre: 'Métodos de pago', opciones: o.pagos.map((x) => (x.ultimos4 ? { ...x, nombre: x.nombre + ' ····' + x.ultimos4 } : x)) },
       { id: 'categorias', nombre: 'Categorías', opciones: o.categorias },
       ...o.listas
     ];
@@ -688,8 +701,23 @@ async function crearServidores(opciones) {
   // Ya no hay proyectos: todo cuelga de Personal / Empresarial. Por dentro queda uno solo
   // (el primero), que guarda las opciones abiertas y los apartados propios.
   function principal() { return organizacion().proyectos[0]; }
+  // El nº de cuenta completo no sale de la caja: fuera (pantalla, móvil, Excel) solo sus 4 últimos dígitos.
+  function sinNumeros(arboles) {
+    const limpiar = (nodos) => (nodos || []).map((n) => ({
+      ...n,
+      ...(n.datos && n.datos.numero ? { datos: { ...n.datos, numero: String(n.datos.numero).replace(/\s+/g, '').slice(-4) } } : {}),
+      hijos: limpiar(n.hijos)
+    }));
+    const salida = {};
+    for (const k of Object.keys(arboles || {})) salida[k] = Array.isArray(arboles[k]) ? limpiar(arboles[k]) : arboles[k];
+    return salida;
+  }
+  function orgParaPantalla() {
+    const o = organizacion();
+    return { ...o, proyectos: o.proyectos.map((p) => ({ ...p, arboles: sinNumeros(p.arboles) })) };
+  }
   // Para el Excel: una sola hoja, «Documentos».
-  function orgExcel() { const o = organizacion(); return { ...o, proyectos: [{ ...principal(), nombre: 'Documentos' }] }; }
+  function orgExcel() { const o = organizacion(); return { ...o, proyectos: [{ ...principal(), arboles: sinNumeros(principal().arboles), nombre: 'Documentos' }] }; }
   function proyectoDe() { return principal(); }
   function carpetaLibre(nombre, excepto) {
     const base = nombreCarpeta(nombre);
@@ -837,7 +865,7 @@ async function crearServidores(opciones) {
         } : null,
         iaLocal,
         proveedores: IA.PROVEEDORES,
-        organizacion: vault.abierta ? organizacion() : null,
+        organizacion: vault.abierta ? orgParaPantalla() : null,
         proton: { ...estadoProton, elegida: vault.datos ? carpetaEntrada() : '' }
       });
     }
@@ -1023,7 +1051,7 @@ async function crearServidores(opciones) {
     if (req.method === 'POST' && (m = /^\/api\/proyectos\/([a-z0-9]+)\/(abrir|apartados|apartados\/renombrar|apartados\/borrar)$/.exec(ruta))) {
       const p = organizacion().proyectos.find((x) => x.id === m[1]);
       if (!p) return responder(res, 404, { error: 'No existe ese proyecto' });
-      const b = await leerJSON(req);
+      const b = await leerJSON(req, 1024 * 1024); // puede llevar la imagen del QR de una billetera
       const op = Catalogo.OPCIONES[b.opcion];
       if (!op) return responder(res, 400, { error: 'Opción no válida' });
       if (m[2] === 'abrir') {
@@ -1037,26 +1065,58 @@ async function crearServidores(opciones) {
       const partes = Array.isArray(b.ruta) ? b.ruta.map(String) : [];
       const vista = Catalogo.camino(Catalogo.arbol(b.opcion, p), partes);
       if (vista.length !== partes.length) return responder(res, 404, { error: 'Ese apartado ya no existe' });
-      if (partes.includes(Catalogo.DOC)) return responder(res, 400, { error: 'La Documentación es fija: no se puede cambiar ni crear nada dentro' });
+      if (!op.libre && !partes.length) return responder(res, 400, { error: 'En esta opción los apartados son fijos' });
       const raiz = (p.arboles[b.opcion] = Array.isArray(p.arboles[b.opcion]) ? p.arboles[b.opcion] : []);
-      const resto = partes;
       // tipo del bloque (SL, Holding…; Inmobiliaria, Capital…)
       const tipoValido = (t) => op.tipos && op.tipos.some((x) => x.id === t);
-      // los mismos nodos, pero los guardados (para poder cambiarlos)
+      // los mismos nodos, pero los guardados (para poder cambiarlos); un apartado fijo con bloques
+      // propios (Billeteras cripto, Proyectos…) se guarda la primera vez que se crea algo dentro
       const guardados = []; let nivel = raiz;
-      for (const id of resto) { const n = nivel.find((x) => x.id === id); guardados.push(n); nivel = n.hijos = n.hijos || []; }
-      const nombre = String(b.nombre || '').trim().slice(0, 60);
+      for (const [i, id] of partes.entries()) {
+        let n = nivel.find((x) => x.id === id);
+        if (!n && i === 0 && !op.libre && vista[0].abierto) { n = { id, fijo: true, hijos: [] }; nivel.push(n); }
+        if (!n) return responder(res, 400, { error: 'Este apartado no se puede cambiar' });
+        guardados.push(n); nivel = n.hijos = n.hijos || [];
+      }
+      // Casillas del bloque (cuenta, empresa, billetera): el nombre sale de la casilla «nombre»
+      const padrePartes = m[2] === 'apartados' ? partes : partes.slice(0, -1);
+      const campos = Catalogo.camposDeBloque(b.opcion, p, padrePartes);
+      const datosNuevos = (antes) => {
+        if (!campos) return undefined;
+        const d = { ...(antes || {}) }, entrada = b.datos && typeof b.datos === 'object' ? b.datos : {};
+        for (const c of campos) {
+          if (!(c.clave in entrada)) continue;
+          let v = entrada[c.clave];
+          if (c.tipo === 'imagen') {
+            v = String(v || '');
+            if (v && !/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v)) continue;
+            if (v.length > 700000) continue; // imagen de QR: pequeña
+          } else v = String(v || '').trim().slice(0, c.secreto ? 40 : 120);
+          // el nº de cuenta no se vuelve a enseñar: si llega vacío al cambiar, se deja el que había
+          if (c.secreto && !v && antes && antes[c.clave]) continue;
+          d[c.clave] = v;
+        }
+        return d;
+      };
+      const nombreDe = (d) => {
+        const c = campos && campos.find((x) => x.nombre);
+        return String(c && d ? d[c.clave] || '' : b.nombre || '').trim().slice(0, 60);
+      };
+      const repetido = (lista, candidato, excepto) => lista.some((x) => x !== excepto && !x.fijo && Catalogo.etiqueta(x).toLowerCase() === Catalogo.etiqueta(candidato).toLowerCase());
       if (m[2] === 'apartados') { // crear dentro de «ruta» (vacía = primer nivel)
-        if (!nombre) return responder(res, 400, { error: 'Escribe un nombre' });
         const padre = vista[vista.length - 1];
         if (padre && !padre.admiteHijos) return responder(res, 400, { error: 'No se pueden crear más niveles aquí' });
-        if (nivel.some((x) => x.nombre.toLowerCase() === nombre.toLowerCase())) return responder(res, 400, { error: 'Ya hay un apartado con ese nombre' });
+        const datos = datosNuevos();
+        const nombre = nombreDe(datos);
+        if (!nombre) return responder(res, 400, { error: campos ? 'Escribe ' + campos.find((x) => x.nombre).etiqueta.toLowerCase() : 'Escribe un nombre' });
         const nuevo = { id: nuevoId(), nombre, hijos: [] };
-        if (!resto.length && op.tipos) {
+        if (datos) nuevo.datos = datos;
+        if (repetido(nivel, nuevo)) return responder(res, 400, { error: 'Ya hay uno con ese nombre' });
+        if (!partes.length && op.tipos) {
           if (!tipoValido(b.tipo)) return responder(res, 400, { error: 'Elige el tipo' });
           nuevo.tipo = b.tipo;
         }
-        if (!resto.length && op.ladosPrimerNivel) nuevo.hijos = op.ladosPrimerNivel.map((l) => ({ id: l.id, nombre: l.nombre, fijo: true, hijos: [] }));
+        if (!partes.length && op.ladosPrimerNivel) nuevo.hijos = op.ladosPrimerNivel.map((l) => ({ id: l.id, nombre: l.nombre, fijo: true, hijos: [] }));
         nivel.push(nuevo);
         vault.guardar(); marcarCambio();
         return responder(res, 200, { id: nuevo.id, ruta: [...partes, nuevo.id] });
@@ -1065,14 +1125,18 @@ async function crearServidores(opciones) {
       if (!nodo || nodo.fijo) return responder(res, 400, { error: 'Este apartado no se puede cambiar' });
       const hermanos = guardados.length > 1 ? guardados[guardados.length - 2].hijos : raiz;
       if (m[2] === 'apartados/renombrar') {
-        if (b.tipo !== undefined && guardados.length === 1 && op.tipos) {
+        if (b.tipo !== undefined && guardados.length === 1 && op.libre && op.tipos) {
           if (!tipoValido(b.tipo)) return responder(res, 400, { error: 'Elige el tipo' });
           nodo.tipo = b.tipo;
-          if (!nombre) { vault.guardar(); marcarCambio(); return responder(res, 200, { ok: true }); }
+          if (!b.nombre && !b.datos) { vault.guardar(); marcarCambio(); return responder(res, 200, { ok: true }); }
         }
+        const datos = datosNuevos(nodo.datos);
+        const nombre = nombreDe(datos);
         if (!nombre) return responder(res, 400, { error: 'Escribe un nombre' });
-        if (hermanos.some((x) => x !== nodo && x.nombre.toLowerCase() === nombre.toLowerCase())) return responder(res, 400, { error: 'Ya hay un apartado con ese nombre' });
+        const cambiado = { ...nodo, nombre, datos: datos || nodo.datos };
+        if (repetido(hermanos, cambiado, nodo)) return responder(res, 400, { error: 'Ya hay uno con ese nombre' });
         nodo.nombre = nombre;
+        if (datos) nodo.datos = datos;
         vault.guardar(); marcarCambio();
         return responder(res, 200, { ok: true });
       }
@@ -1084,6 +1148,7 @@ async function crearServidores(opciones) {
         for (const d of docs) { const r = rutaDe(d.id); if (r) aPapelera(r); }
       }
       hermanos.splice(hermanos.indexOf(nodo), 1);
+      if (op.tarjetas && guardados.length === 1) { const o = organizacion(); o.pagos = o.pagos.filter((x) => x.cuenta !== nodo.id); }
       vault.guardar(); marcarCambio();
       return responder(res, 200, { ok: true, aPapelera: docs.length });
     }
@@ -1117,19 +1182,35 @@ async function crearServidores(opciones) {
       vault.guardar(); marcarCambio();
       return responder(res, 200, { ok: true });
     }
+    // QR de una dirección (billeteras cripto sin imagen propia)
+    if (req.method === 'POST' && ruta === '/api/qr') {
+      const texto = String((await leerJSON(req)).texto || '').trim().slice(0, 300);
+      if (!texto) return responder(res, 400, { error: 'Falta la dirección' });
+      return responder(res, 200, { imagen: await QRCode.toDataURL(texto, { margin: 2, width: 360, errorCorrectionLevel: 'M' }) });
+    }
     if (req.method === 'POST' && (ruta === '/api/pagos' || (m = /^\/api\/pagos\/([a-z0-9-]+)$/.exec(ruta)))) {
       const b = await leerJSON(req);
       const nombre = String(b.nombre || '').trim().slice(0, 60);
       if (!nombre) return responder(res, 400, { error: 'Escribe un nombre' });
       const tipo = Campos.TIPOS_PAGO[b.tipo] ? b.tipo : 'otro';
       const ultimos4 = /^\d{4}$/.test(String(b.ultimos4 || '')) ? String(b.ultimos4) : undefined;
+      // Tarjetas de una cuenta de Organización financiera: crédito/débito y caducidad (nunca el número entero)
+      const extra = {};
+      if (b.cuenta !== undefined) {
+        const cuentas = (principal().arboles['org-financiera'] || []);
+        if (!cuentas.some((c) => c.id === b.cuenta)) return responder(res, 400, { error: 'Esa cuenta ya no existe' });
+        extra.cuenta = String(b.cuenta);
+        extra.clase = b.clase === 'debito' ? 'debito' : 'credito';
+        extra.caduca = /^(0[1-9]|1[0-2])\/\d{2}$/.test(String(b.caduca || '')) ? String(b.caduca) : undefined;
+        if (!ultimos4) return responder(res, 400, { error: 'Escribe los 4 últimos dígitos de la tarjeta' });
+      }
       const o = organizacion();
       let pago;
-      if (ruta === '/api/pagos') { pago = { id: nuevoId(), nombre, tipo, ultimos4 }; o.pagos.push(pago); }
+      if (ruta === '/api/pagos') { pago = { id: nuevoId(), nombre, tipo: extra.cuenta ? 'tarjeta' : tipo, ultimos4, ...extra }; o.pagos.push(pago); }
       else {
         pago = o.pagos.find((x) => x.id === m[1]);
         if (!pago) return responder(res, 404, { error: 'No existe' });
-        Object.assign(pago, { nombre, tipo, ultimos4 });
+        Object.assign(pago, { nombre, tipo: pago.cuenta || extra.cuenta ? 'tarjeta' : tipo, ultimos4 }, extra);
       }
       vault.guardar(); marcarCambio();
       return responder(res, 200, pago);
@@ -1339,7 +1420,11 @@ async function crearServidores(opciones) {
 
   // Lo que el móvil necesita de cada proyecto: opciones abiertas y apartados propios.
   function proyectoParaMovil(p) {
-    const podar = (nodos) => (nodos || []).map((n) => ({ id: n.id, nombre: n.nombre, ...(n.fijo ? { fijo: true } : {}), ...(n.tipo ? { tipo: n.tipo } : {}), hijos: podar(n.hijos) }));
+    const podar = (nodos) => (nodos || []).map((n) => {
+      const datos = n.datos ? { ...n.datos } : null;
+      if (datos) { delete datos.qr; if (datos.numero) datos.numero = String(datos.numero).replace(/\s+/g, '').slice(-4); }
+      return { id: n.id, nombre: n.nombre, ...(n.fijo ? { fijo: true } : {}), ...(n.tipo ? { tipo: n.tipo } : {}), ...(datos && Object.keys(datos).length ? { datos } : {}), hijos: podar(n.hijos) };
+    });
     const arboles = {};
     for (const k of Object.keys(p.arboles || {})) {
       const v = p.arboles[k];

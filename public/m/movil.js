@@ -391,7 +391,7 @@
       cont.appendChild(b);
     });
     var faltaProyecto = false;
-    var faltaApartado = actual.ruta && (!CAT.rutaValida(proyectoActual(), actual.ruta) || CAT.esDoc(actual.ruta) !== (actual.tipo === CAT.TIPO_DOC));
+    var faltaApartado = actual.ruta && (!CAT.rutaValida(proyectoActual(), actual.ruta) || (actual.tipo && !CAT.admiteTipo(actual.ruta.opcion, actual.tipo)));
     var listo = !faltaProyecto && !faltaApartado && (actual.tipo || modo === 'ia');
     $('guardar').disabled = !listo;
     $('guardar').textContent = listo ? 'Guardar' : faltaProyecto ? 'Elige el proyecto para guardar' : faltaApartado ? 'Elige el apartado para guardar' : 'Elige qué es para guardar';
@@ -408,12 +408,17 @@
     $('zona-ruta').hidden = !p;
     if (!p) return;
     var abiertas = p.abiertas || [];
+    // Documentación va solo en las opciones de documentación; lo demás, en las otras
+    var vale = function (id) { return !actual.tipo || CAT.admiteTipo(id, actual.tipo); };
+    if (actual.ruta && !vale(actual.ruta.opcion)) actual.ruta = null;
     var zona = $('ruta-areas'); zona.textContent = '';
     CAT.AREAS.forEach(function (area) {
       var caja = document.createElement('div'); caja.className = 'area area-' + area.id;
       var h = document.createElement('h3'); h.textContent = area.nombre; caja.appendChild(h);
       var chips = document.createElement('div'); chips.className = 'chips';
-      area.opciones.forEach(function (id) {
+      var deArea = area.opciones.filter(vale);
+      if (!deArea.length) return;
+      deArea.forEach(function (id) {
         var elegida = actual.ruta && actual.ruta.opcion === id;
         if (abiertas.indexOf(id) < 0 && !elegida) return;
         var b = document.createElement('button'); b.type = 'button';
@@ -424,7 +429,7 @@
         chips.appendChild(b);
       });
       // «+»: el resto de opciones del área, más claras, al tocarlo («−» las oculta)
-      var resto = area.opciones.filter(function (id) { return abiertas.indexOf(id) < 0 && !(actual.ruta && actual.ruta.opcion === id); });
+      var resto = deArea.filter(function (id) { return abiertas.indexOf(id) < 0 && !(actual.ruta && actual.ruta.opcion === id); });
       if (resto.length) {
         var abierto = !!masAbierto[area.id];
         if (abierto) resto.forEach(function (id) {
@@ -453,6 +458,7 @@
       if (!nodos.length) {
         if (nivel === 0 && !opR.libre) { var v = document.createElement('p'); v.className = 'nota'; v.textContent = 'Todavía no hay nada aquí.'; cont.appendChild(v); }
         if (nivel === 0 && opR.libre) cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, 0), null));
+        if (nivel > 0 && padre && padre.admiteHijos) cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, nivel), padre));
         break;
       }
       var conVacio = padre && padre.colgable;
@@ -460,9 +466,10 @@
       if (!actual.ruta.partes[nivel] && !conVacio) actual.ruta.partes[nivel] = nodos[0].id;
       var op = CAT.OPCIONES[actual.ruta.opcion];
       var l = document.createElement('label');
-      l.textContent = nivel === 0 && op.bloque ? op.bloque.charAt(0).toUpperCase() + op.bloque.slice(1) : nivel === 0 ? 'Apartado' : '';
+      var queNivel = nivel === 0 ? (op.libre ? op.bloque : 'apartado') : padre && padre.bloqueHijos ? padre.bloqueHijos : '';
+      l.textContent = queNivel ? queNivel.charAt(0).toUpperCase() + queNivel.slice(1) : '';
       var esLados = nodos.every(function (n) { return n.fijo; }) && !conVacio && nodos.length > 1 && padre;
-      var nombreDe = function (n) { return nivel === 0 && n.tipo ? n.nombre + ' (' + CAT.nombreTipo(actual.ruta.opcion, n.tipo) + ')' : n.nombre; };
+      var nombreDe = function (n) { return nivel === 0 && n.tipo ? n.etiqueta + ' (' + CAT.nombreTipo(actual.ruta.opcion, n.tipo) + ')' : n.etiqueta; };
       if (esLados) {
         // Ingresos / Gastos, Inversión / Beneficio: dos botones
         var botones = document.createElement('div'); botones.className = 'lados';
@@ -495,31 +502,51 @@
       }
       cont.appendChild(l);
       // + para crear al mismo nivel (empresa, apartado…), como en el ordenador
-      if (opR.libre && !esLados && (nivel === 0 || (padre && padre.admiteHijos))) cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, nivel), padre));
+      if (!esLados && ((nivel === 0 && opR.libre) || (padre && padre.admiteHijos))) cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, nivel), padre));
       var elegido = nodos.filter(function (n) { return n.id === actual.ruta.partes[nivel]; })[0];
       if (!elegido) break;
+      // billetera: su dirección, para copiarla o compartirla
+      if (elegido.datos && elegido.datos.direccion) cont.appendChild(direccionBilletera(elegido));
       // si lo elegido no tiene nada dentro pero se puede, + para crear dentro
-      if (opR.libre && !elegido.hijos.length && elegido.admiteHijos) { cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, nivel + 1), elegido)); break; }
+      if (!elegido.hijos.length && elegido.admiteHijos) { cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, nivel + 1), elegido)); break; }
       padre = elegido; nodos = elegido.hijos;
     }
     actual.ruta.partes = actual.ruta.partes.slice(0, CAT.camino(arbolR(), actual.ruta.partes).length);
   }
 
   // ----- Crear en el móvil (empresas, inversiones, apartados…). Viaja con el documento y el ordenador lo crea. -----
+  function direccionBilletera(n) {
+    var caja = document.createElement('div'); caja.className = 'billetera';
+    var t = document.createElement('p'); t.className = 'nota';
+    t.textContent = [n.datos.moneda, n.datos.red].filter(Boolean).join(' · ');
+    var dir = document.createElement('code'); dir.textContent = n.datos.direccion;
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'boton secundario'; b.textContent = 'Compartir dirección';
+    b.addEventListener('click', function () {
+      var texto = n.datos.direccion;
+      if (navigator.share) navigator.share({ title: n.nombre, text: texto }).catch(function () { /* cancelado */ });
+      else if (navigator.clipboard) navigator.clipboard.writeText(texto).then(function () { b.textContent = '✓ Copiada'; });
+    });
+    if (t.textContent) caja.appendChild(t);
+    caja.appendChild(dir); caja.appendChild(b);
+    return caja;
+  }
   function botonNuevoRuta(rutaPadre, padre) {
     var op = CAT.OPCIONES[actual.ruta.opcion];
     var esBloque = !rutaPadre.length;
-    var que = esBloque ? (op.bloque === 'empresa' ? 'Nueva empresa' : op.bloque === 'inversión' ? 'Nueva inversión' : op.bloque === 'proyecto' ? 'Nuevo proyecto' : 'Nuevo apartado')
-      : 'Nuevo apartado' + (padre ? ' en «' + padre.nombre + '»' : '');
+    var bloque = CAT.bloqueDe(actual.ruta.opcion, proyectoActual(), rutaPadre);
+    var femenino = ['cuenta', 'empresa', 'billetera', 'inversión'].indexOf(bloque) >= 0;
+    var que = (femenino ? 'Nueva ' : 'Nuevo ') + bloque + (bloque === 'apartado' && padre ? ' en «' + padre.nombre + '»' : '');
+    var campos = CAT.camposDeBloque(actual.ruta.opcion, proyectoActual(), rutaPadre);
+    var campoNombre = campos && campos.filter(function (c) { return c.nombre; })[0];
     var zona = document.createElement('div'); zona.className = 'nuevo-ruta-zona';
     var b = document.createElement('button'); b.type = 'button'; b.className = 'nuevo-ruta'; b.textContent = '+ ' + que;
     b.addEventListener('click', function () {
       b.hidden = true;
       var f = document.createElement('div'); f.className = 'form-nuevo';
-      var nombre = document.createElement('input'); nombre.type = 'text'; nombre.maxLength = 60; nombre.placeholder = 'Nombre';
+      var nombre = document.createElement('input'); nombre.type = 'text'; nombre.maxLength = 60; nombre.placeholder = campoNombre ? campoNombre.etiqueta : 'Nombre';
       f.appendChild(nombre);
       var tipo = null;
-      if (esBloque && op.tipos) {
+      if (esBloque && op.libre && op.tipos) {
         tipo = document.createElement('select');
         tipo.appendChild(new Option('— Tipo —', ''));
         op.tipos.forEach(function (t) { tipo.appendChild(new Option(t.nombre, t.id)); });
@@ -533,7 +560,7 @@
         var n = nombre.value.trim();
         if (!n) { err.textContent = 'Escribe el nombre.'; return; }
         if (tipo && !tipo.value) { err.textContent = 'Elige el tipo.'; return; }
-        var r = crearEnMovil(rutaPadre, n, tipo ? tipo.value : undefined);
+        var r = crearEnMovil(rutaPadre, n, tipo ? tipo.value : undefined, campoNombre);
         if (r.error) { err.textContent = r.error; return; }
         actual.ruta.partes = r.ruta;
         pintarTipos();
@@ -546,20 +573,23 @@
     zona.appendChild(b);
     return zona;
   }
-  function crearEnMovil(rutaPadre, nombre, tipo) {
+  function crearEnMovil(rutaPadre, nombre, tipo, campoNombre) {
     var p = proyectoActual(), opcion = actual.ruta.opcion, op = CAT.OPCIONES[opcion];
     p.arboles = p.arboles || {};
     if (!Array.isArray(p.arboles[opcion])) p.arboles[opcion] = [];
     var lista = p.arboles[opcion];
     for (var i = 0; i < rutaPadre.length; i++) {
       var x = lista.filter(function (n) { return n.id === rutaPadre[i]; })[0];
+      // Billeteras cripto, Proyectos…: el apartado fijo se guarda la primera vez que se crea algo dentro
+      if (!x && i === 0 && !op.libre) { x = { id: rutaPadre[0], fijo: true, hijos: [] }; lista.push(x); }
       if (!x) return { error: 'No se encuentra dónde crearlo.' };
       lista = x.hijos = x.hijos || [];
     }
-    if (lista.some(function (n) { return n.nombre.toLowerCase() === nombre.toLowerCase(); })) return { error: 'Ya hay uno con ese nombre.' };
+    if (lista.some(function (n) { return !n.fijo && n.nombre.toLowerCase() === nombre.toLowerCase(); })) return { error: 'Ya hay uno con ese nombre.' };
     var nuevo = { id: 'n' + idAleatorio().slice(0, 12), nombre: nombre, hijos: [], nuevo: true };
+    if (campoNombre) { nuevo.datos = {}; nuevo.datos[campoNombre.clave] = nombre; }
     if (!rutaPadre.length && tipo) nuevo.tipo = tipo;
-    if (!rutaPadre.length && op.ladosPrimerNivel) nuevo.hijos = op.ladosPrimerNivel.map(function (l) { return { id: l.id, nombre: l.nombre, fijo: true, hijos: [] }; });
+    if (!rutaPadre.length && op.libre && op.ladosPrimerNivel) nuevo.hijos = op.ladosPrimerNivel.map(function (l) { return { id: l.id, nombre: l.nombre, fijo: true, hijos: [] }; });
     lista.push(nuevo);
     localStorage.setItem('caja-org', JSON.stringify(org));
     return { ruta: rutaPadre.concat(nuevo.id) };

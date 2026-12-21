@@ -1,28 +1,29 @@
 /*
- * Dónde va cada documento: Proyecto › Opción › Apartado(s).
+ * Dónde va cada documento: Opción › Apartado(s). Dos áreas: Personal y Empresarial.
+ * Cada opción se «abre» al usarla (proyecto.abiertas) y desde entonces se ve con su color.
+ * (Por dentro hay un solo «proyecto», el principal, que guarda lo abierto y los apartados.)
  *
- * Las opciones son fijas y están en dos áreas: Personal y Empresarial. Cada proyecto «abre» las
- * opciones que usa (proyecto.abiertas) y desde entonces se ven siempre con su color.
- *
- * Tipos de opción:
+ * Clases de opción:
  *   - apartados fijos:            Salud › Médico
  *   - con dos lados y apartados:  Donativos › Donativos ofrecidos › Becas
- *   - libre (apartados propios, hasta 3 niveles, con el nombre que se quiera):
- *       Proyectos personales › Casa de la playa › Reforma › Cocina
- *       Organización financiera › Discos Manolo SL › Ingresos › Tienda › …
- *     (en Organización financiera cada apartado de primer nivel lleva dentro «Ingresos» y «Gastos»)
- *     Se guardan en proyecto.arboles[opcion] = [{ id, nombre, fijo?, hijos: [...] }]
- *   - por bloques con tipo: cada bloque (empresa, inversión) tiene un tipo y se agrupan por tipo:
- *       Organización empresarial › Casa Lola (SL) › Barcelona › …
+ *   - fijos con bloques propios:  Documentación importante › Billeteras cripto › Ledger BTC
+ *                                 Proyectos › Personales/futuros › Casa de la playa
+ *     (el apartado fijo lleva abierto: true; lo creado se guarda en proyecto.arboles[opcion] bajo
+ *      un nodo { id: <id del fijo>, fijo: true, hijos: [...] })
+ *   - libres (bloques propios, hasta 3 niveles):
+ *       Organización financiera › BBVA · •••• 1234 › Ingresos / Gastos › …
+ *       Organización empresarial › Casa Lola (SL) › …
  *       Inversiones › Piso calle Mayor (Inmobiliaria) › Inversión / Beneficio › …
- *     El tipo va en el bloque (nodo.tipo), no en la ruta: cambiarlo no mueve los documentos.
+ *     Se guardan en proyecto.arboles[opcion] = [{ id, nombre, tipo?, datos?, tarjetas?, hijos }]
+ *
+ * Bloques con datos (camposBloque): cuentas (país, banco, nº de cuenta, empresa), empresas (país,
+ * función), billeteras (moneda, red, dirección, QR). El campo con nombre: true es el nombre del bloque.
+ * El nº de cuenta (secreto: true) se guarda entero, pero solo se enseñan los 4 últimos dígitos.
+ *
+ * soloDocumentos: opciones para documentación (sin importes ni totales): sus documentos son siempre
+ * de tipo 'documentacion' (formulario corto) y los demás tipos van en las demás opciones.
  *
  * Un documento guarda ruta = { opcion: 'salud', partes: ['medico'] } (ids del camino).
- *
- * «Documentación» (contratos, escrituras, seguros…: lo que no es un gasto): un apartado fijo en la
- * raíz de cada opción y dentro de cada empresa, inversión o proyecto. Va siempre al final de la ruta:
- *   { opcion: 'salud', partes: ['documentacion'] } · { opcion: 'org-financiera', partes: ['casa-lola', 'documentacion'] }
- * No se guarda en proyecto.arboles: lo añade arbol(). Sus documentos son de tipo 'documentacion'.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -32,26 +33,64 @@
 
   var lista = function (nombres) {
     return nombres.map(function (n) {
-      return { id: n.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), nombre: n };
+      return { id: n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), nombre: n };
     });
   };
+  var con = function (l, id, extra) { l.forEach(function (a) { if (a.id === id) Object.assign(a, extra); }); return l; };
+
+  var TIPOS_EMPRESA = ['SL', 'SA', 'LLC', 'Holding', 'Fundación', 'Trust'];
 
   var AREAS = [
-    { id: 'personal', nombre: 'Personal', opciones: ['deudas', 'compras', 'salud', 'educacion', 'reparto', 'donativos', 'proyectos-personales'] },
-    { id: 'empresarial', nombre: 'Empresarial', opciones: ['org-financiera', 'org-empresarial', 'inversiones'] }
+    { id: 'personal', nombre: 'Personal', opciones: ['deudas', 'compras', 'salud', 'educacion', 'reparto', 'doc-personal', 'presupuestos'] },
+    { id: 'empresarial', nombre: 'Empresarial', opciones: ['org-financiera', 'org-empresarial', 'doc-empresarial', 'donativos', 'inversiones', 'proyectos'] }
   ];
 
   var OPCIONES = {
     'deudas': { nombre: 'Deudas', color: '#D1453B', apartados: lista(['Financieras', 'Personales', 'Del alma']) },
-    'compras': { nombre: 'Compras personales', color: '#E08A1E', apartados: lista(['Vivienda', 'Medios de transporte', 'Vestuario', 'Mobiliario', 'Hobbies y deportes', 'Accesorios de lujo']) },
+    'compras': { nombre: 'Compras personales', color: '#E08A1E', apartados: lista(['Vivienda', 'Medios de transporte', 'Vestuario', 'Mobiliario', 'Hobbies y deportes', 'Accesorios de lujo', 'Ocio']) },
     'salud': { nombre: 'Salud', color: '#1F9D6B', apartados: lista(['Médico', 'Dental', 'Terapéutico', 'Estético', 'Mental']) },
     'educacion': { nombre: 'Educación', color: '#2F6FD6', apartados: lista(['Personal', 'Familia']) },
     'reparto': { nombre: '% Repartición de bienes', color: '#8B4FD1', apartados: lista(['Hijos', 'Familia']) },
+    'doc-personal': {
+      nombre: 'Documentación importante', color: '#6B5B4B', soloDocumentos: true,
+      apartados: con(lista(['Antecedentes', 'Pasaporte compulsado', 'DNI compulsado', 'Carnet de conducir', 'Billeteras cripto', 'Información personal']), 'billeteras-cripto', {
+        abierto: true, bloque: 'billetera', niveles: 1,
+        camposBloque: [
+          { clave: 'marca', etiqueta: 'Marca / nombre de la billetera', nombre: true },
+          { clave: 'moneda', etiqueta: 'Moneda' },
+          { clave: 'red', etiqueta: 'Red' },
+          { clave: 'direccion', etiqueta: 'Dirección pública' },
+          { clave: 'qr', etiqueta: 'Imagen del QR', tipo: 'imagen' }
+        ]
+      })
+    },
+    'presupuestos': { nombre: 'Presupuestos mensuales', color: '#B5832A', apartados: lista(['Servicios públicos', 'Servicios administrativos', 'Ocio', 'Gasolina', 'Mascotas', 'Teléfonos móviles', 'Internet', 'Salud', 'Educación', 'Efectivo']) },
+    'org-financiera': {
+      nombre: 'Organización financiera', color: '#5E8A1A', libre: true, bloque: 'cuenta', tarjetas: true,
+      ladosPrimerNivel: lista(['Ingresos', 'Gastos']),
+      camposBloque: [
+        { clave: 'pais', etiqueta: 'País' },
+        { clave: 'banco', etiqueta: 'Banco', nombre: true },
+        { clave: 'numero', etiqueta: 'Nº de cuenta', secreto: true },
+        { clave: 'empresa', etiqueta: 'Empresa a la que corresponde' }
+      ]
+    },
+    'org-empresarial': {
+      nombre: 'Organización empresarial', color: '#1E5F8C', libre: true, bloque: 'empresa', soloDocumentos: true,
+      tipos: lista(TIPOS_EMPRESA),
+      camposBloque: [
+        { clave: 'nombre', etiqueta: 'Nombre de la empresa', nombre: true },
+        { clave: 'pais', etiqueta: 'País' },
+        { clave: 'funcion', etiqueta: 'Función o para qué sirve' }
+      ]
+    },
+    'doc-empresarial': { nombre: 'Documentación importante', color: '#4E5D6C', libre: true, bloque: 'apartado', soloDocumentos: true },
     'donativos': { nombre: 'Donativos', color: '#D6407A', lados: lista(['Donativos ofrecidos', 'Donativos recibidos']), apartados: lista(['Fundaciones/organizaciones', 'Familia/amigos', 'Persona con necesidad', 'Becas']) },
-    'proyectos-personales': { nombre: 'Proyectos personales', color: '#A0652E', libre: true, bloque: 'proyecto' },
-    'org-financiera': { nombre: 'Organización financiera', color: '#5E8A1A', libre: true, bloque: 'empresa', tipos: lista(['SL', 'SA', 'LLC', 'Holding', 'Fundación', 'Trust']), ladosPrimerNivel: lista(['Ingresos', 'Gastos']) },
-    'org-empresarial': { nombre: 'Organización empresarial', color: '#1E5F8C', libre: true, bloque: 'empresa', tipos: lista(['SL', 'SA', 'LLC', 'Holding', 'Fundación', 'Trust']) },
-    'inversiones': { nombre: 'Inversiones', color: '#0E8C8C', libre: true, bloque: 'inversión', tipos: lista(['Inmobiliaria/bienes raíces', 'Capital', 'Medios de transporte', 'Minerales', 'Tecnología', 'Commodities', 'Fiducias', 'Plataformas de alto rendimiento', 'Joyería y arte', 'Cuidado del medio']), ladosPrimerNivel: lista(['Inversión', 'Beneficio']) }
+    'inversiones': { nombre: 'Inversiones', color: '#0E8C8C', libre: true, bloque: 'inversión', tipos: lista(['Inmobiliaria/bienes raíces', 'Capital', 'Medios de transporte', 'Minerales', 'Tecnología', 'Commodities', 'Fiducias', 'Plataformas de alto rendimiento', 'Joyería y arte', 'Cuidado del medio']), ladosPrimerNivel: lista(['Inversión', 'Beneficio']) },
+    'proyectos': {
+      nombre: 'Proyectos', color: '#A0652E', soloDocumentos: true,
+      apartados: lista(['Personales/futuros', 'Info y directrices de proyectos/paquetes']).map(function (a) { return Object.assign(a, { abierto: true, bloque: 'proyecto', niveles: 3 }); })
+    }
   };
 
   var NIVELES_PROPIOS = 3; // niveles de apartados que crea el usuario (sin contar Ingresos/Gastos)
@@ -61,78 +100,100 @@
     return null;
   }
 
-  var DOC = 'documentacion', TIPO_DOC = 'documentacion';
-  function nodoDoc() { return { id: DOC, nombre: 'Documentación', fijo: true, colgable: true, propio: false, documentacion: true, admiteHijos: false, hijos: [] }; }
+  var TIPO_DOC = 'documentacion';
+  function soloDocumentos(opcion) { return !!(OPCIONES[opcion] && OPCIONES[opcion].soloDocumentos); }
+  /** ¿Puede ir un documento de este tipo en esta opción? (Documentación ⇔ opciones de documentación) */
+  function admiteTipo(opcion, tipo) { return soloDocumentos(opcion) === (tipo === TIPO_DOC); }
 
-  function copiaFija(n, colgable, hijos) { return { id: n.id, nombre: n.nombre, fijo: true, colgable: colgable, hijos: hijos || [] }; }
-
-  /**
-   * Árbol de apartados de una opción en un proyecto. Cada nodo:
-   * { id, nombre, fijo, colgable (se pueden poner documentos), propio (lo creó el usuario),
-   *   nivelPropio (1..3), admiteHijos (se pueden crear apartados dentro), hijos }
-   */
-  /** ¿Se pueden crear apartados propios en esta opción? */
-  function admitePropios(opcion) { var op = OPCIONES[opcion]; return !!(op && op.libre); }
+  /** ¿Se pueden crear apartados propios en esta opción (en ella o dentro de un apartado fijo abierto)? */
+  function admitePropios(opcion) {
+    var op = OPCIONES[opcion];
+    return !!(op && (op.libre || (op.apartados || []).some(function (a) { return a.abierto; })));
+  }
   function nombreTipo(opcion, tipo) {
     var op = OPCIONES[opcion], t = op && op.tipos && op.tipos.filter(function (x) { return x.id === tipo; })[0];
     return t ? t.nombre : '';
   }
+  /** Últimos 4 dígitos de un número (de cuenta): «•••• 1234». */
+  function oculto(numero) { var d = String(numero || '').replace(/\s+/g, ''); return d ? '•••• ' + d.slice(-4) : ''; }
+  /** Nombre que se enseña de un bloque: el de una cuenta lleva sus 4 últimos dígitos. */
+  function etiqueta(n) { return n.datos && n.datos.numero ? n.nombre + ' · ' + oculto(n.datos.numero) : n.nombre; }
 
+  /**
+   * Árbol de apartados de una opción. Cada nodo:
+   * { id, nombre, etiqueta, fijo, colgable (se pueden poner documentos), propio (lo creó el usuario),
+   *   nivelPropio (1..3), admiteHijos (se pueden crear apartados dentro), bloque, camposHijos
+   *   (casillas de lo que se crea dentro), tipo, datos, tarjetas, hijos }
+   */
   function arbol(opcion, proyecto) {
     var op = OPCIONES[opcion];
     if (!op) return [];
-    if (!op.libre) {
-      if (op.lados) return op.lados.map(function (l) { return copiaFija(l, false, op.apartados.map(function (a) { return copiaFija(a, true); })); }).concat(nodoDoc());
-      return op.apartados.map(function (a) { return copiaFija(a, true); }).concat(nodoDoc());
-    }
     var guardado = (proyecto && proyecto.arboles && proyecto.arboles[opcion]) || [];
-    var convertir = function (nodos, nivel) {
+    if (!Array.isArray(guardado)) guardado = [];
+    // nodos creados por el usuario (o Ingresos/Gastos dentro de un bloque)
+    var convertir = function (nodos, nivel, max, conLadosEn, campos) {
       return nodos.map(function (n) {
-        if (n.fijo) return { id: n.id, nombre: n.nombre, fijo: true, colgable: true, propio: false, nivelPropio: nivel - 1, admiteHijos: nivel <= NIVELES_PROPIOS, hijos: convertir(n.hijos || [], nivel) };
-        var conLados = op.ladosPrimerNivel && nivel === 1;
-        var hijos = convertir((n.hijos || []).filter(function (h) { return h.id !== DOC; }), nivel + 1);
-        if (nivel === 1) hijos.push(nodoDoc()); // cada empresa, inversión o proyecto tiene su Documentación
-        return { id: n.id, nombre: n.nombre, tipo: nivel === 1 ? n.tipo : undefined, fijo: false, colgable: !conLados, propio: true, nivelPropio: nivel, admiteHijos: !conLados && nivel < NIVELES_PROPIOS, hijos: hijos };
+        if (n.fijo) return { id: n.id, nombre: n.nombre, etiqueta: n.nombre, fijo: true, colgable: true, propio: false, nivelPropio: nivel - 1, admiteHijos: nivel <= max, bloque: 'apartado', hijos: convertir(n.hijos || [], nivel, max) };
+        var conLados = conLadosEn && nivel === 1;
+        return {
+          id: n.id, nombre: n.nombre, etiqueta: etiqueta(n), tipo: nivel === 1 ? n.tipo : undefined,
+          datos: nivel === 1 && campos ? (n.datos || {}) : undefined, tarjetas: nivel === 1 && op.tarjetas ? (n.tarjetas || []) : undefined,
+          fijo: false, colgable: !conLados, propio: true, nivelPropio: nivel,
+          admiteHijos: !conLados && nivel < max, bloque: 'apartado', hijos: convertir(n.hijos || [], nivel + 1, max)
+        };
       });
     };
-    return convertir((Array.isArray(guardado) ? guardado : []).filter(function (n) { return n.id !== DOC; }), 1).concat(nodoDoc());
+    if (!op.libre) {
+      var fijos = op.apartados.map(function (a) {
+        if (!a.abierto) return copiaFija(a, true);
+        var suyo = guardado.filter(function (g) { return g.id === a.id; })[0];
+        var f = copiaFija(a, false, convertir((suyo && suyo.hijos) || [], 1, a.niveles || NIVELES_PROPIOS, false, a.camposBloque));
+        f.admiteHijos = true; f.abierto = true; f.bloqueHijos = a.bloque; f.camposHijos = a.camposBloque || null;
+        return f;
+      });
+      if (op.lados) return op.lados.map(function (l) { return copiaFija(l, false, fijos); });
+      return fijos;
+    }
+    return convertir(guardado, 1, NIVELES_PROPIOS, !!op.ladosPrimerNivel, op.camposBloque);
+  }
+  function copiaFija(n, colgable, hijos) { return { id: n.id, nombre: n.nombre, etiqueta: n.nombre, fijo: true, colgable: colgable, propio: false, admiteHijos: false, hijos: hijos || [] }; }
+
+  /** Casillas para crear un bloque dentro de «partes» (vacío = primer nivel), o null si es un apartado sin más. */
+  function camposDeBloque(opcion, proyecto, partes) {
+    var op = OPCIONES[opcion];
+    if (!op) return null;
+    if (!partes || !partes.length) return op.libre ? (op.camposBloque || null) : null;
+    if (partes.length === 1 && !op.libre) {
+      var a = (op.apartados || []).filter(function (x) { return x.id === partes[0]; })[0];
+      return a && a.abierto ? (a.camposBloque || null) : null;
+    }
+    return null;
+  }
+  /** Cómo se llama lo que se crea en un sitio: «cuenta», «empresa», «billetera», «proyecto», «apartado». */
+  function bloqueDe(opcion, proyecto, partes) {
+    var op = OPCIONES[opcion];
+    if (!op) return 'apartado';
+    if (!partes || !partes.length) return op.libre ? op.bloque : 'apartado';
+    if (partes.length === 1 && !op.libre) {
+      var a = (op.apartados || []).filter(function (x) { return x.id === partes[0]; })[0];
+      if (a && a.abierto) return a.bloque;
+    }
+    return 'apartado';
   }
 
-  /** ¿Es una ruta de Documentación? */
-  function esDoc(ruta) { return !!(ruta && ruta.partes && ruta.partes.length && ruta.partes[ruta.partes.length - 1] === DOC); }
+  /** Árbol para elegir dónde va un documento de este tipo (vacío si el tipo no va en esta opción). */
+  function arbolPara(opcion, proyecto, tipo) { return tipo === undefined || tipo === null || admiteTipo(opcion, tipo) ? arbol(opcion, proyecto) : []; }
+  /** Opciones donde puede ir un documento de este tipo. */
+  function opcionesPara(tipo) { return Object.keys(OPCIONES).filter(function (o) { return tipo === undefined || tipo === null || admiteTipo(o, tipo); }); }
 
   /**
-   * Los sitios que se pueden elegir según lo que se sube: si es Documentación, solo las
-   * «Documentación» (y las empresas/proyectos que llevan a una); si no, todo menos ellas.
-   */
-  function filtrar(nodos, doc) {
-    return nodos.map(function (n) {
-      if (n.documentacion) return doc ? n : null;
-      var hijos = filtrar(n.hijos || [], doc);
-      if (doc && !hijos.length) return null;
-      return Object.assign({}, n, { hijos: hijos, colgable: doc ? false : n.colgable, admiteHijos: doc ? false : n.admiteHijos });
-    }).filter(Boolean).sort(function (a, b) { return (b.documentacion ? 1 : 0) - (a.documentacion ? 1 : 0); }); // la general, primero
-  }
-  function arbolPara(opcion, proyecto, tipo) { return filtrar(arbol(opcion, proyecto), tipo === TIPO_DOC); }
-
-  /**
-   * Pone de acuerdo el tipo y el sitio: lo que está en «Documentación» es de tipo Documentación;
-   * un documento de tipo Documentación en otro sitio pasa a la Documentación de ese sitio;
-   * y si deja de ser Documentación, sale de ella (si no hay otro sitio, queda sin clasificar).
-   * Devuelve { tipo, ruta } (ruta puede ser undefined).
+   * Pone de acuerdo el tipo y el sitio: en las opciones de documentación todo es Documentación,
+   * y en las demás un documento no puede ser Documentación (pasa a «Otro»). Devuelve { tipo, ruta }.
    */
   function encajar(proyecto, ruta, tipo) {
     if (!ruta || !OPCIONES[ruta.opcion]) return { tipo: tipo, ruta: undefined };
-    var op = OPCIONES[ruta.opcion], partes = (ruta.partes || []).slice();
-    if (esDoc(ruta)) {
-      if (tipo === TIPO_DOC || !tipo) return { tipo: TIPO_DOC, ruta: ruta };
-      return { tipo: tipo, ruta: undefined };
-    }
-    if (tipo === TIPO_DOC) {
-      var base = op.libre && partes.length ? partes.slice(0, 1) : [];
-      return { tipo: tipo, ruta: { opcion: ruta.opcion, partes: base.concat(DOC) } };
-    }
-    return { tipo: tipo, ruta: ruta };
+    if (soloDocumentos(ruta.opcion)) return { tipo: TIPO_DOC, ruta: ruta };
+    return { tipo: tipo === TIPO_DOC ? 'otro' : tipo, ruta: ruta };
   }
 
   /** Camino de nodos para unas partes (ids). Devuelve [] si no existe. */
@@ -160,7 +221,7 @@
     if (!ruta || !OPCIONES[ruta.opcion]) return [];
     var c = camino(arbol(ruta.opcion, proyecto), ruta.partes);
     return [OPCIONES[ruta.opcion].nombre].concat(c.map(function (n, i) {
-      return i === 0 && n.tipo ? n.nombre + ' (' + nombreTipo(ruta.opcion, n.tipo) + ')' : n.nombre;
+      return i === 0 && n.tipo ? n.etiqueta + ' (' + nombreTipo(ruta.opcion, n.tipo) + ')' : n.etiqueta;
     }));
   }
 
@@ -171,5 +232,5 @@
     return true;
   }
 
-  return { AREAS: AREAS, OPCIONES: OPCIONES, DOC: DOC, TIPO_DOC: TIPO_DOC, esDoc: esDoc, filtrar: filtrar, arbolPara: arbolPara, encajar: encajar, NIVELES_PROPIOS: NIVELES_PROPIOS, areaDe: areaDe, admitePropios: admitePropios, nombreTipo: nombreTipo, arbol: arbol, camino: camino, rutaValida: rutaValida, nombres: nombres, dentroDe: dentroDe };
+  return { AREAS: AREAS, OPCIONES: OPCIONES, TIPO_DOC: TIPO_DOC, soloDocumentos: soloDocumentos, admiteTipo: admiteTipo, opcionesPara: opcionesPara, arbolPara: arbolPara, encajar: encajar, camposDeBloque: camposDeBloque, bloqueDe: bloqueDe, oculto: oculto, etiqueta: etiqueta, NIVELES_PROPIOS: NIVELES_PROPIOS, areaDe: areaDe, admitePropios: admitePropios, nombreTipo: nombreTipo, arbol: arbol, camino: camino, rutaValida: rutaValida, nombres: nombres, dentroDe: dentroDe };
 });

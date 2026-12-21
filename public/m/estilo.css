@@ -135,3 +135,8 @@ select.chip.abrir { width: auto; max-width: 9.5rem; display: inline-block; backg
 .form-nuevo .fila-botones { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .form-nuevo .crear { background: var(--pino); color: #fff; border-color: var(--pino); }
 .form-nuevo .error:empty { display: none; }
+
+/* Billetera cripto: su dirección, para compartirla */
+.billetera { margin: .5rem 0; padding: .7rem; border-radius: 12px; background: #fff; border: 1px solid var(--linea); }
+.billetera code { display: block; font-size: .82rem; word-break: break-all; margin: .2rem 0 .6rem; }
+.billetera .nota { margin: 0 0 .2rem; }
