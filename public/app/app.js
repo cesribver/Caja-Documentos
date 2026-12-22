@@ -373,7 +373,7 @@
     panel.hidden = false;
     panel.className = 'panel-opcion area-' + area.id;
     panel.style.setProperty('--c', op.color);
-    $('panel-titulo').textContent = op.nombre;
+    $('panel-titulo').textContent = op.titulo || op.nombre; // dentro, un título más corto si lo tiene (Cuentas bancarias)
     // Todas las opciones igual: tarjetas. Las de apartados fijos no tienen + (no se añade nada).
     $('panel-fila-fija').hidden = true;
     $('panel-bloques').hidden = false;
@@ -911,7 +911,8 @@
 
   // Las casillas salen de la caja ("Casillas y listas"): se vuelven a construir cada vez que se abre la ventana.
   // Casillas del formulario. Se usan en «Datos» (prefijo c-) y al añadir un archivo (prefijo ac-).
-  function camposDe(tipo) { return CajaCampos.para(tipo, campos()); }
+  // El formulario de un documento: el de su opción si tiene uno propio; si no, el general (o el corto)
+  function camposDe(tipo, opcion) { return CajaCampos.deOpcion(org(), opcion, tipo); }
   function construirCampos(contId, prefijo, errorId, lista) {
     prefijo = prefijo || 'c-';
     var cont = $(contId || 'd-campos'); cont.textContent = '';
@@ -993,7 +994,7 @@
     $('d-proyecto').value = principalId();
     $('d-proyecto').parentNode.hidden = true;
     $('d-tipo').value = TIPOS[d.tipo] ? d.tipo : 'otro';
-    datosRuta = selectorRuta($('d-ruta'), { proyectoId: function () { return $('d-proyecto').value; }, tipo: function () { return $('d-tipo').value; }, ruta: d.ruta || null, modo: 'colgar', conOpcion: true });
+    datosRuta = selectorRuta($('d-ruta'), { proyectoId: function () { return $('d-proyecto').value; }, tipo: function () { return $('d-tipo').value; }, ruta: d.ruta || null, modo: 'colgar', conOpcion: true, alCambiar: function () { datosCambiaRuta(); } });
     $('d-fecha').value = d.fecha || '';
     var faltan = faltanDe(d);
     datosValores = Object.assign({}, c);
@@ -1013,20 +1014,28 @@
   }
 
   // Casillas de «Datos» según el tipo: al cambiarlo, se cambia el formulario sin perder lo escrito
-  var datosValores = {};
+  var datosValores = {}, datosLista = [];
   function pintarCamposDatos(faltan) {
-    var lista = camposDe($('d-tipo').value);
+    var r = datosRuta && datosRuta.valor();
+    var lista = datosLista = camposDe($('d-tipo').value, r && r.opcion);
     construirCampos('d-campos', 'c-', 'datos-error', lista);
     ponerValores(lista, 'c-', datosValores, faltan);
     var esDoc = $('d-tipo').value === CAT.TIPO_DOC;
     $('dialogo-datos').querySelector('.adjuntos h3').textContent = esDoc ? '📎 Más archivos de este documento' : '📎 Otros documentos de este gasto';
   }
   $('d-tipo').addEventListener('change', function () {
-    Object.assign(datosValores, leerValores(camposDe(datosTipoAntes), 'c-'));
+    Object.assign(datosValores, leerValores(datosLista, 'c-'));
     datosTipoAntes = this.value;
-    pintarCamposDatos([]);
     if (datosRuta) datosRuta.pintar();
+    pintarCamposDatos([]);
   });
+  // al cambiar de opción, su formulario (sin perder lo escrito)
+  function datosCambiaRuta() {
+    var r = datosRuta && datosRuta.valor();
+    if (camposDe($('d-tipo').value, r && r.opcion) === datosLista) return;
+    Object.assign(datosValores, leerValores(datosLista, 'c-'));
+    pintarCamposDatos([]);
+  }
   var datosTipoAntes = null;
   $('d-tipo').addEventListener('focus', function () { datosTipoAntes = this.value; });
 
@@ -1085,7 +1094,7 @@
   $('datos-guardar').addEventListener('click', function () {
     var boton = this;
     if (!$('d-fecha').value) { $('datos-error').textContent = 'Pon la fecha del documento.'; return; }
-    var listaDatos = camposDe($('d-tipo').value);
+    var listaDatos = datosLista;
     var sinRellenar = listaDatos.filter(function (c) { return c.requerida && !$('c-' + c.clave).value.trim(); });
     if (sinRellenar.length) { $('datos-error').textContent = 'Falta rellenar: ' + sinRellenar.map(function (c) { return c.etiqueta; }).join(', ') + '.'; return; }
     if (!datosRuta.valida()) { $('datos-error').textContent = 'Elige el apartado donde va el documento.'; return; }
@@ -1376,13 +1385,14 @@
     });
     // Documentación lleva su formulario (corto) y solo se guarda en una «Documentación»
     if ($('dialogo-anadir').open || estado.camposAnadir) {
-      var valores = estado.camposAnadir ? leerValores(camposDe(antes), 'ac-') : {};
-      pintarCamposAnadir(valores);
+      var valores = estado.camposAnadir ? leerValores(estado.listaAnadir, 'ac-') : {};
       if (anadirRuta) anadirRuta.pintar();
+      pintarCamposAnadir(valores);
     }
   }
   function pintarCamposAnadir(valores) {
-    var lista = camposDe(estado.tipoAnadir);
+    var r = anadirRuta ? anadirRuta.valor() : estado.rutaAnadir;
+    var lista = estado.listaAnadir = camposDe(estado.tipoAnadir, r && r.opcion);
     construirCampos('anadir-campos', 'ac-', 'anadir-error', lista);
     ponerValores(lista, 'ac-', valores || {});
     estado.camposAnadir = true;
@@ -1403,7 +1413,11 @@
     });
     zona.hidden = zona.previousElementSibling.hidden = true;
     anadirRuta = selectorRuta($('anadir-ruta'), { proyectoId: function () { return estado.proyectoAnadir; }, tipo: function () { return estado.tipoAnadir; }, ruta: estado.rutaAnadir || null, modo: 'colgar', conOpcion: true,
-      alCambiar: function (r) { estado.rutaAnadir = r; } });
+      alCambiar: function (r) {
+        estado.rutaAnadir = r;
+        // cada opción puede tener su formulario: se cambia sin perder lo escrito
+        if (estado.camposAnadir && camposDe(estado.tipoAnadir, r && r.opcion) !== estado.listaAnadir) pintarCamposAnadir(leerValores(estado.listaAnadir, 'ac-'));
+      } });
   }
   var anadirRuta = null;
 
@@ -1430,7 +1444,7 @@
   $('anadir-guardar').addEventListener('click', function () {
     if (!estado.proyectoAnadir) { $('anadir-error').textContent = 'Elige el proyecto.'; return; }
     if (anadirRuta && !anadirRuta.valida()) { $('anadir-error').textContent = estado.tipoAnadir === CAT.TIPO_DOC ? 'Elige en qué Documentación va.' : 'Elige el apartado donde va.'; return; }
-    var listaAnadir = camposDe(estado.tipoAnadir);
+    var listaAnadir = estado.listaAnadir;
     var sinRellenar = listaAnadir.filter(function (c) { return c.requerida && !$('ac-' + c.clave).value.trim(); });
     if (sinRellenar.length) { $('anadir-error').textContent = 'Falta rellenar: ' + sinRellenar.map(function (c) { return c.etiqueta; }).join(', ') + '.'; return; }
     var valores = leerValores(listaAnadir, 'ac-');
@@ -1589,10 +1603,41 @@
     return d + (c.requerida ? ' · obligatoria' : '');
   }
 
+  // ¿Qué formulario se está editando? '' = el general; si no, el de esa opción
+  estado.formularioDe = '';
+  function formularioEditado() {
+    var o = estado.formularioDe;
+    return o ? camposDe(CAT.soloDocumentos(o) ? CAT.TIPO_DOC : null, o) : campos();
+  }
+  function tienePropio(o) { var p = org().camposPorOpcion; return !!(p && p[o] && p[o].length); }
+  function pintarSelectorFormulario() {
+    var sel = $('campos-de'), elegido = estado.formularioDe;
+    sel.textContent = '';
+    sel.appendChild(new Option('Todas las opciones (general)', ''));
+    CAT.AREAS.forEach(function (a) {
+      var g = document.createElement('optgroup'); g.label = a.nombre;
+      a.opciones.forEach(function (id) { g.appendChild(new Option(CAT.OPCIONES[id].nombre + (tienePropio(id) ? ' · propio' : ''), id)); });
+      sel.appendChild(g);
+    });
+    sel.value = elegido;
+    var nota = $('campos-de-nota');
+    if (!elegido) nota.textContent = 'Lo usan todas las opciones que no tienen formulario propio.';
+    else if (tienePropio(elegido)) nota.textContent = 'Esta opción tiene su propio formulario: lo que cambies aquí solo vale para ella.';
+    else nota.textContent = 'Usa el formulario ' + (CAT.soloDocumentos(elegido) ? 'corto de documentación' : 'general') + '. Si cambias algo aquí, esta opción tendrá el suyo propio.';
+    $('campos-volver').hidden = !(elegido && tienePropio(elegido));
+  }
+  $('campos-de').addEventListener('change', function () { estado.formularioDe = this.value; pintarCampos(); });
+  $('campos-volver').addEventListener('click', function () {
+    var o = estado.formularioDe;
+    if (!confirm('¿Volver al formulario ' + (CAT.soloDocumentos(o) ? 'corto de documentación' : 'general') + ' en «' + CAT.OPCIONES[o].nombre + '»? Su formulario propio se quita (lo ya escrito en los documentos no se borra).')) return;
+    guardarOrg('/api/campos/general', { opcion: o });
+  });
+
   function pintarCampos() {
+    pintarSelectorFormulario();
     var ul = $('org-campos'); ul.textContent = '';
     var arrastrando = null;
-    campos().forEach(function (c) {
+    formularioEditado().forEach(function (c) {
       var li = document.createElement('li');
       li.draggable = true; li.dataset.clave = c.clave;
       var asa = document.createElement('span'); asa.className = 'asa'; asa.textContent = '⠿'; asa.title = 'Arrastra para cambiar el orden';
@@ -1612,7 +1657,7 @@
       li.addEventListener('drop', function (ev) {
         ev.preventDefault();
         var claves = Array.prototype.map.call(ul.children, function (x) { return x.dataset.clave; });
-        guardarOrg('/api/campos/orden', { claves: claves });
+        guardarOrg('/api/campos/orden', { claves: claves, opcion: estado.formularioDe || undefined });
       });
       ul.appendChild(li);
     });
@@ -1696,7 +1741,7 @@
     var etiqueta = $('campo-nombre').value.trim(), tipo = $('campo-tipo').value, lista = $('campo-lista').value;
     if (!etiqueta) { $('campo-error').textContent = 'Escribe el nombre de la casilla.'; return; }
     if (tipo === 'lista' && !lista) { $('campo-error').textContent = 'Elige de qué lista se elige, o crea una nueva.'; return; }
-    var cuerpo = { etiqueta: etiqueta, tipo: tipo, lista: lista, requerida: $('campo-requerida').checked };
+    var cuerpo = { etiqueta: etiqueta, tipo: tipo, lista: lista, requerida: $('campo-requerida').checked, opcion: estado.formularioDe || undefined };
     api(campoEnEdicion ? '/api/campos/' + campoEnEdicion.clave : '/api/campos', { json: cuerpo })
       .then(recargarOrg).then(function () { $('dialogo-campo').close(); })
       .catch(function (e) { $('campo-error').textContent = e.message; });
@@ -1704,7 +1749,7 @@
   $('campo-borrar').addEventListener('click', function () {
     if (!campoEnEdicion) return;
     if (!confirm('¿Quitar la casilla «' + campoEnEdicion.etiqueta + '»? Lo que ya escribiste en ella dejará de verse.')) return;
-    api('/api/campos/' + campoEnEdicion.clave + '/borrar', { json: {} })
+    api('/api/campos/' + campoEnEdicion.clave + '/borrar', { json: { opcion: estado.formularioDe || undefined } })
       .then(recargarOrg).then(function () { $('dialogo-campo').close(); })
       .catch(function (e) { $('campo-error').textContent = e.message; });
   });

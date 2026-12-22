@@ -157,7 +157,7 @@ function fechaHoy() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function limpiarDatos(d, origen, camposCaja) {
+function limpiarDatos(d, origen, org) {
   const fecha = /^\d{4}-\d{2}-\d{2}$/.test(d.fecha) ? d.fecha : fechaHoy();
   // Tipo y sitio de acuerdo: lo de «Documentación» es Documentación (y al revés)
   // (al llegar un documento manda el sitio: si va en una «Documentación», es Documentación)
@@ -171,7 +171,7 @@ function limpiarDatos(d, origen, camposCaja) {
     paginas: Number.isInteger(d.paginas) ? d.paginas : undefined,
     proyecto: typeof d.proyecto === 'string' ? d.proyecto.slice(0, 40) : undefined,
     ruta: sitio.ruta,
-    campos: d.campos ? Campos.limpiar(d.campos, Campos.para(sitio.tipo, camposCaja)) : undefined,
+    campos: d.campos ? Campos.limpiar(d.campos, Campos.deOpcion(org, sitio.ruta && sitio.ruta.opcion, sitio.tipo)) : undefined,
     tipoPorIA: d.tipoPorIA === true || undefined,
     fechaPorIA: d.fechaPorIA === true || undefined,
     nombreAutomatico: typeof d.nombreAutomatico === 'string' ? d.nombreAutomatico.slice(0, 120) : undefined,
@@ -371,7 +371,7 @@ async function crearServidores(opciones) {
             }
             if (cambio) vault.guardar();
           }
-          const datos = limpiarDatos({ ...meta, mime: 'application/pdf', nombreAutomatico: undefined }, 'movil', camposDe());
+          const datos = limpiarDatos({ ...meta, mime: 'application/pdf', nombreAutomatico: undefined }, 'movil', organizacion());
           datos.proyecto = proyectoDe(datos.proyecto).id;
           guardarCaja(Formato.crearCaja(datos, new Uint8Array(bytes), vault.clavePublica), datos.proyecto, Formato.carpetaDe(datos.fecha), meta.id);
           importados++;
@@ -556,7 +556,7 @@ async function crearServidores(opciones) {
           nombres.push(n);
         } catch { /* documento dañado: se salta */ }
       });
-      const suyos = Campos.para(d.tipo, campos);
+      const suyos = Campos.deOpcion(organizacion(), d.ruta && d.ruta.opcion, d.tipo);
       const valores = Campos.limpiar(d.campos, suyos);
       const filas = [
         ['Dónde va', d.ruta ? (Catalogo.areaDe(d.ruta.opcion).nombre + ' › ' + Catalogo.nombres(p, d.ruta).join(' › ')) : 'Sin clasificar'],
@@ -584,7 +584,7 @@ async function crearServidores(opciones) {
         let datos;
         try { datos = Formato.leerDatos(new Uint8Array(fs.readFileSync(ruta)), vault.claveSecreta); }
         catch { datos = { nombre: 'Documento dañado', tipo: 'otro', fecha: '', danado: true }; }
-        if (datos.campos) datos.campos = Campos.limpiar(datos.campos, Campos.para(datos.tipo, camposDe())); // lo que llega del móvil, siempre limpio
+        if (datos.campos) datos.campos = Campos.limpiar(datos.campos, Campos.deOpcion(organizacion(), datos.ruta && datos.ruta.opcion, datos.tipo)); // lo que llega del móvil, siempre limpio
         entrada = { mtime: st.mtimeMs, datos };
         cacheDatos.set(ruta, entrada);
       }
@@ -655,6 +655,7 @@ async function crearServidores(opciones) {
     if (!o.listas) { o.listas = []; cambio = true; }
     // Casillas del formulario (las mismas en el ordenador y en el móvil).
     if (!o.campos) { o.campos = Campos.camposIniciales(); cambio = true; }
+    if (!o.camposPorOpcion || typeof o.camposPorOpcion !== 'object') { o.camposPorOpcion = {}; cambio = true; } // formularios propios de cada opción
     // Opciones abiertas y apartados propios de cada proyecto (Personal / Empresarial).
     for (const p of o.proyectos) {
       if (!Array.isArray(p.abiertas)) { p.abiertas = []; cambio = true; }
@@ -955,7 +956,7 @@ async function crearServidores(opciones) {
       let datos;
       try { datos = JSON.parse(decodeURIComponent(req.headers['x-caja-datos'] || '{}')); }
       catch { return responder(res, 400, { error: 'Datos no válidos' }); }
-      datos = limpiarDatos(datos, 'ordenador', camposDe());
+      datos = limpiarDatos(datos, 'ordenador', organizacion());
       const id = crypto.randomBytes(12).toString('hex');
       datos.proyecto = proyectoDe(datos.proyecto).id;
       guardarCaja(Formato.crearCaja(datos, new Uint8Array(contenido), vault.clavePublica), datos.proyecto, Formato.carpetaDe(datos.fecha), id);
@@ -1018,7 +1019,7 @@ async function crearServidores(opciones) {
       const antes = documentos().find((x) => x.id === m[1]) || {};
       const sitio = Catalogo.encajar(principal(), 'ruta' in cambios ? cambios.ruta : antes.ruta, cambios.tipo || antes.tipo);
       cambios.tipo = sitio.tipo; cambios.ruta = sitio.ruta;
-      cambios.campos = Campos.limpiar(b.campos, Campos.para(sitio.tipo, camposDe()));
+      cambios.campos = Campos.limpiar(b.campos, Campos.deOpcion(organizacion(), sitio.ruta && sitio.ruta.opcion, sitio.tipo));
       if (/^\d{4}-\d{2}-\d{2}$/.test(b.fecha || '')) cambios.fecha = b.fecha;
       if (typeof b.nombre === 'string' && b.nombre.trim()) cambios.nombre = b.nombre.trim().slice(0, 120);
       cambios.revisado = true;
@@ -1279,17 +1280,41 @@ async function crearServidores(opciones) {
       return responder(res, 200, { ok: true });
     }
     // ----- Casillas del formulario (las mismas en el ordenador y en el móvil) -----
-    if (req.method === 'POST' && ruta === '/api/campos/orden') {
-      const { claves } = await leerJSON(req);
+    // Sin «opcion»: el formulario general. Con «opcion»: el de esa opción; la primera vez que se
+    // cambia algo se crea copiando el general (o el corto, en las opciones de documentación).
+    const formulario = (opcion, crear) => {
       const o = organizacion();
-      if (!Array.isArray(claves) || claves.length !== o.campos.length || !o.campos.every((c) => claves.includes(c.clave))) return responder(res, 400, { error: 'Orden no válido' });
-      o.campos = claves.map((k) => o.campos.find((c) => c.clave === k));
+      if (!opcion) return { lista: o.campos, poner: (l) => { o.campos = l; } };
+      if (!Catalogo.OPCIONES[opcion]) return null;
+      o.camposPorOpcion = o.camposPorOpcion || {};
+      if (!o.camposPorOpcion[opcion]) {
+        if (!crear) return { lista: Campos.deOpcion(o, opcion, Catalogo.soloDocumentos(opcion) ? Catalogo.TIPO_DOC : null), poner: () => {} };
+        const base = Catalogo.soloDocumentos(opcion) ? Campos.CAMPOS_DOC : o.campos;
+        o.camposPorOpcion[opcion] = JSON.parse(JSON.stringify(base));
+      }
+      return { lista: o.camposPorOpcion[opcion], poner: (l) => { o.camposPorOpcion[opcion] = l; } };
+    };
+    if (req.method === 'POST' && ruta === '/api/campos/general') {
+      const { opcion } = await leerJSON(req);
+      const o = organizacion();
+      if (!Catalogo.OPCIONES[opcion]) return responder(res, 400, { error: 'Elige una opción' });
+      if (o.camposPorOpcion) delete o.camposPorOpcion[opcion];
+      vault.guardar(); cacheDatos.clear(); marcarCambio();
+      return responder(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && ruta === '/api/campos/orden') {
+      const { claves, opcion } = await leerJSON(req);
+      const f = formulario(opcion, true);
+      if (!f) return responder(res, 400, { error: 'Esa opción no existe' });
+      if (!Array.isArray(claves) || claves.length !== f.lista.length || !f.lista.every((c) => claves.includes(c.clave))) return responder(res, 400, { error: 'Orden no válido' });
+      f.poner(claves.map((k) => f.lista.find((c) => c.clave === k)));
       vault.guardar(); marcarCambio();
       return responder(res, 200, { ok: true });
     }
     if (req.method === 'POST' && (ruta === '/api/campos' || (m = /^\/api\/campos\/([a-z0-9-]+)$/.exec(ruta)))) {
       const b = await leerJSON(req);
-      const o = organizacion();
+      const f = formulario(b.opcion, true);
+      if (!f) return responder(res, 400, { error: 'Esa opción no existe' });
       const etiqueta = String(b.etiqueta || '').trim().slice(0, 60);
       if (!etiqueta) return responder(res, 400, { error: 'Escribe el nombre de la casilla' });
       if (!Campos.TIPOS_CAMPO[b.tipo]) return responder(res, 400, { error: 'Elige qué tipo de casilla es' });
@@ -1300,11 +1325,11 @@ async function crearServidores(opciones) {
       }
       let campo;
       if (ruta === '/api/campos') {
-        campo = { clave: Campos.claveNueva(etiqueta, o.campos.map((c) => c.clave)), etiqueta, tipo: b.tipo, obligatoria: false, requerida: b.requerida === true };
+        campo = { clave: Campos.claveNueva(etiqueta, f.lista.map((c) => c.clave)), etiqueta, tipo: b.tipo, obligatoria: false, requerida: b.requerida === true };
         if (lista) campo.lista = lista;
-        o.campos.push(campo);
+        f.lista.push(campo);
       } else {
-        campo = o.campos.find((c) => c.clave === m[1]);
+        campo = f.lista.find((c) => c.clave === m[1]);
         if (!campo) return responder(res, 404, { error: 'No existe' });
         Object.assign(campo, { etiqueta, tipo: b.tipo, requerida: b.requerida === true });
         if (lista) campo.lista = lista; else delete campo.lista;
@@ -1313,18 +1338,21 @@ async function crearServidores(opciones) {
       return responder(res, 200, campo);
     }
     if (req.method === 'POST' && (m = /^\/api\/campos\/([a-z0-9-]+)\/mover$/.exec(ruta))) {
-      const { direccion } = await leerJSON(req);
-      const o = organizacion();
-      const i = o.campos.findIndex((c) => c.clave === m[1]);
+      const { direccion, opcion } = await leerJSON(req);
+      const f = formulario(opcion, true);
+      if (!f) return responder(res, 400, { error: 'Esa opción no existe' });
+      const l = f.lista, i = l.findIndex((c) => c.clave === m[1]);
       if (i < 0) return responder(res, 404, { error: 'No existe' });
       const j = direccion === 'arriba' ? i - 1 : i + 1;
-      if (j >= 0 && j < o.campos.length) { [o.campos[i], o.campos[j]] = [o.campos[j], o.campos[i]]; vault.guardar(); marcarCambio(); }
+      if (j >= 0 && j < l.length) { [l[i], l[j]] = [l[j], l[i]]; vault.guardar(); marcarCambio(); }
       return responder(res, 200, { ok: true });
     }
     if (req.method === 'POST' && (m = /^\/api\/campos\/([a-z0-9-]+)\/borrar$/.exec(ruta))) {
-      const o = organizacion();
-      if (o.campos.length === 1) return responder(res, 400, { error: 'Tiene que quedar al menos una casilla' });
-      o.campos = o.campos.filter((c) => c.clave !== m[1]);
+      const { opcion } = await leerJSON(req);
+      const f = formulario(opcion, true);
+      if (!f) return responder(res, 400, { error: 'Esa opción no existe' });
+      if (f.lista.length === 1) return responder(res, 400, { error: 'Tiene que quedar al menos una casilla' });
+      f.poner(f.lista.filter((c) => c.clave !== m[1]));
       vault.guardar(); cacheDatos.clear(); marcarCambio();
       return responder(res, 200, { ok: true });
     }
@@ -1428,7 +1456,8 @@ async function crearServidores(opciones) {
       v: 1,
       proyectos: [proyectoParaMovil(principal())],
       listas: listasParaEnviar(),
-      campos: o.campos.map(({ clave, etiqueta, tipo, lista, requerida }) => ({ clave, etiqueta, tipo, lista, requerida }))
+      campos: o.campos.map(({ clave, etiqueta, tipo, lista, requerida }) => ({ clave, etiqueta, tipo, lista, requerida })),
+      camposPorOpcion: Object.fromEntries(Object.entries(o.camposPorOpcion || {}).map(([k, l]) => [k, l.map(({ clave, etiqueta, tipo, lista, requerida }) => ({ clave, etiqueta, tipo, lista, requerida }))]))
     };
     return zlib.deflateRawSync(Buffer.from(JSON.stringify(datos)), { level: 9 }).toString('base64url');
   }
@@ -1442,7 +1471,8 @@ async function crearServidores(opciones) {
       modo: ajustes().modo === 'ia' ? 'ia' : 'manual',
       proyectos: [proyectoParaMovil(principal())],
       listas: listasParaEnviar(),
-      campos: o.campos
+      campos: o.campos,
+      camposPorOpcion: o.camposPorOpcion || {}
     };
   }
 

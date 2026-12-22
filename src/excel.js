@@ -68,7 +68,12 @@ function columnaDe(c) {
  */
 async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, extra = {}) {
   const org = organizacion || { proyectos: [], pagos: [], categorias: [] };
-  const campos = org.campos && org.campos.length ? org.campos : Campos.CAMPOS;
+  // Columnas: las casillas del formulario general más las de las opciones con formulario propio
+  // (cada documento rellena las suyas). Las de documentación van en su hoja.
+  const unir = (...listas) => { const vistas = new Set(); return listas.flat().filter((c) => c && !vistas.has(c.clave) && vistas.add(c.clave)); };
+  const propios = org.camposPorOpcion || {};
+  const camposGenerales = org.campos && org.campos.length ? org.campos : Campos.CAMPOS;
+  const campos = unir(camposGenerales, ...Object.keys(propios).filter((o) => !Catalogo.soloDocumentos(o)).map((o) => propios[o]));
   const nombres = Object.fromEntries(campos.map((c) => [c.clave, c.etiqueta]));
   // Todas las listas de opciones: id de lista -> (id de opción -> nombre)
   const listas = {
@@ -92,7 +97,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
   const esDoc = (d) => d.tipo === Catalogo.TIPO_DOC;
   const orden = todos.filter((d) => !esDoc(d)); // gastos
   const documentacion = todos.filter(esDoc);
-  const camposDoc = Campos.CAMPOS_DOC;
+  const camposDoc = unir(Campos.CAMPOS_DOC, ...Object.keys(propios).filter((o) => Catalogo.soloDocumentos(o)).map((o) => propios[o]));
   // Ya no hay proyectos: la organización tiene uno solo (el principal) con los apartados
   const p = (org.proyectos && org.proyectos[0]) || { id: undefined, nombre: '', carpeta: '' };
 

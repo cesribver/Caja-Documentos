@@ -31,14 +31,16 @@
   var actual = { paginas: [], pdf: null, tipo: null, proyecto: null };
   // Proyectos, casillas del formulario y listas del ordenador (copia para usarlos sin conexión).
   var org = JSON.parse(localStorage.getItem('caja-org') || 'null') || {};
-  org = { proyectos: org.proyectos || [], listas: org.listas || [], campos: org.campos || CajaCampos.CAMPOS };
+  org = { proyectos: org.proyectos || [], listas: org.listas || [], campos: org.campos || CajaCampos.CAMPOS, camposPorOpcion: org.camposPorOpcion || {} };
   function ponerOrg(d) {
     if (!d || !Array.isArray(d.proyectos)) return;
-    org = { proyectos: d.proyectos, listas: d.listas || [], campos: d.campos && d.campos.length ? d.campos : CajaCampos.CAMPOS };
+    org = { proyectos: d.proyectos, listas: d.listas || [], campos: d.campos && d.campos.length ? d.campos : CajaCampos.CAMPOS, camposPorOpcion: d.camposPorOpcion || {} };
     localStorage.setItem('caja-org', JSON.stringify(org));
   }
-  // Las casillas según el tipo: Documentación lleva un formulario corto, sin importes
-  function campos() { return CajaCampos.para(actual && actual.tipo, org.campos); }
+  // Las casillas: las de la opción elegida si tiene formulario propio; si no, las generales
+  // (o el formulario corto, si es Documentación)
+  function campos() { return CajaCampos.deOpcion(org, actual && actual.ruta && actual.ruta.opcion, actual && actual.tipo); }
+  var camposPintados = null;
   function listaPorId(id) { return org.listas.filter(function (l) { return l.id === id; })[0]; }
 
   function mostrar(nombre) {
@@ -195,7 +197,8 @@
     var escritos = {};
     Array.prototype.forEach.call(cont.querySelectorAll('[id^="c-"]'), function (e) { escritos[e.id] = e.value; });
     cont.textContent = '';
-    campos().forEach(function (c) {
+    camposPintados = campos();
+    camposPintados.forEach(function (c) {
       var label = document.createElement('label');
       label.textContent = c.etiqueta + (c.requerida ? ' *' : '') + (c.tipo === 'euros' ? ' (€)' : '') + ' ';
       var campo;
@@ -377,16 +380,16 @@
     $('zona-proyecto').hidden = true; // ya no hay proyectos
     if (org.proyectos.length) actual.proyecto = org.proyectos[0].id;
     pintarRuta();
+    // si la opción elegida tiene otro formulario, se cambia (lo escrito se conserva)
+    if (camposPintados && campos() !== camposPintados) pintarCampos();
     var cont = $('tipos'); cont.textContent = '';
     Object.keys(F.TIPOS).forEach(function (t) {
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'tipo'; b.textContent = F.TIPOS[t];
       b.setAttribute('aria-pressed', String(actual.tipo === t));
       b.addEventListener('click', function () {
-        var cambiaForm = (actual.tipo === CAT.TIPO_DOC) !== (t === CAT.TIPO_DOC);
         actual.tipo = t;
-        if (cambiaForm) pintarCampos();
-        pintarTipos();
+        pintarTipos(); // (y el formulario, si cambia)
       });
       cont.appendChild(b);
     });

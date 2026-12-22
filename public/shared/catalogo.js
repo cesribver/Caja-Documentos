@@ -65,7 +65,7 @@
     },
     'presupuestos': { nombre: 'Presupuestos mensuales', color: '#B5832A', apartados: lista(['Servicios públicos', 'Servicios administrativos', 'Ocio', 'Gasolina', 'Mascotas', 'Teléfonos móviles', 'Internet', 'Salud', 'Educación', 'Efectivo']) },
     'org-financiera': {
-      nombre: 'Organización financiera cuentas bancarias', color: '#5E8A1A', libre: true, bloque: 'cuenta', tarjetas: true,
+      nombre: 'Organización financiera cuentas bancarias', titulo: 'Cuentas bancarias', color: '#5E8A1A', libre: true, bloque: 'cuenta', tarjetas: true,
       ladosPrimerNivel: lista(['Ingresos', 'Gastos']),
       camposBloque: [
         { clave: 'pais', etiqueta: 'País' },

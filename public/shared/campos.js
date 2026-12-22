@@ -39,6 +39,15 @@
   ];
   /** Las casillas que lleva un documento según su tipo. */
   function para(tipo, campos) { return tipo === 'documentacion' ? CAMPOS_DOC : (campos || CAMPOS); }
+  /**
+   * El formulario de un documento según su opción: el propio de esa opción si se ha personalizado
+   * (org.camposPorOpcion[opcion]); si no, el general (o el corto, si es Documentación).
+   */
+  function deOpcion(org, opcion, tipo) {
+    var propios = org && org.camposPorOpcion && opcion && org.camposPorOpcion[opcion];
+    if (propios && propios.length) return propios;
+    return para(tipo, org && org.campos);
+  }
 
   var TIPOS_CAMPO = {
     texto: 'Texto corto',
@@ -131,7 +140,7 @@
   }
 
   return {
-    CAMPOS: CAMPOS, CAMPOS_DOC: CAMPOS_DOC, para: para, TIPOS_CAMPO: TIPOS_CAMPO, camposIniciales: camposIniciales, QUITADAS: QUITADAS, claveNueva: claveNueva, TIPOS_PAGO: TIPOS_PAGO, CATEGORIAS_INICIALES: CATEGORIAS_INICIALES,
+    CAMPOS: CAMPOS, CAMPOS_DOC: CAMPOS_DOC, para: para, deOpcion: deOpcion, TIPOS_CAMPO: TIPOS_CAMPO, camposIniciales: camposIniciales, QUITADAS: QUITADAS, claveNueva: claveNueva, TIPOS_PAGO: TIPOS_PAGO, CATEGORIAS_INICIALES: CATEGORIAS_INICIALES,
     aNumero: aNumero, limpiar: limpiar, vacio: vacio, completar: completar
   };
 });
