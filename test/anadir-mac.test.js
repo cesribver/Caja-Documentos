@@ -99,12 +99,12 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     await pc.click('.area-personal .chip:text-is("Deudas")');
     await pc.click('#panel-bloques .bloque-tarjeta:has(.bloque-nombre:text-is("Financieras"))');
     await subir('prestamo', async () => {
-      await pc.fill('#ac-acreedor', 'Banco Pichincha');
+      await pc.fill('#ac-x-acreedor', 'Banco Pichincha');
     });
     await pc.click('.area-personal .chip:text-is("Salud")');
     await pc.click('#panel-bloques .bloque-tarjeta:has(.bloque-nombre:text-is("Médico"))');
     await subir('receta-otra', async () => {
-      assert.strictEqual(await pc.$('#ac-acreedor'), null, 'Salud usa el formulario general');
+      assert.strictEqual(await pc.$('#ac-x-acreedor'), null, 'Salud usa el formulario general');
     });
 
     // 6) Organización financiera cuentas bancarias: una cuenta (con su número entero) con una tarjeta de pago

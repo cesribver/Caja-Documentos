@@ -320,13 +320,19 @@ async function crearServidores(opciones) {
     if (!ultimo) return null;
     try { return JSON.parse(Buffer.from(ultimo, 'base64url').toString('utf8')); } catch { return null; }
   }
-  let importando = false;
+  // Una sola búsqueda a la vez: si ya hay una en marcha, se espera a que acabe y se busca otra vez
+  // (así «Buscar ahora» nunca devuelve 0 solo porque coincidió con la búsqueda automática).
+  let enMarcha = null;
+  async function importarDeProton() {
+    while (enMarcha) { try { await enMarcha; } catch { /* sigue */ } }
+    enMarcha = importarAhora();
+    try { return await enMarcha; } finally { enMarcha = null; }
+  }
   // Lo que se enseña en la pantalla: dónde mira, cuándo miró, qué trajo y si algo falla.
   const estadoProton = { carpetas: [], revisado: 0, importados: 0, ultimoImportado: 0, error: '' };
   const PERMISO_PROTON = 'macOS no deja a DocuBox ver Proton Drive. Abre System Settings → Privacy & Security → Files and Folders (o Full Disk Access), busca DocuBox y activa el permiso. Después cierra y abre DocuBox.';
-  async function importarDeProton() {
-    if (importando || !vault.datos) return 0;
-    importando = true;
+  async function importarAhora() {
+    if (!vault.datos) return 0;
     let importados = 0;
     const errores = [];
     try {
@@ -392,7 +398,7 @@ async function crearServidores(opciones) {
     } catch (e) {
       console.error('Importar de Proton Drive:', e.message);
       errores.push('Error al importar: ' + e.message);
-    } finally { importando = false; }
+    } finally { /* fin de la búsqueda */ }
     estadoProton.revisado = Date.now();
     estadoProton.error = [...new Set(errores)].join(' ');
     if (importados) { estadoProton.importados += importados; estadoProton.ultimoImportado = Date.now(); }
