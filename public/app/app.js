@@ -501,7 +501,7 @@
   function resumenDatos(opcion, padrePartes, n) {
     var campos = CAT.camposDeBloque(opcion, proyectoPorId(estado.vista), padrePartes);
     if (!campos || !n.datos) return '';
-    return campos.filter(function (c) { return !c.nombre && !c.secreto && c.tipo !== 'imagen' && n.datos[c.clave]; })
+    return campos.filter(function (c) { return !c.nombre && !c.enTitulo && c.tipo !== 'imagen' && n.datos[c.clave]; })
       .map(function (c) { return n.datos[c.clave]; }).join(' · ');
   }
   function detalleBloque(campos, n) {

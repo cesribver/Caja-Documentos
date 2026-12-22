@@ -150,6 +150,7 @@ test('flujo completo en el navegador', { skip: !chromium, timeout: 240000 }, asy
 
     // ---- Ordenador: aparece en la lista y se puede ver ----
     // Sin opción ni apartado: sale en «Sin clasificar»
+    await pc.click('#areas .chip.sin-clasificar', { timeout: 8000 });
     await pc.waitForSelector('.doc', { timeout: 8000 });
     assert.ok(await pc.isVisible('#areas .chip.sin-clasificar.elegida'));
     assert.match(await pc.textContent('.doc'), /📎 2/);

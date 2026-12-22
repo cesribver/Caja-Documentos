@@ -70,7 +70,7 @@
       camposBloque: [
         { clave: 'pais', etiqueta: 'País' },
         { clave: 'banco', etiqueta: 'Banco', nombre: true },
-        { clave: 'numero', etiqueta: 'Nº de cuenta' },
+        { clave: 'numero', etiqueta: 'Nº de cuenta', enTitulo: true }, // sale junto al banco: «BBVA · ES12 …»
         { clave: 'empresa', etiqueta: 'Empresa a la que corresponde' }
       ]
     },
