@@ -10,7 +10,7 @@ const C = require('../public/shared/catalogo.js');
 test('catálogo: áreas, opciones y apartados como en el plan', () => {
   assert.deepStrictEqual(C.AREAS.map((a) => a.nombre), ['Personal', 'Empresarial']);
   assert.deepStrictEqual(C.AREAS[0].opciones.map((o) => C.OPCIONES[o].nombre), ['Deudas', 'Compras personales', 'Salud', 'Educación', '% Repartición de bienes', 'Documentación importante', 'Presupuestos mensuales']);
-  assert.deepStrictEqual(C.AREAS[1].opciones.map((o) => C.OPCIONES[o].nombre), ['Organización financiera', 'Organización empresarial', 'Documentación importante', 'Donativos', 'Inversiones', 'Proyectos']);
+  assert.deepStrictEqual(C.AREAS[1].opciones.map((o) => C.OPCIONES[o].nombre), ['Organización financiera cuentas bancarias', 'Organización empresarial', 'Documentación importante', 'Donativos', 'Inversiones', 'Proyectos', 'Asesorías']);
   assert.ok(C.OPCIONES.compras.apartados.some((a) => a.nombre === 'Ocio'));
   assert.deepStrictEqual(C.OPCIONES['doc-personal'].apartados.map((a) => a.nombre), ['Antecedentes', 'Pasaporte compulsado', 'DNI compulsado', 'Carnet de conducir', 'Billeteras cripto', 'Información personal']);
   assert.strictEqual(C.OPCIONES.presupuestos.apartados.length, 10);
@@ -18,7 +18,9 @@ test('catálogo: áreas, opciones y apartados como en el plan', () => {
   assert.strictEqual(C.rutaValida({}, { opcion: 'salud', partes: [] }), null, 'hace falta el apartado');
   assert.strictEqual(C.rutaValida({}, { opcion: 'donativos', partes: ['donativos-ofrecidos'] }), null, 'falta el apartado dentro del lado');
   // Documentación: solo en sus opciones (Documentación importante, Organización empresarial, Proyectos)
-  assert.deepStrictEqual(C.opcionesPara('documentacion'), ['doc-personal', 'org-empresarial', 'doc-empresarial', 'proyectos']);
+  assert.deepStrictEqual(C.opcionesPara('documentacion'), ['doc-personal', 'org-empresarial', 'doc-empresarial', 'proyectos', 'asesorias']);
+  assert.deepStrictEqual(C.OPCIONES.asesorias.apartados.map((a) => a.nombre), ['Legal', 'Financiera', 'Comercial', 'Administrativa']);
+  assert.ok(C.rutaValida({}, { opcion: 'asesorias', partes: ['legal'] }));
   assert.ok(!C.opcionesPara('ticket').includes('proyectos'));
   assert.strictEqual(C.encajar({}, { opcion: 'proyectos', partes: ['x'] }, 'ticket').tipo, 'documentacion');
   assert.strictEqual(C.encajar({}, { opcion: 'salud', partes: ['medico'] }, 'documentacion').tipo, 'otro');
@@ -28,8 +30,8 @@ test('catálogo: áreas, opciones y apartados como en el plan', () => {
     'doc-personal': [{ id: 'billeteras-cripto', fijo: true, hijos: [{ id: 'w', nombre: 'Ledger', datos: { marca: 'Ledger', moneda: 'BTC' }, hijos: [] }] }],
     proyectos: [{ id: 'personales-futuros', fijo: true, hijos: [{ id: 'pr', nombre: 'Casa playa', hijos: [] }] }]
   } };
-  // la cuenta se ve con los 4 últimos dígitos; los documentos van en Ingresos o Gastos
-  assert.deepStrictEqual(C.nombres(p, { opcion: 'org-financiera', partes: ['c', 'gastos'] }), ['Organización financiera', 'BBVA · •••• 4455', 'Gastos']);
+  // la cuenta se ve con su número; los documentos van en Ingresos o Gastos
+  assert.deepStrictEqual(C.nombres(p, { opcion: 'org-financiera', partes: ['c', 'gastos'] }), ['Organización financiera cuentas bancarias', 'BBVA · ES12 0000 1111 2222 3333 4455', 'Gastos']);
   assert.strictEqual(C.rutaValida(p, { opcion: 'org-financiera', partes: ['c'] }), null);
   // billeteras y proyectos: dentro de su apartado fijo, que solo sirve para agruparlos
   assert.ok(C.rutaValida(p, { opcion: 'doc-personal', partes: ['billeteras-cripto', 'w'] }));
@@ -66,13 +68,13 @@ test('API: cuentas con tarjetas, empresas, billeteras, proyectos y borrar con co
     let fin = (await org()).proyectos[0].arboles['org-financiera'];
     assert.deepStrictEqual(fin[0].hijos.map((h) => h.nombre), ['Ingresos', 'Gastos']);
     assert.strictEqual(fin[0].nombre, 'BBVA');
-    assert.strictEqual(fin[0].datos.numero, '4455', 'la pantalla solo recibe los 4 últimos dígitos');
+    assert.strictEqual(fin[0].datos.numero, 'ES12 0000 1111 2222 3333 4455', 'el número entero');
     // otra cuenta del mismo banco, con otro número: vale
     assert.strictEqual((await post(base, { opcion: 'org-financiera', datos: { banco: 'BBVA', numero: '9999 8888' } })).status, 200);
-    // cambiar sin escribir el número: se queda el que había
-    assert.strictEqual((await post(base + '/renombrar', { opcion: 'org-financiera', ruta: cuenta.ruta, datos: { pais: 'Andorra', banco: 'BBVA', numero: '', empresa: 'Casa Lola' } })).status, 200);
+    // cambiar los datos de la cuenta
+    assert.strictEqual((await post(base + '/renombrar', { opcion: 'org-financiera', ruta: cuenta.ruta, datos: { pais: 'Andorra', banco: 'BBVA', numero: 'AD12 3456', empresa: 'Casa Lola' } })).status, 200);
     fin = (await org()).proyectos[0].arboles['org-financiera'];
-    assert.deepStrictEqual([fin[0].datos.pais, fin[0].datos.numero], ['Andorra', '4455']);
+    assert.deepStrictEqual([fin[0].datos.pais, fin[0].datos.numero], ['Andorra', 'AD12 3456']);
     // tarjetas de pago de la cuenta: salen en «Método de pago»
     assert.strictEqual((await post('/api/pagos', { nombre: 'Visa', cuenta: cuenta.id, clase: 'credito' })).status, 400, 'faltan los 4 dígitos');
     const visa = await (await post('/api/pagos', { nombre: 'Visa BBVA', cuenta: cuenta.id, clase: 'debito', ultimos4: '1234', caduca: '08/29' })).json();
@@ -96,6 +98,7 @@ test('API: cuentas con tarjetas, empresas, billeteras, proyectos y borrar con co
     // ---- Organización empresarial: empresas con tipo, país y función; solo documentación ----
     assert.strictEqual((await post(base, { opcion: 'org-empresarial', datos: { nombre: 'Sin tipo' } })).status, 400, 'hace falta el tipo');
     const emp = await (await post(base, { opcion: 'org-empresarial', tipo: 'sl', datos: { nombre: 'Casa Lola', pais: 'España', funcion: 'Restaurante' } })).json();
+    assert.strictEqual((await post(base, { opcion: 'org-empresarial', ruta: emp.ruta, nombre: 'Barcelona' })).status, 400, 'las empresas no tienen apartados dentro');
     let empresas = (await org()).proyectos[0].arboles['org-empresarial'];
     assert.deepStrictEqual([empresas[0].nombre, empresas[0].tipo, empresas[0].datos.funcion], ['Casa Lola', 'sl', 'Restaurante']);
     // aunque llegue como factura, en una empresa es Documentación (formulario corto)

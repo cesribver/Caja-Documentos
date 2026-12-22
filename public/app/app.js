@@ -338,9 +338,9 @@
     if (!p) { cont.hidden = true; return; }
     cont.hidden = false;
     var sinClasificar = estado.documentos.some(function (d) { return !d.ruta; });
-    if (!estado.sel || (estado.sel.opcion !== 'sin' && p.abiertas.indexOf(estado.sel.opcion) < 0) || (estado.sel.opcion === 'sin' && !sinClasificar)) {
-      var primera = CAT.AREAS.reduce(function (a, ar) { return a.concat(ar.opciones); }, []).filter(function (o) { return p.abiertas.indexOf(o) >= 0; })[0];
-      estado.sel = primera ? { opcion: primera, partes: [] } : sinClasificar ? { opcion: 'sin', partes: [] } : null;
+    // Todas las opciones están siempre a la vista; al empezar se ve la primera
+    if (!estado.sel || (estado.sel.opcion !== 'sin' && !CAT.OPCIONES[estado.sel.opcion]) || (estado.sel.opcion === 'sin' && !sinClasificar)) {
+      estado.sel = { opcion: CAT.AREAS[0].opciones[0], partes: [] };
     }
     CAT.AREAS.forEach(function (area) {
       var caja = document.createElement('section');
@@ -348,7 +348,6 @@
       var h = document.createElement('h3'); h.textContent = area.nombre; caja.appendChild(h);
       var chips = document.createElement('div'); chips.className = 'chips';
       area.opciones.forEach(function (id) {
-        if (p.abiertas.indexOf(id) < 0) return;
         var b = document.createElement('button');
         b.type = 'button'; b.className = 'chip' + (estado.sel && estado.sel.opcion === id ? ' elegida' : '');
         b.style.setProperty('--c', CAT.OPCIONES[id].color);
@@ -356,34 +355,6 @@
         b.addEventListener('click', function () { estado.sel = { opcion: id, partes: [] }; pintarLista(); });
         chips.appendChild(b);
       });
-      // «+ Abrir una opción»: menú con las opciones del área (las ya abiertas, más claras)
-      var envoltura = document.createElement('span'); envoltura.className = 'abrir-zona';
-      var abrir = document.createElement('button');
-      abrir.type = 'button'; abrir.className = 'chip abrir'; abrir.textContent = '+ Abrir una opción';
-      var menu = document.createElement('div'); menu.className = 'menu-opciones'; menu.hidden = true;
-      area.opciones.forEach(function (id) {
-        var o = document.createElement('button'); o.type = 'button';
-        o.className = p.abiertas.indexOf(id) >= 0 ? 'usada' : '';
-        var punto = document.createElement('i'); punto.style.background = CAT.OPCIONES[id].color;
-        o.appendChild(punto); o.appendChild(document.createTextNode(CAT.OPCIONES[id].nombre));
-        o.addEventListener('click', function () {
-          menu.hidden = true;
-          api('/api/proyectos/' + p.id + '/abrir', { json: { opcion: id } }).then(function () {
-            estado.sel = { opcion: id, partes: [] };
-            return recargarOrg();
-          }).catch(function (e) { alert(e.message); });
-        });
-        menu.appendChild(o);
-      });
-      abrir.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        var estaba = menu.hidden;
-        Array.prototype.forEach.call(document.querySelectorAll('.menu-opciones'), function (m) { m.hidden = true; });
-        menu.hidden = !estaba;
-      });
-      envoltura.appendChild(abrir); envoltura.appendChild(menu);
-      // si ya están abiertas todas las opciones del área, no hace falta el botón
-      if (area.opciones.some(function (id) { return p.abiertas.indexOf(id) < 0; })) chips.appendChild(envoltura);
       caja.appendChild(chips);
       cont.appendChild(caja);
     });
@@ -394,11 +365,6 @@
       sc.title = 'Documentos que todavía no tienen opción ni apartado. Pulsa «Datos» en cada uno para colocarlo.';
       sc.addEventListener('click', function () { estado.sel = { opcion: 'sin', partes: [] }; pintarLista(); });
       cont.appendChild(sc);
-    }
-    if (!estado.sel) {
-      $('pista-proyecto').hidden = false;
-      $('pista-proyecto').textContent = 'Pulsa «+ Abrir una opción» en Personal o Empresarial para empezar.';
-      return;
     }
     if (estado.sel.opcion === 'sin') return;
     var op = CAT.OPCIONES[estado.sel.opcion];

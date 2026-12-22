@@ -701,23 +701,8 @@ async function crearServidores(opciones) {
   // Ya no hay proyectos: todo cuelga de Personal / Empresarial. Por dentro queda uno solo
   // (el primero), que guarda las opciones abiertas y los apartados propios.
   function principal() { return organizacion().proyectos[0]; }
-  // El nº de cuenta completo no sale de la caja: fuera (pantalla, móvil, Excel) solo sus 4 últimos dígitos.
-  function sinNumeros(arboles) {
-    const limpiar = (nodos) => (nodos || []).map((n) => ({
-      ...n,
-      ...(n.datos && n.datos.numero ? { datos: { ...n.datos, numero: String(n.datos.numero).replace(/\s+/g, '').slice(-4) } } : {}),
-      hijos: limpiar(n.hijos)
-    }));
-    const salida = {};
-    for (const k of Object.keys(arboles || {})) salida[k] = Array.isArray(arboles[k]) ? limpiar(arboles[k]) : arboles[k];
-    return salida;
-  }
-  function orgParaPantalla() {
-    const o = organizacion();
-    return { ...o, proyectos: o.proyectos.map((p) => ({ ...p, arboles: sinNumeros(p.arboles) })) };
-  }
   // Para el Excel: una sola hoja, «Documentos».
-  function orgExcel() { const o = organizacion(); return { ...o, proyectos: [{ ...principal(), arboles: sinNumeros(principal().arboles), nombre: 'Documentos' }] }; }
+  function orgExcel() { const o = organizacion(); return { ...o, proyectos: [{ ...principal(), nombre: 'Documentos' }] }; }
   function proyectoDe() { return principal(); }
   function carpetaLibre(nombre, excepto) {
     const base = nombreCarpeta(nombre);
@@ -865,7 +850,7 @@ async function crearServidores(opciones) {
         } : null,
         iaLocal,
         proveedores: IA.PROVEEDORES,
-        organizacion: vault.abierta ? orgParaPantalla() : null,
+        organizacion: vault.abierta ? organizacion() : null,
         proton: { ...estadoProton, elegida: vault.datos ? carpetaEntrada() : '' }
       });
     }
@@ -1092,8 +1077,6 @@ async function crearServidores(opciones) {
             if (v && !/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v)) continue;
             if (v.length > 700000) continue; // imagen de QR: pequeña
           } else v = String(v || '').trim().slice(0, c.secreto ? 40 : 120);
-          // el nº de cuenta no se vuelve a enseñar: si llega vacío al cambiar, se deja el que había
-          if (c.secreto && !v && antes && antes[c.clave]) continue;
           d[c.clave] = v;
         }
         return d;
@@ -1422,7 +1405,7 @@ async function crearServidores(opciones) {
   function proyectoParaMovil(p) {
     const podar = (nodos) => (nodos || []).map((n) => {
       const datos = n.datos ? { ...n.datos } : null;
-      if (datos) { delete datos.qr; if (datos.numero) datos.numero = String(datos.numero).replace(/\s+/g, '').slice(-4); }
+      if (datos) delete datos.qr; // la imagen del QR no cabe en el código del móvil
       return { id: n.id, nombre: n.nombre, ...(n.fijo ? { fijo: true } : {}), ...(n.tipo ? { tipo: n.tipo } : {}), ...(datos && Object.keys(datos).length ? { datos } : {}), hijos: podar(n.hijos) };
     });
     const arboles = {};

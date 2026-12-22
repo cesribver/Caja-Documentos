@@ -29,26 +29,25 @@ test('Excel: hojas Personal y Empresarial agrupadas por opción y apartado', asy
   const libro = new ExcelJS.Workbook(); await libro.xlsx.readFile(ruta);
   assert.deepStrictEqual(libro.worksheets.map((h) => h.name), ['Resumen', 'Personal', 'Empresarial', 'Sin clasificar', 'Documentación', 'Léeme']);
   const filas = (nombre) => { const v = []; libro.getWorksheet(nombre).eachRow((f, n) => { if (n > 1) v.push(f.getCell(9).value || f.getCell(1).value); }); return v; };
-  // Franja de la opción, franja de cada cuenta (en el orden de la app, con sus 4 últimos dígitos) y sus documentos
-  assert.deepStrictEqual(filas('Empresarial'), ['Organización financiera', 'Sabadell · •••• 1111', 'Harina', 'BBVA · •••• 4455', 'Venta Lola', 'Luz Lola']);
+  // Franja de la opción, franja de cada cuenta (en el orden de la app, con su número) y sus documentos
+  assert.deepStrictEqual(filas('Empresarial'), ['Organización financiera cuentas bancarias', 'Sabadell · 1111', 'Harina', 'BBVA · ES12 0000 4455', 'Venta Lola', 'Luz Lola']);
   assert.deepStrictEqual(filas('Personal'), ['Salud', 'Médico', 'Dentista']);
   assert.deepStrictEqual(filas('Sin clasificar'), ['Suelto']);
   const cab = libro.getWorksheet('Empresarial').getRow(1).values.slice(1, 9);
   assert.deepStrictEqual(cab, ['Documento', 'Fecha', 'Año', 'Trimestre', 'Tipo de documento', 'Opción', 'Apartado', 'Subapartado']);
   let venta = null; libro.getWorksheet('Empresarial').eachRow((f) => { if (f.getCell(9).value === 'Venta Lola') venta = f.values; });
-  assert.deepStrictEqual([venta[6], venta[7], venta[8]], ['Organización financiera', 'BBVA · •••• 4455', 'Ingresos']);
+  assert.deepStrictEqual([venta[6], venta[7], venta[8]], ['Organización financiera cuentas bancarias', 'BBVA · ES12 0000 4455', 'Ingresos']);
   assert.strictEqual(venta[1].hyperlink, 'http://127.0.0.1:1/ver/Venta Lola', 'el enlace «📄 Ver» sigue igual');
-  // Resumen sin «proyecto» y con el resultado de cada cuenta; el nº de cuenta entero no sale nunca
+  // Resumen sin «proyecto» y con el resultado de cada cuenta
   const texto = []; libro.getWorksheet('Resumen').eachRow((f) => texto.push(f.values.slice(1).join('|')));
   assert.ok(!texto.join('\n').toLowerCase().includes('proyecto'), texto.join('\n'));
-  assert.ok(texto.includes('Organización financiera|BBVA · •••• 4455|1000|300|700|0.7'), texto.join('\n'));
-  assert.ok(texto.some((t) => t.startsWith('Empresarial|Organización financiera|3|')), texto.join('\n'));
+  assert.ok(texto.includes('Organización financiera cuentas bancarias|BBVA · ES12 0000 4455|1000|300|700|0.7'), texto.join('\n'));
+  assert.ok(texto.some((t) => t.startsWith('Empresarial|Organización financiera cuentas bancarias|3|')), texto.join('\n'));
   // Documentación: hoja aparte, ordenada como la app, fuera de los totales
   const docRows = []; libro.getWorksheet('Documentación').eachRow((f, n) => { if (n > 1) docRows.push(f.getCell(7).value || f.getCell(1).value); });
   assert.deepStrictEqual(docRows, ['Personal · Documentación importante', 'Antecedentes', 'Antecedentes penales', 'Empresarial · Organización empresarial', 'Casa Lola (SL)', 'Escritura Casa Lola']);
   assert.deepStrictEqual(libro.getWorksheet('Documentación').getRow(1).values.slice(1, 10), ['Documento', 'Fecha', 'Área', 'Opción', 'Apartado', 'Subapartado', 'Nombre del documento', 'Caduca el', 'Notas']);
-  const todo = []; libro.eachSheet((h) => h.eachRow((f) => todo.push(JSON.stringify(f.values))));
-  assert.ok(!todo.join('').includes('ES12'), 'el nº de cuenta entero no sale en el Excel');
+
   assert.ok(!texto.join('\n').includes('5000'), 'la Documentación no suma');
 });
 

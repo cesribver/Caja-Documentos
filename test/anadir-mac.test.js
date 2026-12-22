@@ -30,8 +30,11 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     await pc.click('#rescate-continuar');
     await pc.waitForSelector('#pantalla-principal:not([hidden])');
     // Abrir Salud y entrar en Médico
-    await pc.click('.area-personal .chip.abrir');
-    await pc.click('.area-personal .menu-opciones button:has-text("Salud")');
+    // todas las opciones están a la vista: sin menú para abrirlas
+    assert.strictEqual(await pc.$$eval('.area-personal .chip', (c) => c.length), 7);
+    assert.strictEqual(await pc.$$eval('.area-empresarial .chip', (c) => c.length), 7);
+    assert.strictEqual(await pc.$('.chip.abrir'), null);
+    await pc.click('.area-personal .chip:text-is("Salud")');
     await pc.click('#panel-bloques .bloque-tarjeta:has-text("Médico")');
 
     const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
@@ -54,8 +57,7 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     // 2) Con fecha de otro año
     const t2 = await subir('receta-antigua', async () => { await pc.fill('#anadir-fecha', '2024-05-10'); });
     // 3) En Documentación importante › DNI compulsado (formulario corto)
-    await pc.click('.area-personal .chip.abrir');
-    await pc.click('.area-personal .menu-opciones button:has-text("Documentación importante")');
+    await pc.click('.area-personal .chip:text-is("Documentación importante")');
     await pc.waitForFunction(() => document.getElementById('panel-titulo').textContent === 'Documentación importante');
     await pc.click('#panel-bloques .bloque-tarjeta:has(.bloque-nombre:text-is("DNI compulsado"))');
     const t3 = await subir('dni', async () => { await pc.fill('#ac-titulo', 'DNI de César'); }, 'DNI de César');
@@ -64,8 +66,7 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     // 4) Cada opción de Personal con apartados fijos, abriéndola y entrando en su primer apartado
     const opciones = [['Deudas', 'Financieras'], ['Compras personales', 'Ocio'], ['Educación', 'Personal'], ['% Repartición de bienes', 'Hijos'], ['Presupuestos mensuales', 'Gasolina']];
     for (const [opcion, apartado] of opciones) {
-      await pc.click('.area-personal .chip.abrir');
-      await pc.click('.area-personal .menu-opciones button:has-text("' + opcion + '")');
+      await pc.click('.area-personal .chip:text-is("' + opcion + '")');
       await pc.waitForFunction((o) => document.getElementById('panel-titulo').textContent === o, opcion);
       await pc.click('#panel-bloques .bloque-tarjeta:has(.bloque-nombre:text-is("' + apartado + '"))');
       await subir('doc-' + apartado.toLowerCase());
@@ -79,10 +80,9 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     await subir('dentista');
     assert.strictEqual(await pc.textContent('#excel-error'), '', 'sin avisos de error');
 
-    // 6) Organización financiera: una cuenta (solo se ven los 4 últimos dígitos) con una tarjeta de pago
-    await pc.click('.area-empresarial .chip.abrir');
-    await pc.click('.area-empresarial .menu-opciones button:has-text("Organización financiera")');
-    await pc.waitForFunction(() => document.getElementById('panel-titulo').textContent === 'Organización financiera');
+    // 6) Organización financiera cuentas bancarias: una cuenta (con su número entero) con una tarjeta de pago
+    await pc.click('.area-empresarial .chip:text-is("Organización financiera cuentas bancarias")');
+    await pc.waitForFunction(() => document.getElementById('panel-titulo').textContent === 'Organización financiera cuentas bancarias');
     await pc.click('#panel-bloques .bloque-mas');
     await pc.waitForSelector('#dialogo-apartado[open]');
     assert.strictEqual(await pc.textContent('#apartado-titulo'), 'Nueva cuenta');
@@ -92,9 +92,8 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     await pc.fill('#bloque-empresa', 'Casa Lola');
     await pc.click('#apartado-aceptar');
     await pc.waitForSelector('#dialogo-apartado', { state: 'hidden' });
-    await pc.waitForSelector('#panel-bloques .bloque-nombre:text-is("BBVA · •••• 4455")');
+    await pc.waitForSelector('#panel-bloques .bloque-nombre:text-is("BBVA · ES12 0000 1111 2222 3333 4455")');
     assert.strictEqual(await pc.textContent('#panel-bloques .bloque-datos'), 'España · Casa Lola');
-    assert.ok(!(await pc.content()).includes('ES12'), 'el número entero no se ve en ningún sitio');
     await pc.click('#panel-bloques .tarjetas-pago .apartado-mas');
     await pc.waitForSelector('#dialogo-tarjeta[open]');
     await pc.fill('#tarjeta-nombre', 'Visa BBVA');
@@ -127,8 +126,7 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     await subir('ledger-recibo', async () => { await pc.fill('#ac-titulo', 'Recibo Ledger'); }, 'Recibo Ledger');
 
     // 8) Proyectos › Personales/futuros › un proyecto nuevo
-    await pc.click('.area-empresarial .chip.abrir');
-    await pc.click('.area-empresarial .menu-opciones button:has-text("Proyectos")');
+    await pc.click('.area-empresarial .chip:text-is("Proyectos")');
     await pc.waitForFunction(() => document.getElementById('panel-titulo').textContent === 'Proyectos');
     await pc.click('#panel-bloques .bloque-tarjeta:has(.bloque-nombre:text-is("Personales/futuros")) .apartado-mas');
     await pc.fill('#apartado-nombre', 'Casa de la playa');

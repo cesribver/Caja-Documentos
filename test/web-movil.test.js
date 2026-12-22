@@ -69,9 +69,9 @@ test('app del móvil en internet: QR, guardar sin conexión e importar desde Pro
     await movil.fill('label:has(#c-pago) .fila-nueva input', 'Tarjeta Revolut');
     await movil.click('label:has(#c-pago) .fila-nueva button');
     assert.strictEqual(await movil.$eval('#c-pago', (x) => x.selectedOptions[0].textContent), 'Tarjeta Revolut');
-    // ¿Dónde va? Una cuenta nueva creada en el móvil, en Organización financiera › Ingresos
-    await movil.click('#ruta-areas .area-empresarial .chip.mas');
-    await movil.click('#ruta-areas .chip:has-text("Organización financiera")');
+    // ¿Dónde va? Todas las opciones a la vista; una cuenta nueva creada en el móvil, en Organización financiera cuentas bancarias › Ingresos
+    assert.strictEqual(await movil.$('#ruta-areas .chip.mas'), null);
+    await movil.click('#ruta-areas .chip:has-text("Organización financiera cuentas bancarias")');
     await movil.click('.nuevo-ruta');
     assert.strictEqual(await movil.getAttribute('.form-nuevo input', 'placeholder'), 'Banco');
     await movil.fill('.form-nuevo input', 'Banco Sol');

@@ -11,14 +11,13 @@
  *     (el apartado fijo lleva abierto: true; lo creado se guarda en proyecto.arboles[opcion] bajo
  *      un nodo { id: <id del fijo>, fijo: true, hijos: [...] })
  *   - libres (bloques propios, hasta 3 niveles):
- *       Organización financiera › BBVA · •••• 1234 › Ingresos / Gastos › …
+ *       Organización financiera cuentas bancarias › BBVA · ES12 3456 … › Ingresos / Gastos › …
  *       Organización empresarial › Casa Lola (SL) › …
  *       Inversiones › Piso calle Mayor (Inmobiliaria) › Inversión / Beneficio › …
  *     Se guardan en proyecto.arboles[opcion] = [{ id, nombre, tipo?, datos?, tarjetas?, hijos }]
  *
  * Bloques con datos (camposBloque): cuentas (país, banco, nº de cuenta, empresa), empresas (país,
  * función), billeteras (moneda, red, dirección, QR). El campo con nombre: true es el nombre del bloque.
- * El nº de cuenta (secreto: true) se guarda entero, pero solo se enseñan los 4 últimos dígitos.
  *
  * soloDocumentos: opciones para documentación (sin importes ni totales): sus documentos son siempre
  * de tipo 'documentacion' (formulario corto) y los demás tipos van en las demás opciones.
@@ -42,7 +41,7 @@
 
   var AREAS = [
     { id: 'personal', nombre: 'Personal', opciones: ['deudas', 'compras', 'salud', 'educacion', 'reparto', 'doc-personal', 'presupuestos'] },
-    { id: 'empresarial', nombre: 'Empresarial', opciones: ['org-financiera', 'org-empresarial', 'doc-empresarial', 'donativos', 'inversiones', 'proyectos'] }
+    { id: 'empresarial', nombre: 'Empresarial', opciones: ['org-financiera', 'org-empresarial', 'doc-empresarial', 'donativos', 'inversiones', 'proyectos', 'asesorias'] }
   ];
 
   var OPCIONES = {
@@ -66,17 +65,17 @@
     },
     'presupuestos': { nombre: 'Presupuestos mensuales', color: '#B5832A', apartados: lista(['Servicios públicos', 'Servicios administrativos', 'Ocio', 'Gasolina', 'Mascotas', 'Teléfonos móviles', 'Internet', 'Salud', 'Educación', 'Efectivo']) },
     'org-financiera': {
-      nombre: 'Organización financiera', color: '#5E8A1A', libre: true, bloque: 'cuenta', tarjetas: true,
+      nombre: 'Organización financiera cuentas bancarias', color: '#5E8A1A', libre: true, bloque: 'cuenta', tarjetas: true,
       ladosPrimerNivel: lista(['Ingresos', 'Gastos']),
       camposBloque: [
         { clave: 'pais', etiqueta: 'País' },
         { clave: 'banco', etiqueta: 'Banco', nombre: true },
-        { clave: 'numero', etiqueta: 'Nº de cuenta', secreto: true },
+        { clave: 'numero', etiqueta: 'Nº de cuenta' },
         { clave: 'empresa', etiqueta: 'Empresa a la que corresponde' }
       ]
     },
     'org-empresarial': {
-      nombre: 'Organización empresarial', color: '#1E5F8C', libre: true, bloque: 'empresa', soloDocumentos: true,
+      nombre: 'Organización empresarial', color: '#1E5F8C', libre: true, bloque: 'empresa', soloDocumentos: true, niveles: 1, // los documentos van en la empresa, sin apartados dentro
       tipos: lista(TIPOS_EMPRESA),
       camposBloque: [
         { clave: 'nombre', etiqueta: 'Nombre de la empresa', nombre: true },
@@ -90,7 +89,8 @@
     'proyectos': {
       nombre: 'Proyectos', color: '#A0652E', soloDocumentos: true,
       apartados: lista(['Personales/futuros', 'Info y directrices de proyectos/paquetes']).map(function (a) { return Object.assign(a, { abierto: true, bloque: 'proyecto', niveles: 3 }); })
-    }
+    },
+    'asesorias': { nombre: 'Asesorías', color: '#7A4E8C', soloDocumentos: true, apartados: lista(['Legal', 'Financiera', 'Comercial', 'Administrativa']) }
   };
 
   var NIVELES_PROPIOS = 3; // niveles de apartados que crea el usuario (sin contar Ingresos/Gastos)
@@ -116,8 +116,8 @@
   }
   /** Últimos 4 dígitos de un número (de cuenta): «•••• 1234». */
   function oculto(numero) { var d = String(numero || '').replace(/\s+/g, ''); return d ? '•••• ' + d.slice(-4) : ''; }
-  /** Nombre que se enseña de un bloque: el de una cuenta lleva sus 4 últimos dígitos. */
-  function etiqueta(n) { return n.datos && n.datos.numero ? n.nombre + ' · ' + oculto(n.datos.numero) : n.nombre; }
+  /** Nombre que se enseña de un bloque: el de una cuenta lleva su número. */
+  function etiqueta(n) { return n.datos && n.datos.numero ? n.nombre + ' · ' + n.datos.numero : n.nombre; }
 
   /**
    * Árbol de apartados de una opción. Cada nodo:
@@ -154,7 +154,7 @@
       if (op.lados) return op.lados.map(function (l) { return copiaFija(l, false, fijos); });
       return fijos;
     }
-    return convertir(guardado, 1, NIVELES_PROPIOS, !!op.ladosPrimerNivel, op.camposBloque);
+    return convertir(guardado, 1, op.niveles || NIVELES_PROPIOS, !!op.ladosPrimerNivel, op.camposBloque);
   }
   function copiaFija(n, colgable, hijos) { return { id: n.id, nombre: n.nombre, etiqueta: n.nombre, fijo: true, colgable: colgable, propio: false, admiteHijos: false, hijos: hijos || [] }; }
 
