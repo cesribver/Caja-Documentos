@@ -143,6 +143,29 @@ test('API: cuentas con tarjetas, empresas, billeteras, proyectos y borrar con co
     await post(base, { opcion: 'inversiones', nombre: 'Fondo A', tipo: 'capital' });
     assert.deepStrictEqual((await org()).proyectos[0].arboles.inversiones[0].hijos.map((h) => h.nombre), ['Inversión', 'Beneficio']);
 
+    // ---- Formularios por opción: Deudas con una casilla propia; las demás, el general ----
+    const generalAntes = (await org()).campos.map((c) => c.clave);
+    const acreedor = await (await post('/api/campos', { etiqueta: 'Acreedor', tipo: 'texto', opcion: 'deudas' })).json();
+    let o = await org();
+    assert.deepStrictEqual(o.campos.map((c) => c.clave), generalAntes, 'el general no cambia');
+    assert.deepStrictEqual(o.camposPorOpcion.deudas.map((c) => c.clave), [...generalAntes, acreedor.clave]);
+    await anadir({ nombre: 'prestamo.pdf', tipo: 'otro', fecha: '2026-04-01', mime: 'application/pdf', ruta: { opcion: 'deudas', partes: ['financieras'] }, campos: { acreedor: 'Banco Pichincha', importe: '500' } });
+    await anadir({ nombre: 'dentista.pdf', tipo: 'otro', fecha: '2026-04-02', mime: 'application/pdf', ruta: { opcion: 'salud', partes: ['dental'] }, campos: { acreedor: 'No', importe: '60' } });
+    const lista = await docs();
+    assert.strictEqual(lista.find((d) => d.nombre === 'prestamo.pdf').campos.acreedor, 'Banco Pichincha');
+    assert.strictEqual(lista.find((d) => d.nombre === 'dentista.pdf').campos.acreedor, undefined, 'Salud usa el general');
+    // quitar una casilla en el de Deudas no toca el general
+    assert.strictEqual((await post('/api/campos/' + generalAntes[0] + '/borrar', { opcion: 'deudas' })).status, 200);
+    o = await org();
+    assert.ok(!o.camposPorOpcion.deudas.some((c) => c.clave === generalAntes[0]));
+    assert.ok(o.campos.some((c) => c.clave === generalAntes[0]));
+    // una opción de documentación parte del formulario corto
+    await post('/api/campos', { etiqueta: 'Notario', tipo: 'texto', opcion: 'asesorias' });
+    assert.deepStrictEqual((await org()).camposPorOpcion.asesorias.map((c) => c.clave), ['titulo', 'caduca', 'notas', 'notario']);
+    // volver al general
+    assert.strictEqual((await post('/api/campos/general', { opcion: 'deudas' })).status, 200);
+    assert.strictEqual((await org()).camposPorOpcion.deudas, undefined);
+
     // si deja de ser Documentación… en una empresa no puede: sigue siendo Documentación
     assert.strictEqual((await post('/api/documento/' + escritura.id + '/tipo', { tipo: 'ticket' })).status, 200);
     escritura = (await docs()).find((d) => d.id === escritura.id);

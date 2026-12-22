@@ -80,9 +80,37 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     await subir('dentista');
     assert.strictEqual(await pc.textContent('#excel-error'), '', 'sin avisos de error');
 
+    // 5b) Casillas y listas: un formulario propio para Deudas, con una casilla más
+    await pc.click('#boton-organizar');
+    await pc.waitForSelector('#dialogo-organizar[open]');
+    await pc.selectOption('#campos-de', 'deudas');
+    assert.match(await pc.textContent('#campos-de-nota'), /Usa el formulario general/);
+    await pc.click('#anadir-campo');
+    await pc.fill('#campo-nombre', 'Acreedor');
+    await pc.click('#campo-guardar');
+    await pc.waitForSelector('#dialogo-campo', { state: 'hidden' });
+    await pc.waitForFunction(() => document.getElementById('org-campos').textContent.includes('Acreedor'));
+    assert.match(await pc.textContent('#campos-de-nota'), /propio formulario/);
+    // el general no cambia
+    await pc.selectOption('#campos-de', '');
+    assert.ok(!(await pc.textContent('#org-campos')).includes('Acreedor'));
+    await pc.click('#cerrar-organizar');
+    // en Deudas sale la casilla; en Salud, no
+    await pc.click('.area-personal .chip:text-is("Deudas")');
+    await pc.click('#panel-bloques .bloque-tarjeta:has(.bloque-nombre:text-is("Financieras"))');
+    await subir('prestamo', async () => {
+      await pc.fill('#ac-acreedor', 'Banco Pichincha');
+    });
+    await pc.click('.area-personal .chip:text-is("Salud")');
+    await pc.click('#panel-bloques .bloque-tarjeta:has(.bloque-nombre:text-is("Médico"))');
+    await subir('receta-otra', async () => {
+      assert.strictEqual(await pc.$('#ac-acreedor'), null, 'Salud usa el formulario general');
+    });
+
     // 6) Organización financiera cuentas bancarias: una cuenta (con su número entero) con una tarjeta de pago
     await pc.click('.area-empresarial .chip:text-is("Organización financiera cuentas bancarias")');
-    await pc.waitForFunction(() => document.getElementById('panel-titulo').textContent === 'Organización financiera cuentas bancarias');
+    // dentro, el título dice solo «Cuentas bancarias»
+    await pc.waitForFunction(() => document.getElementById('panel-titulo').textContent === 'Cuentas bancarias');
     await pc.click('#panel-bloques .bloque-mas');
     await pc.waitForSelector('#dialogo-apartado[open]');
     assert.strictEqual(await pc.textContent('#apartado-titulo'), 'Nueva cuenta');
