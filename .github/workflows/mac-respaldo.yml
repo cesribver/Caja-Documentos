@@ -6,6 +6,48 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Sin necesitar un Mac: GitHub se queda a menudo sin Macs libres. DocuBox es todo JavaScript,
+  # así que se empaqueta en Linux y se le pone la misma firma ad-hoc (sin certificado).
+  # Sale como .zip con DocuBox.app dentro (el .dmg solo se puede crear en un Mac).
+  sin-mac:
+    runs-on: ubuntu-latest
+    env:
+      RCODESIGN: apple-codesign-0.29.0-x86_64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Empaquetar para Mac (Apple e Intel)
+        run: npx electron-builder --publish never --mac dir --x64 --arm64
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: Herramienta de firma
+        run: |
+          base="https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0"
+          curl -fsSLO "$base/$RCODESIGN.tar.gz"
+          curl -fsSLO "$base/$RCODESIGN.tar.gz.sha256"
+          echo "$(cut -d' ' -f1 "$RCODESIGN.tar.gz.sha256")  $RCODESIGN.tar.gz" | sha256sum -c
+          tar xzf "$RCODESIGN.tar.gz"
+      - name: Firmar (ad-hoc) y comprimir
+        run: |
+          ls dist
+          firmar() {
+            app="dist/$1/DocuBox.app"; tipo="$2"
+            "./$RCODESIGN/rcodesign" sign "$app"
+            test -f "$app/Contents/_CodeSignature/CodeResources"
+            file "$app/Contents/MacOS/DocuBox" | grep "$3"
+            "./$RCODESIGN/rcodesign" print-signature-info "$app/Contents/MacOS/DocuBox" | grep -i -m3 -E "identifier|adhoc"
+            (cd "dist/$1" && zip -qry "../DocuBox-Mac-$tipo.zip" DocuBox.app)
+          }
+          firmar mac-arm64 arm64 arm64
+          firmar mac x64 x86_64
+          ls -l dist/*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DocuBox-Mac
+          path: dist/DocuBox-Mac-*.zip
+          if-no-files-found: error
+
   mac:
     strategy:
       fail-fast: false
