@@ -250,7 +250,8 @@
   function selectorRuta(cont, cfg) {
     var sel = { opcion: cfg.ruta ? cfg.ruta.opcion : '', partes: cfg.ruta ? cfg.ruta.partes.slice() : [] };
     // cfg.tipo(): si es Documentación, solo se eligen las «Documentación»; si no, todo menos ellas
-    function tipo() { return cfg.tipo ? cfg.tipo() : null; }
+    // (en Presupuestos mensuales el tipo no se pregunta: se puede ir a cualquier sitio)
+    function tipo() { return cfg.tipo && !CAT.sinFormulario(sel.opcion) ? cfg.tipo() : null; }
     function arbolSel() { return CAT.arbolPara(sel.opcion, proyectoPorId(cfg.proyectoId()), tipo()); }
     function nodosDe(nivel) {
       var nodos = arbolSel();
@@ -277,7 +278,12 @@
           so.appendChild(g);
         });
         so.value = sel.opcion;
-        so.addEventListener('change', function () { sel.opcion = so.value; sel.partes = []; pintar(); avisar(); });
+        so.addEventListener('change', function () {
+          sel.opcion = so.value; sel.partes = [];
+          // al salir de Presupuestos mensuales, un tipo que valga en el sitio nuevo
+          if (sel.opcion && cfg.ponerTipo && !CAT.admiteTipo(sel.opcion, cfg.tipo())) cfg.ponerTipo(CAT.soloDocumentos(sel.opcion) ? CAT.TIPO_DOC : 'otro');
+          pintar(); avisar();
+        });
         cont.appendChild(so);
       }
       if (!sel.opcion) return;
@@ -994,7 +1000,8 @@
     $('d-proyecto').value = principalId();
     $('d-proyecto').parentNode.hidden = true;
     $('d-tipo').value = TIPOS[d.tipo] ? d.tipo : 'otro';
-    datosRuta = selectorRuta($('d-ruta'), { proyectoId: function () { return $('d-proyecto').value; }, tipo: function () { return $('d-tipo').value; }, ruta: d.ruta || null, modo: 'colgar', conOpcion: true, alCambiar: function () { datosCambiaRuta(); } });
+    datosRuta = selectorRuta($('d-ruta'), { proyectoId: function () { return $('d-proyecto').value; }, tipo: function () { return $('d-tipo').value; }, ruta: d.ruta || null, modo: 'colgar', conOpcion: true, alCambiar: function () { datosCambiaRuta(); },
+      ponerTipo: function (t) { $('d-tipo').value = t; datosTipoAntes = t; } });
     $('d-fecha').value = d.fecha || '';
     var faltan = faltanDe(d);
     datosValores = Object.assign({}, c);
@@ -1020,7 +1027,10 @@
     var lista = datosLista = camposDe($('d-tipo').value, r && r.opcion);
     construirCampos('d-campos', 'c-', 'datos-error', lista);
     ponerValores(lista, 'c-', datosValores, faltan);
-    var esDoc = $('d-tipo').value === CAT.TIPO_DOC;
+    var esDoc = $('d-tipo').value === CAT.TIPO_DOC, sin = CAT.sinFormulario(r && r.opcion);
+    $('d-tipo').parentNode.hidden = sin;
+    $('d-nombre').parentNode.hidden = sin; // el nombre ya es su única casilla
+    if (sin && !$('c-titulo').value) $('c-titulo').value = $('d-nombre').value || (docAbierto && docAbierto.nombre) || '';
     $('dialogo-datos').querySelector('.adjuntos h3').textContent = esDoc ? '📎 Más archivos de este documento' : '📎 Otros documentos de este gasto';
   }
   $('d-tipo').addEventListener('change', function () {
@@ -1395,6 +1405,11 @@
     var lista = estado.listaAnadir = camposDe(estado.tipoAnadir, r && r.opcion);
     construirCampos('anadir-campos', 'ac-', 'anadir-error', lista);
     ponerValores(lista, 'ac-', valores || {});
+    // Presupuestos mensuales: solo el archivo, con su nombre ya puesto
+    var sin = CAT.sinFormulario(r && r.opcion);
+    $('anadir-zona-tipos').hidden = sin;
+    $('anadir-campos').previousElementSibling.hidden = sin;
+    if (sin && !$('ac-titulo').value && estado.archivos.length === 1) $('ac-titulo').value = estado.archivos[0].name.replace(/\.[^.]+$/, '');
     estado.camposAnadir = true;
   }
 
@@ -1413,6 +1428,10 @@
     });
     zona.hidden = zona.previousElementSibling.hidden = true;
     anadirRuta = selectorRuta($('anadir-ruta'), { proyectoId: function () { return estado.proyectoAnadir; }, tipo: function () { return estado.tipoAnadir; }, ruta: estado.rutaAnadir || null, modo: 'colgar', conOpcion: true,
+      ponerTipo: function (t) {
+        estado.tipoAnadir = t;
+        document.querySelectorAll('#anadir-tipos .tipo-boton').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tipo === t)); });
+      },
       alCambiar: function (r) {
         estado.rutaAnadir = r;
         // cada opción puede tener su formulario: se cambia sin perder lo escrito
@@ -1620,6 +1639,7 @@
       var h = document.createElement('h3'); h.textContent = a.nombre; caja.appendChild(h);
       var chips = document.createElement('div'); chips.className = 'chips';
       a.opciones.forEach(function (id) {
+        if (CAT.sinFormulario(id)) return; // no tiene casillas que cambiar
         var b = document.createElement('button'), elegida = id === estado.formularioDe;
         b.type = 'button'; b.className = 'chip' + (elegida ? ' elegida' : ''); b.dataset.opcion = id;
         b.setAttribute('aria-pressed', String(elegida));
@@ -1650,7 +1670,7 @@
       var h = document.createElement('h3'); h.textContent = a.nombre; cont.appendChild(h);
       var grupo = document.createElement('div'); grupo.className = 'copiar-grupo'; cont.appendChild(grupo);
       a.opciones.forEach(function (id) {
-        if (id === estado.formularioDe) return;
+        if (id === estado.formularioDe || CAT.sinFormulario(id)) return;
         var l = document.createElement('label'); l.className = 'marca';
         var i = document.createElement('input'); i.type = 'checkbox'; i.value = id;
         l.appendChild(i); l.appendChild(document.createTextNode(' ' + CAT.OPCIONES[id].nombre));
@@ -1800,7 +1820,7 @@
   $('boton-organizar').addEventListener('click', function () {
     $('organizar-error').textContent = '';
     // se abre en el apartado que se está viendo
-    if (estado.sel && CAT.OPCIONES[estado.sel.opcion]) estado.formularioDe = estado.sel.opcion;
+    if (estado.sel && CAT.OPCIONES[estado.sel.opcion] && !CAT.sinFormulario(estado.sel.opcion)) estado.formularioDe = estado.sel.opcion;
     pintarOrganizar();
     $('dialogo-organizar').showModal();
     $('dialogo-organizar').scrollTop = 0;

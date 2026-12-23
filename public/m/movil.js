@@ -368,6 +368,7 @@
     }, Promise.resolve()).then(pintarExtra).catch(function (e) { $('error-revisar').textContent = e.message; });
   }
 
+  var sinAntes = false;
   function pintarTipos() {
     var zona = $('proyectos'); zona.textContent = '';
     org.proyectos.forEach(function (p) {
@@ -382,6 +383,14 @@
     pintarRuta();
     // si la opción elegida tiene otro formulario, se cambia (lo escrito se conserva)
     if (camposPintados && campos() !== camposPintados) pintarCampos();
+    // Presupuestos mensuales: solo se sube el archivo (y, si quieres, su nombre)
+    var sin = !!actual.ruta && CAT.sinFormulario(actual.ruta.opcion);
+    $('zona-tipo').hidden = sin;
+    $('campos').querySelector('summary').hidden = sin;
+    $('nota-campos').hidden = sin;
+    if (sin) $('campos').open = true;
+    else if (sinAntes) $('campos').open = false;
+    sinAntes = sin;
     var cont = $('tipos'); cont.textContent = '';
     Object.keys(F.TIPOS).forEach(function (t) {
       var b = document.createElement('button');
@@ -395,7 +404,7 @@
     });
     var faltaProyecto = false;
     var faltaApartado = actual.ruta && (!CAT.rutaValida(proyectoActual(), actual.ruta) || (actual.tipo && !CAT.admiteTipo(actual.ruta.opcion, actual.tipo)));
-    var listo = !faltaProyecto && !faltaApartado && (actual.tipo || modo === 'ia');
+    var listo = !faltaProyecto && !faltaApartado && (actual.tipo || sin || modo === 'ia');
     $('guardar').disabled = !listo;
     $('guardar').textContent = listo ? 'Guardar' : faltaProyecto ? 'Elige el proyecto para guardar' : faltaApartado ? 'Elige el apartado para guardar' : 'Elige qué es para guardar';
   }
@@ -609,8 +618,9 @@
     try {
       var fecha = /^\d{4}-\d{2}-\d{2}$/.test($('fecha').value) ? $('fecha').value : hoy();
       var campos = leerCampos();
-      var tipo = actual.tipo || 'otro';
-      var etiqueta = (campos && (campos.titulo || campos.proveedor || campos.concepto)) || (actual.tipo ? F.TIPOS[actual.tipo] : 'Documento');
+      var sinForm = !!rutaGuardar() && CAT.sinFormulario(rutaGuardar().opcion);
+      var tipo = sinForm ? CAT.TIPO_DOC : actual.tipo || 'otro';
+      var etiqueta = (campos && (campos.titulo || campos.proveedor || campos.concepto)) || (sinForm ? 'Presupuesto ' + CAT.nombres(proyectoActual(), rutaGuardar()).pop() : actual.tipo ? F.TIPOS[actual.tipo] : 'Documento');
       etiqueta += ' ' + fecha.split('-').reverse().join('/');
       var etiquetaBase = etiqueta;
       var contenido = actual.pdf ? actual.pdf.bytes : fotosAPdf(actual.paginas);

@@ -18,10 +18,14 @@ test('catálogo: áreas, opciones y apartados como en el plan', () => {
   assert.strictEqual(C.rutaValida({}, { opcion: 'salud', partes: [] }), null, 'hace falta el apartado');
   assert.strictEqual(C.rutaValida({}, { opcion: 'donativos', partes: ['donativos-ofrecidos'] }), null, 'falta el apartado dentro del lado');
   // Documentación: solo en sus opciones (Documentación importante, Organización empresarial, Proyectos)
-  assert.deepStrictEqual(C.opcionesPara('documentacion'), ['doc-personal', 'org-empresarial', 'doc-empresarial', 'proyectos', 'asesorias']);
+  assert.deepStrictEqual(C.opcionesPara('documentacion').sort(), ['doc-personal', 'presupuestos', 'org-empresarial', 'doc-empresarial', 'proyectos', 'asesorias'].sort());
   assert.deepStrictEqual(C.OPCIONES.asesorias.apartados.map((a) => a.nombre), ['Legal', 'Financiera', 'Comercial', 'Administrativa']);
   assert.ok(C.rutaValida({}, { opcion: 'asesorias', partes: ['legal'] }));
   assert.ok(!C.opcionesPara('ticket').includes('proyectos'));
+  // Presupuestos mensuales: solo se sube el archivo, sea cual sea el tipo; siempre es Documentación
+  assert.deepStrictEqual(Object.keys(C.OPCIONES).filter(C.sinFormulario), require('../public/shared/campos.js').SIN_FORMULARIO);
+  assert.ok(C.admiteTipo('presupuestos', 'ticket'));
+  assert.strictEqual(C.encajar({}, { opcion: 'presupuestos', partes: ['gasolina'] }, 'ticket').tipo, 'documentacion');
   assert.strictEqual(C.encajar({}, { opcion: 'proyectos', partes: ['x'] }, 'ticket').tipo, 'documentacion');
   assert.strictEqual(C.encajar({}, { opcion: 'salud', partes: ['medico'] }, 'documentacion').tipo, 'otro');
 
@@ -174,7 +178,8 @@ test('API: cuentas con tarjetas, empresas, billeteras, proyectos y borrar con co
     assert.ok(o.camposPorOpcion.deudas.some((c) => c.clave === acreedor.clave));
     assert.ok(o.camposPorOpcion.donativos.some((c) => c.clave === acreedor.clave));
     // con casillas propias en todos los apartados, el QR del móvil sigue cabiendo
-    assert.strictEqual((await post('/api/campos/copiar', { opcion: 'deudas', a: Object.keys(C.OPCIONES).filter((x) => x !== 'deudas') })).status, 200);
+    assert.strictEqual((await post('/api/campos/copiar', { opcion: 'deudas', a: Object.keys(C.OPCIONES).filter((x) => x !== 'deudas' && !C.sinFormulario(x)) })).status, 200);
+    assert.strictEqual((await post('/api/campos/copiar', { opcion: 'deudas', a: ['presupuestos'] })).status, 400, 'Presupuestos no tiene casillas');
     assert.strictEqual((await (await post('/api/emparejar')).json()).aviso, '');
 
     // si deja de ser Documentación… en una empresa no puede: sigue siendo Documentación

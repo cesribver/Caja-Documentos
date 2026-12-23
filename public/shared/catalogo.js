@@ -63,7 +63,8 @@
         ]
       })
     },
-    'presupuestos': { nombre: 'Presupuestos mensuales', color: '#B5832A', apartados: lista(['Servicios públicos', 'Servicios administrativos', 'Ocio', 'Gasolina', 'Mascotas', 'Teléfonos móviles', 'Internet', 'Salud', 'Educación', 'Efectivo']) },
+    // solo se sube el presupuesto a su apartado: sin formulario (nombre y fecha) y sin preguntar qué es
+    'presupuestos': { nombre: 'Presupuestos mensuales', color: '#B5832A', soloDocumentos: true, sinFormulario: true, apartados: lista(['Servicios públicos', 'Servicios administrativos', 'Ocio', 'Gasolina', 'Mascotas', 'Teléfonos móviles', 'Internet', 'Salud', 'Educación', 'Efectivo']) },
     'org-financiera': {
       nombre: 'Organización financiera cuentas bancarias', titulo: 'Cuentas bancarias', color: '#5E8A1A', libre: true, bloque: 'cuenta', tarjetas: true,
       ladosPrimerNivel: lista(['Ingresos', 'Gastos']),
@@ -103,7 +104,9 @@
   var TIPO_DOC = 'documentacion';
   function soloDocumentos(opcion) { return !!(OPCIONES[opcion] && OPCIONES[opcion].soloDocumentos); }
   /** ¿Puede ir un documento de este tipo en esta opción? (Documentación ⇔ opciones de documentación) */
-  function admiteTipo(opcion, tipo) { return soloDocumentos(opcion) === (tipo === TIPO_DOC); }
+  function admiteTipo(opcion, tipo) { return sinFormulario(opcion) || soloDocumentos(opcion) === (tipo === TIPO_DOC); }
+  /** Opciones donde solo se sube el archivo (Presupuestos mensuales): ni formulario ni «¿Qué es?». */
+  function sinFormulario(opcion) { return !!(OPCIONES[opcion] && OPCIONES[opcion].sinFormulario); }
 
   /** ¿Se pueden crear apartados propios en esta opción (en ella o dentro de un apartado fijo abierto)? */
   function admitePropios(opcion) {
@@ -232,5 +235,5 @@
     return true;
   }
 
-  return { AREAS: AREAS, OPCIONES: OPCIONES, TIPO_DOC: TIPO_DOC, soloDocumentos: soloDocumentos, admiteTipo: admiteTipo, opcionesPara: opcionesPara, arbolPara: arbolPara, encajar: encajar, camposDeBloque: camposDeBloque, bloqueDe: bloqueDe, oculto: oculto, etiqueta: etiqueta, NIVELES_PROPIOS: NIVELES_PROPIOS, areaDe: areaDe, admitePropios: admitePropios, nombreTipo: nombreTipo, arbol: arbol, camino: camino, rutaValida: rutaValida, nombres: nombres, dentroDe: dentroDe };
+  return { AREAS: AREAS, OPCIONES: OPCIONES, TIPO_DOC: TIPO_DOC, soloDocumentos: soloDocumentos, sinFormulario: sinFormulario, admiteTipo: admiteTipo, opcionesPara: opcionesPara, arbolPara: arbolPara, encajar: encajar, camposDeBloque: camposDeBloque, bloqueDe: bloqueDe, oculto: oculto, etiqueta: etiqueta, NIVELES_PROPIOS: NIVELES_PROPIOS, areaDe: areaDe, admitePropios: admitePropios, nombreTipo: nombreTipo, arbol: arbol, camino: camino, rutaValida: rutaValida, nombres: nombres, dentroDe: dentroDe };
 });

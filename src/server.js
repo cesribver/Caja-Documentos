@@ -1292,7 +1292,7 @@ async function crearServidores(opciones) {
     const formulario = (opcion, crear) => {
       const o = organizacion();
       if (!opcion) return { lista: o.campos, poner: (l) => { o.campos = l; } };
-      if (!Catalogo.OPCIONES[opcion]) return null;
+      if (!Catalogo.OPCIONES[opcion] || Catalogo.sinFormulario(opcion)) return null;
       o.camposPorOpcion = o.camposPorOpcion || {};
       if (!o.camposPorOpcion[opcion]) {
         if (!crear) return { lista: Campos.deOpcion(o, opcion, Catalogo.soloDocumentos(opcion) ? Catalogo.TIPO_DOC : null), poner: () => {} };
@@ -1306,7 +1306,7 @@ async function crearServidores(opciones) {
       const { opcion, a } = await leerJSON(req);
       const f = opcion && formulario(opcion, false);
       const destinos = Array.isArray(a) ? a.filter((x) => x !== opcion) : [];
-      if (!f || !destinos.length || !destinos.every((x) => Object.hasOwn(Catalogo.OPCIONES, x))) return responder(res, 400, { error: 'Elige a qué apartados copiarlas' });
+      if (!f || !destinos.length || !destinos.every((x) => Object.hasOwn(Catalogo.OPCIONES, x) && !Catalogo.sinFormulario(x))) return responder(res, 400, { error: 'Elige a qué apartados copiarlas' });
       const o = organizacion();
       for (const d of destinos) o.camposPorOpcion[d] = JSON.parse(JSON.stringify(f.lista));
       vault.guardar(); cacheDatos.clear(); marcarCambio();

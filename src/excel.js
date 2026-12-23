@@ -97,7 +97,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
   const esDoc = (d) => d.tipo === Catalogo.TIPO_DOC;
   const orden = todos.filter((d) => !esDoc(d)); // gastos
   const documentacion = todos.filter(esDoc);
-  const camposDoc = unir(Campos.CAMPOS_DOC, ...Object.keys(propios).filter((o) => Catalogo.soloDocumentos(o)).map((o) => propios[o]));
+  const camposDoc = unir(Campos.CAMPOS_DOC, ...Object.keys(propios).filter((o) => Catalogo.soloDocumentos(o) && !Catalogo.sinFormulario(o)).map((o) => propios[o]));
   // Ya no hay proyectos: la organización tiene uno solo (el principal) con los apartados
   const p = (org.proyectos && org.proyectos[0]) || { id: undefined, nombre: '', carpeta: '' };
 
@@ -354,7 +354,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
     'Este Excel lo rellena DocuBox automáticamente cada vez que guardas un documento.',
     'Está ordenado como la app: la hoja "Personal" y la hoja "Empresarial", con una franja de color por cada opción y otra por cada apartado (cuenta, inversión…).',
     'Si algún documento aún no tiene opción, sale en la hoja "Sin clasificar".',
-    'La hoja "Documentación" tiene lo que no es un gasto: Documentación importante, Organización empresarial y Proyectos, con su fecha de caducidad (en rojo si ya caducó). No cuenta en los totales.',
+    'La hoja "Documentación" tiene lo que no es un gasto: Documentación importante, Presupuestos mensuales, Organización empresarial, Proyectos y Asesorías, con su fecha de caducidad (en rojo si ya caducó). No cuenta en los totales.',
     'La hoja "Resumen" tiene los totales: por opción, por apartado, el resultado de cada cuenta e inversión, por trimestre y por método de pago.',
     'Si lo cambias a mano, tus cambios se perderán la próxima vez que se actualice.',
     'Los importes salen de los datos que rellenas tú o que lee la app: revísalos antes de usarlos.',

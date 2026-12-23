@@ -109,6 +109,30 @@ test('app del móvil en internet: QR, guardar sin conexión e importar desde Pro
     assert.deepStrictEqual(fin.map((e) => [e.nombre, e.datos.banco]), [['Banco Sol', 'Banco Sol']]);
     assert.deepStrictEqual(docs[0].ruta, { opcion: 'org-financiera', partes: [fin[0].id, 'ingresos'] });
     assert.ok(estado.organizacion.proyectos[0].abiertas.includes('org-financiera'));
+
+    // Presupuestos mensuales: se elige el concepto y se guarda; ni «¿Qué es?» ni formulario (solo el nombre)
+    await movil.setInputFiles('#entrada-camara', { name: 'foto.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(foto) });
+    await movil.waitForSelector('#vista-revisar:not([hidden])');
+    await movil.click('#ruta-areas .chip:has-text("Presupuestos mensuales")');
+    await movil.selectOption('#ruta-apartados select', 'gasolina');
+    assert.ok(!(await movil.isVisible('#tipos')));
+    assert.deepStrictEqual(await movil.$$eval('#lista-campos input, #lista-campos select, #lista-campos textarea', (x) => x.map((e) => e.id)), ['c-titulo']);
+    await movil.click('#guardar');
+    await movil.waitForSelector('#vista-inicio:not([hidden])');
+    const pdf2 = await movil.evaluate((primero) => new Promise((ok, mal) => {
+      const p = indexedDB.open('caja-documentos', 1);
+      p.onsuccess = () => {
+        const r = p.result.transaction('envios').objectStore('envios').getAll();
+        r.onsuccess = () => { const e = r.result.find((x) => x.proton.nombre !== primero); ok({ nombre: e.proton.nombre, bytes: Array.from(e.proton.pdf) }); };
+      };
+      p.onerror = () => mal(p.error);
+    }), pdf.nombre);
+    fs.writeFileSync(path.join(proton, 'DocuBox', pdf2.nombre), Buffer.from(pdf2.bytes));
+    assert.strictEqual((await (await post('/api/importar-proton')).json()).importados, 1);
+    const docs2 = (await (await fetch(s.origenPanel + '/api/documentos', { headers: cab })).json()).documentos;
+    const pres = docs2.find((d) => d.ruta && d.ruta.opcion === 'presupuestos');
+    assert.deepStrictEqual([pres.tipo, pres.ruta.partes], ['documentacion', ['gasolina']]);
+    assert.match(pres.nombre, /^Presupuesto Gasolina /);
     assert.deepStrictEqual(errores, []);
   } finally {
     await navegador.close();

@@ -8,7 +8,7 @@ on:
 jobs:
   # Sin necesitar un Mac: GitHub se queda a menudo sin Macs libres. DocuBox es todo JavaScript,
   # así que se empaqueta en Linux y se le pone la misma firma ad-hoc (sin certificado).
-  # Sale como .zip con DocuBox.app dentro (el .dmg solo se puede crear en un Mac).
+  # El .dmg (con la ventana para arrastrar a Applications) se crea con scripts/dmg-linux.py.
   sin-mac:
     runs-on: ubuntu-latest
     env:
@@ -42,9 +42,31 @@ jobs:
           firmar mac-arm64 arm64 arm64
           firmar mac x64 x86_64
           ls -l dist/*.zip
+      - name: Crear los .dmg y comprobar que la app de dentro es idéntica
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xorriso cmake p7zip-full zlib1g-dev >/dev/null
+          pip install -q --break-system-packages ds_store==1.3.4 mac_alias==2.2.4
+          git clone -q https://github.com/fanquake/libdmg-hfsplus /tmp/libdmg
+          git -C /tmp/libdmg checkout -q 1cc791e4173da9cb0b0cc16c5a1aaa25d5eb5efa
+          cmake -S /tmp/libdmg -B /tmp/libdmg/build -DCMAKE_BUILD_TYPE=Release >/dev/null
+          cmake --build /tmp/libdmg/build --target dmg-bin >/dev/null
+          crear() {
+            python3 scripts/dmg-linux.py "dist/$1/DocuBox.app" "dist/DocuBox-Mac-$2.dmg" /tmp/libdmg/build/dmg/dmg
+            rm -rf /tmp/dentro && 7z x -y -o/tmp/dentro "dist/DocuBox-Mac-$2.dmg" >/dev/null || true
+            (cd "dist/$1/DocuBox.app" && find . -type f -exec sha256sum {} + | sort -k2) > /tmp/a
+            (cd /tmp/dentro/DocuBox.app && find . -type f -exec sha256sum {} + | sort -k2) > /tmp/b
+            cmp /tmp/a /tmp/b && test -x /tmp/dentro/DocuBox.app/Contents/MacOS/DocuBox && echo "$2: $(wc -l < /tmp/a) archivos idénticos"
+          }
+          crear mac-arm64 arm64
+          crear mac x64
       - uses: actions/upload-artifact@v4
         with:
           name: DocuBox-Mac
+          path: dist/DocuBox-Mac-*.dmg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DocuBox-Mac-zip
           path: dist/DocuBox-Mac-*.zip
           if-no-files-found: error
 

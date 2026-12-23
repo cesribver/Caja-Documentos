@@ -37,6 +37,9 @@
     { clave: 'caduca', etiqueta: 'Caduca el', tipo: 'fecha', obligatoria: false },
     { clave: 'notas', etiqueta: 'Notas', tipo: 'textoLargo', obligatoria: false }
   ];
+  // Opciones donde solo se sube el archivo (las «sinFormulario» del catálogo): únicamente su nombre.
+  var SIN_FORMULARIO = ['presupuestos'];
+  var CAMPOS_NOMBRE = [{ clave: 'titulo', etiqueta: 'Nombre', tipo: 'texto', obligatoria: false }];
   /** Las casillas que lleva un documento según su tipo. */
   function para(tipo, campos) { return tipo === 'documentacion' ? CAMPOS_DOC : (campos || CAMPOS); }
   /**
@@ -44,6 +47,7 @@
    * (org.camposPorOpcion[opcion]); si no, el general (o el corto, si es Documentación).
    */
   function deOpcion(org, opcion, tipo) {
+    if (SIN_FORMULARIO.indexOf(opcion) >= 0) return CAMPOS_NOMBRE;
     var propios = org && org.camposPorOpcion && opcion && org.camposPorOpcion[opcion];
     if (propios && propios.length) return propios;
     return para(tipo, org && org.campos);
@@ -140,7 +144,7 @@
   }
 
   return {
-    CAMPOS: CAMPOS, CAMPOS_DOC: CAMPOS_DOC, para: para, deOpcion: deOpcion, TIPOS_CAMPO: TIPOS_CAMPO, camposIniciales: camposIniciales, QUITADAS: QUITADAS, claveNueva: claveNueva, TIPOS_PAGO: TIPOS_PAGO, CATEGORIAS_INICIALES: CATEGORIAS_INICIALES,
+    CAMPOS: CAMPOS, CAMPOS_DOC: CAMPOS_DOC, SIN_FORMULARIO: SIN_FORMULARIO, para: para, deOpcion: deOpcion, TIPOS_CAMPO: TIPOS_CAMPO, camposIniciales: camposIniciales, QUITADAS: QUITADAS, claveNueva: claveNueva, TIPOS_PAGO: TIPOS_PAGO, CATEGORIAS_INICIALES: CATEGORIAS_INICIALES,
     aNumero: aNumero, limpiar: limpiar, vacio: vacio, completar: completar
   };
 });

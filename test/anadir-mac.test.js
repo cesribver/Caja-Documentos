@@ -64,7 +64,7 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     console.log('# tiempos (ms):', t1, t2, t3);
 
     // 4) Cada opción de Personal con apartados fijos, abriéndola y entrando en su primer apartado
-    const opciones = [['Deudas', 'Financieras'], ['Compras personales', 'Ocio'], ['Educación', 'Personal'], ['% Repartición de bienes', 'Hijos'], ['Presupuestos mensuales', 'Gasolina']];
+    const opciones = [['Deudas', 'Financieras'], ['Compras personales', 'Ocio'], ['Educación', 'Personal'], ['% Repartición de bienes', 'Hijos']];
     for (const [opcion, apartado] of opciones) {
       await pc.click('.area-personal .chip:text-is("' + opcion + '")');
       await pc.waitForFunction((o) => document.getElementById('panel-titulo').textContent === o, opcion);
@@ -73,6 +73,23 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
       // y otro más en el mismo apartado, justo después
       await subir('otro-' + apartado.toLowerCase());
     }
+    // 4b) Presupuestos mensuales: solo el archivo, con su nombre puesto; sin «¿Qué son?» ni formulario; no suma
+    await pc.click('.area-personal .chip:text-is("Presupuestos mensuales")');
+    await pc.click('#panel-bloques .bloque-tarjeta:has(.bloque-nombre:text-is("Gasolina"))');
+    await subir('presupuesto-gasolina', async () => {
+      assert.ok(!(await pc.isVisible('#anadir-tipos')));
+      assert.deepStrictEqual(await pc.$$eval('#anadir-campos input, #anadir-campos select, #anadir-campos textarea', (x) => x.map((e) => e.id)), ['ac-titulo']);
+      assert.strictEqual(await pc.inputValue('#ac-titulo'), 'presupuesto-gasolina');
+      // si se cambia a Salud vuelve su formulario, y al volver sigue siendo solo el archivo
+      const opcion = '#anadir-ruta select[aria-label="Opción"]';
+      await pc.selectOption(opcion, 'salud');
+      assert.ok(await pc.isVisible('#anadir-tipos'));
+      assert.ok(await pc.isVisible('#ac-proveedor'));
+      await pc.selectOption(opcion, 'presupuestos');
+      assert.ok(!(await pc.isVisible('#anadir-tipos')));
+      await pc.selectOption('#anadir-ruta select[aria-label="Apartado, nivel 1"]', 'gasolina');
+    });
+    assert.strictEqual(await pc.textContent('#panel-totales'), '1 documento');
     // 5) Volver a Salud por su etiqueta y subir otro en Dental
     await pc.click('.area-personal .chip:text-is("Salud")');
     await pc.waitForFunction(() => document.getElementById('panel-titulo').textContent === 'Salud');
@@ -85,7 +102,7 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     await pc.waitForSelector('#dialogo-organizar[open]');
     // se abre en el apartado que se estaba viendo (Salud); se elige Deudas
     assert.strictEqual(await pc.textContent('#campos-titulo'), 'Casillas de: Salud');
-    assert.strictEqual(await pc.$$eval('#campos-areas .chip', (c) => c.length), 14);
+    assert.strictEqual(await pc.$$eval('#campos-areas .chip', (c) => c.length), 13); // Presupuestos mensuales no tiene casillas
     await pc.click('#campos-areas .chip:text-is("Deudas")');
     assert.strictEqual(await pc.textContent('#campos-titulo'), 'Casillas de: Deudas');
     await pc.click('#anadir-campo');
