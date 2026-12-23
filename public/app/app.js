@@ -1598,7 +1598,7 @@
   Object.keys(TIPOS_CON_EJEMPLO).forEach(function (t) { $('campo-tipo').appendChild(new Option(TIPOS_CON_EJEMPLO[t], t)); });
 
   function descripcionCampo(c) {
-    var d = TIPOS_CAMPO[c.tipo] || c.tipo;
+    var d = c.tipo === 'euros' ? 'Importe en euros' : TIPOS_CAMPO[c.tipo] || c.tipo;
     if (c.tipo === 'lista') {
       var l = todasListas().filter(function (x) { return x.id === c.lista; })[0];
       d = l ? 'Se elige de la lista «' + l.nombre + '»' : 'Lista borrada: pulsa «Cambiar» y elige otra';
@@ -1648,12 +1648,13 @@
     $('copiar-titulo').textContent = 'Copiar las casillas de «' + CAT.OPCIONES[estado.formularioDe].nombre + '»';
     CAT.AREAS.forEach(function (a) {
       var h = document.createElement('h3'); h.textContent = a.nombre; cont.appendChild(h);
+      var grupo = document.createElement('div'); grupo.className = 'copiar-grupo'; cont.appendChild(grupo);
       a.opciones.forEach(function (id) {
         if (id === estado.formularioDe) return;
         var l = document.createElement('label'); l.className = 'marca';
         var i = document.createElement('input'); i.type = 'checkbox'; i.value = id;
         l.appendChild(i); l.appendChild(document.createTextNode(' ' + CAT.OPCIONES[id].nombre));
-        cont.appendChild(l);
+        grupo.appendChild(l);
       });
     });
     $('copiar-error').textContent = '';
@@ -1678,9 +1679,9 @@
       var asa = document.createElement('span'); asa.className = 'asa'; asa.textContent = '⠿'; asa.title = 'Arrastra para cambiar el orden';
       var nombre = document.createElement('span'); nombre.className = 'nombre'; nombre.textContent = c.etiqueta;
       var tipo = document.createElement('span'); tipo.className = 'tipo-campo'; tipo.textContent = descripcionCampo(c);
-      var b = document.createElement('button'); b.type = 'button'; b.className = 'boton pequeno suave'; b.textContent = 'Cambiar';
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'boton pequeno'; b.textContent = 'Cambiar';
       b.addEventListener('click', function () { abrirCampo(c); });
-      var x = document.createElement('button'); x.type = 'button'; x.className = 'boton pequeno suave peligro'; x.textContent = 'Borrar';
+      var x = document.createElement('button'); x.type = 'button'; x.className = 'boton pequeno peligro'; x.textContent = 'Borrar';
       x.addEventListener('click', function () { borrarCampo(c); });
       li.appendChild(asa); li.appendChild(nombre); li.appendChild(tipo); li.appendChild(b); li.appendChild(x);
       li.addEventListener('dragstart', function (ev) { arrastrando = li; li.classList.add('arrastrando'); ev.dataTransfer.effectAllowed = 'move'; try { ev.dataTransfer.setData('text/plain', c.clave); } catch (e) {} });

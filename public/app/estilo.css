@@ -394,3 +394,5 @@ a.boton { text-decoration: none; display: inline-block; }
 #copiar-lista h3 { margin: .8rem 0 .2rem; font-size: 1rem; }
 #copiar-lista .marca { margin: .35rem 0; }
 @media (max-width: 720px) { .campos-areas { grid-template-columns: 1fr; } }
+#copiar-lista .copiar-grupo { display: grid; grid-template-columns: 1fr 1fr; gap: .1rem 1rem; }
+#copiar-lista .marca { display: block; }
