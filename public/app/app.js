@@ -1540,7 +1540,10 @@
       det.open = !!estado.listaAbierta && estado.listaAbierta === l.id;
       det.addEventListener('toggle', function () { if (det.open) estado.listaAbierta = l.id; });
       var sum = document.createElement('summary');
-      sum.textContent = l.nombre + ' (' + l.opciones.length + ')';
+      var sn = document.createElement('strong'); sn.textContent = l.nombre;
+      var sc = document.createElement('span'); sc.className = 'cuantas'; sc.textContent = l.opciones.length === 1 ? '1 opción' : l.opciones.length + ' opciones';
+      var sv = document.createElement('span'); sv.className = 'boton pequeno ver';
+      sum.appendChild(sn); sum.appendChild(sc); sum.appendChild(sv);
       det.appendChild(sum);
       if (propia) {
         var filaNombre = document.createElement('div'); filaNombre.className = 'fila';
@@ -1598,39 +1601,71 @@
     var d = TIPOS_CAMPO[c.tipo] || c.tipo;
     if (c.tipo === 'lista') {
       var l = todasListas().filter(function (x) { return x.id === c.lista; })[0];
-      d = 'Lista: ' + (l ? l.nombre : '(borrada)');
+      d = l ? 'Se elige de la lista «' + l.nombre + '»' : 'Lista borrada: pulsa «Cambiar» y elige otra';
     }
     return d + (c.requerida ? ' · obligatoria' : '');
   }
 
-  // ¿Qué formulario se está editando? '' = el general; si no, el de esa opción
-  estado.formularioDe = '';
+  // El apartado cuyas casillas se están viendo en «Casillas y listas»
+  estado.formularioDe = CAT.AREAS[0].opciones[0];
   function formularioEditado() {
     var o = estado.formularioDe;
-    return o ? camposDe(CAT.soloDocumentos(o) ? CAT.TIPO_DOC : null, o) : campos();
+    return camposDe(CAT.soloDocumentos(o) ? CAT.TIPO_DOC : null, o);
   }
-  function tienePropio(o) { var p = org().camposPorOpcion; return !!(p && p[o] && p[o].length); }
   function pintarSelectorFormulario() {
-    var sel = $('campos-de'), elegido = estado.formularioDe;
-    sel.textContent = '';
-    sel.appendChild(new Option('Todas las opciones (general)', ''));
+    var cont = $('campos-areas'), op = CAT.OPCIONES[estado.formularioDe];
+    cont.textContent = '';
     CAT.AREAS.forEach(function (a) {
-      var g = document.createElement('optgroup'); g.label = a.nombre;
-      a.opciones.forEach(function (id) { g.appendChild(new Option(CAT.OPCIONES[id].nombre + (tienePropio(id) ? ' · propio' : ''), id)); });
-      sel.appendChild(g);
+      var caja = document.createElement('div'); caja.className = 'campos-area area-' + a.id;
+      var h = document.createElement('h3'); h.textContent = a.nombre; caja.appendChild(h);
+      var chips = document.createElement('div'); chips.className = 'chips';
+      a.opciones.forEach(function (id) {
+        var b = document.createElement('button'), elegida = id === estado.formularioDe;
+        b.type = 'button'; b.className = 'chip' + (elegida ? ' elegida' : ''); b.dataset.opcion = id;
+        b.setAttribute('aria-pressed', String(elegida));
+        b.style.setProperty('--c', CAT.OPCIONES[id].color);
+        b.textContent = CAT.OPCIONES[id].nombre;
+        b.addEventListener('click', function () {
+          estado.formularioDe = id; pintarCampos();
+          var nuevo = $('campos-areas').querySelector('[data-opcion="' + id + '"]'); if (nuevo) nuevo.focus({ preventScroll: true });
+        });
+        chips.appendChild(b);
+      });
+      caja.appendChild(chips); cont.appendChild(caja);
     });
-    sel.value = elegido;
-    var nota = $('campos-de-nota');
-    if (!elegido) nota.textContent = 'Lo usan todas las opciones que no tienen formulario propio.';
-    else if (tienePropio(elegido)) nota.textContent = 'Esta opción tiene su propio formulario: lo que cambies aquí solo vale para ella.';
-    else nota.textContent = 'Usa el formulario ' + (CAT.soloDocumentos(elegido) ? 'corto de documentación' : 'general') + '. Si cambias algo aquí, esta opción tendrá el suyo propio.';
-    $('campos-volver').hidden = !(elegido && tienePropio(elegido));
+    $('paso-casillas').style.setProperty('--paso', op.color);
+    $('campos-titulo').textContent = 'Casillas de: ' + op.nombre;
+    $('campos-nombre').textContent = op.nombre;
   }
-  $('campos-de').addEventListener('change', function () { estado.formularioDe = this.value; pintarCampos(); });
-  $('campos-volver').addEventListener('click', function () {
-    var o = estado.formularioDe;
-    if (!confirm('¿Volver al formulario ' + (CAT.soloDocumentos(o) ? 'corto de documentación' : 'general') + ' en «' + CAT.OPCIONES[o].nombre + '»? Su formulario propio se quita (lo ya escrito en los documentos no se borra).')) return;
-    guardarOrg('/api/campos/general', { opcion: o });
+  function borrarCampo(c) {
+    if (!confirm('¿Borrar la casilla «' + c.etiqueta + '» de «' + CAT.OPCIONES[estado.formularioDe].nombre + '»? Lo que ya escribiste en ella no se pierde, pero dejará de verse.')) return;
+    guardarOrg('/api/campos/' + c.clave + '/borrar', { opcion: estado.formularioDe });
+  }
+
+  // ----- Copiar las casillas de un apartado a otros -----
+  $('campos-copiar').addEventListener('click', function () {
+    var cont = $('copiar-lista'); cont.textContent = '';
+    $('copiar-titulo').textContent = 'Copiar las casillas de «' + CAT.OPCIONES[estado.formularioDe].nombre + '»';
+    CAT.AREAS.forEach(function (a) {
+      var h = document.createElement('h3'); h.textContent = a.nombre; cont.appendChild(h);
+      a.opciones.forEach(function (id) {
+        if (id === estado.formularioDe) return;
+        var l = document.createElement('label'); l.className = 'marca';
+        var i = document.createElement('input'); i.type = 'checkbox'; i.value = id;
+        l.appendChild(i); l.appendChild(document.createTextNode(' ' + CAT.OPCIONES[id].nombre));
+        cont.appendChild(l);
+      });
+    });
+    $('copiar-error').textContent = '';
+    $('dialogo-copiar').showModal();
+  });
+  $('copiar-cancelar').addEventListener('click', function () { $('dialogo-copiar').close(); });
+  $('copiar-aceptar').addEventListener('click', function () {
+    var a = Array.prototype.map.call($('copiar-lista').querySelectorAll('input:checked'), function (i) { return i.value; });
+    if (!a.length) { $('copiar-error').textContent = 'Marca al menos un apartado.'; return; }
+    api('/api/campos/copiar', { json: { opcion: estado.formularioDe, a: a } })
+      .then(recargarOrg).then(function () { $('dialogo-copiar').close(); })
+      .catch(function (e) { $('copiar-error').textContent = e.message; });
   });
 
   function pintarCampos() {
@@ -1645,7 +1680,9 @@
       var tipo = document.createElement('span'); tipo.className = 'tipo-campo'; tipo.textContent = descripcionCampo(c);
       var b = document.createElement('button'); b.type = 'button'; b.className = 'boton pequeno suave'; b.textContent = 'Cambiar';
       b.addEventListener('click', function () { abrirCampo(c); });
-      li.appendChild(asa); li.appendChild(nombre); li.appendChild(tipo); li.appendChild(b);
+      var x = document.createElement('button'); x.type = 'button'; x.className = 'boton pequeno suave peligro'; x.textContent = 'Borrar';
+      x.addEventListener('click', function () { borrarCampo(c); });
+      li.appendChild(asa); li.appendChild(nombre); li.appendChild(tipo); li.appendChild(b); li.appendChild(x);
       li.addEventListener('dragstart', function (ev) { arrastrando = li; li.classList.add('arrastrando'); ev.dataTransfer.effectAllowed = 'move'; try { ev.dataTransfer.setData('text/plain', c.clave); } catch (e) {} });
       li.addEventListener('dragend', function () { li.classList.remove('arrastrando'); });
       li.addEventListener('dragover', function (ev) {
@@ -1657,7 +1694,7 @@
       li.addEventListener('drop', function (ev) {
         ev.preventDefault();
         var claves = Array.prototype.map.call(ul.children, function (x) { return x.dataset.clave; });
-        guardarOrg('/api/campos/orden', { claves: claves, opcion: estado.formularioDe || undefined });
+        guardarOrg('/api/campos/orden', { claves: claves, opcion: estado.formularioDe });
       });
       ul.appendChild(li);
     });
@@ -1711,14 +1748,13 @@
   }
   function abrirCampo(c) {
     campoEnEdicion = c || null;
-    $('campo-titulo').textContent = c ? 'Cambiar la casilla «' + c.etiqueta + '»' : 'Añadir una casilla';
+    $('campo-titulo').textContent = c ? 'Cambiar la casilla «' + c.etiqueta + '»' : 'Añadir una casilla en «' + CAT.OPCIONES[estado.formularioDe].nombre + '»';
     $('campo-nombre').value = c ? c.etiqueta : '';
     $('campo-tipo').value = c ? c.tipo : 'texto';
     rellenarListasCampo(c && c.lista);
     $('campo-lista-nueva').value = '';
     $('campo-lista-zona').hidden = $('campo-tipo').value !== 'lista';
     $('campo-requerida').checked = !!(c && c.requerida);
-    $('campo-borrar').hidden = !c;
     $('campo-error').textContent = '';
     $('dialogo-campo').showModal();
     $('campo-nombre').focus();
@@ -1741,19 +1777,11 @@
     var etiqueta = $('campo-nombre').value.trim(), tipo = $('campo-tipo').value, lista = $('campo-lista').value;
     if (!etiqueta) { $('campo-error').textContent = 'Escribe el nombre de la casilla.'; return; }
     if (tipo === 'lista' && !lista) { $('campo-error').textContent = 'Elige de qué lista se elige, o crea una nueva.'; return; }
-    var cuerpo = { etiqueta: etiqueta, tipo: tipo, lista: lista, requerida: $('campo-requerida').checked, opcion: estado.formularioDe || undefined };
+    var cuerpo = { etiqueta: etiqueta, tipo: tipo, lista: lista, requerida: $('campo-requerida').checked, opcion: estado.formularioDe };
     api(campoEnEdicion ? '/api/campos/' + campoEnEdicion.clave : '/api/campos', { json: cuerpo })
       .then(recargarOrg).then(function () { $('dialogo-campo').close(); })
       .catch(function (e) { $('campo-error').textContent = e.message; });
   });
-  $('campo-borrar').addEventListener('click', function () {
-    if (!campoEnEdicion) return;
-    if (!confirm('¿Quitar la casilla «' + campoEnEdicion.etiqueta + '»? Lo que ya escribiste en ella dejará de verse.')) return;
-    api('/api/campos/' + campoEnEdicion.clave + '/borrar', { json: { opcion: estado.formularioDe || undefined } })
-      .then(recargarOrg).then(function () { $('dialogo-campo').close(); })
-      .catch(function (e) { $('campo-error').textContent = e.message; });
-  });
-
   $('anadir-lista').addEventListener('click', function () {
     var nombre = $('nueva-lista').value.trim();
     if (!nombre) { $('organizar-error').textContent = 'Escribe el nombre de la lista.'; return; }
@@ -1770,8 +1798,11 @@
   });
   $('boton-organizar').addEventListener('click', function () {
     $('organizar-error').textContent = '';
+    // se abre en el apartado que se está viendo
+    if (estado.sel && CAT.OPCIONES[estado.sel.opcion]) estado.formularioDe = estado.sel.opcion;
     pintarOrganizar();
     $('dialogo-organizar').showModal();
+    $('dialogo-organizar').scrollTop = 0;
   });
   $('cerrar-organizar').addEventListener('click', function () { $('dialogo-organizar').close(); });
 

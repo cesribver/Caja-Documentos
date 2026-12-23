@@ -1286,8 +1286,9 @@ async function crearServidores(opciones) {
       return responder(res, 200, { ok: true });
     }
     // ----- Casillas del formulario (las mismas en el ordenador y en el móvil) -----
-    // Sin «opcion»: el formulario general. Con «opcion»: el de esa opción; la primera vez que se
-    // cambia algo se crea copiando el general (o el corto, en las opciones de documentación).
+    // Cada opción tiene sus propias casillas («opcion»). Hasta que se cambia algo en ella usa las de
+    // partida (o.campos, o las cortas en las opciones de documentación); al cambiar, se copian.
+    // Sin «opcion» se cambian las de partida (también las usa lo que está sin clasificar).
     const formulario = (opcion, crear) => {
       const o = organizacion();
       if (!opcion) return { lista: o.campos, poner: (l) => { o.campos = l; } };
@@ -1300,11 +1301,14 @@ async function crearServidores(opciones) {
       }
       return { lista: o.camposPorOpcion[opcion], poner: (l) => { o.camposPorOpcion[opcion] = l; } };
     };
-    if (req.method === 'POST' && ruta === '/api/campos/general') {
-      const { opcion } = await leerJSON(req);
+    // Copiar las casillas de una opción a otras (sustituye las que tuvieran)
+    if (req.method === 'POST' && ruta === '/api/campos/copiar') {
+      const { opcion, a } = await leerJSON(req);
+      const f = opcion && formulario(opcion, false);
+      const destinos = Array.isArray(a) ? a.filter((x) => x !== opcion) : [];
+      if (!f || !destinos.length || !destinos.every((x) => Object.hasOwn(Catalogo.OPCIONES, x))) return responder(res, 400, { error: 'Elige a qué apartados copiarlas' });
       const o = organizacion();
-      if (!Catalogo.OPCIONES[opcion]) return responder(res, 400, { error: 'Elige una opción' });
-      if (o.camposPorOpcion) delete o.camposPorOpcion[opcion];
+      for (const d of destinos) o.camposPorOpcion[d] = JSON.parse(JSON.stringify(f.lista));
       vault.guardar(); cacheDatos.clear(); marcarCambio();
       return responder(res, 200, { ok: true });
     }

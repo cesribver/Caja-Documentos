@@ -162,9 +162,20 @@ test('API: cuentas con tarjetas, empresas, billeteras, proyectos y borrar con co
     // una opción de documentación parte del formulario corto
     await post('/api/campos', { etiqueta: 'Notario', tipo: 'texto', opcion: 'asesorias' });
     assert.deepStrictEqual((await org()).camposPorOpcion.asesorias.map((c) => c.clave), ['titulo', 'caduca', 'notas', 'x-notario']);
-    // volver al general
-    assert.strictEqual((await post('/api/campos/general', { opcion: 'deudas' })).status, 200);
-    assert.strictEqual((await org()).camposPorOpcion.deudas, undefined);
+    // copiar las casillas de Deudas a Salud y Donativos: iguales, pero independientes
+    assert.strictEqual((await post('/api/campos/copiar', { opcion: 'deudas', a: [] })).status, 400);
+    assert.strictEqual((await post('/api/campos/copiar', { opcion: 'deudas', a: ['no-existe'] })).status, 400);
+    assert.strictEqual((await post('/api/campos/copiar', { opcion: 'deudas', a: ['salud', 'donativos'] })).status, 200);
+    o = await org();
+    assert.deepStrictEqual(o.camposPorOpcion.salud, o.camposPorOpcion.deudas);
+    assert.strictEqual((await post('/api/campos/' + acreedor.clave + '/borrar', { opcion: 'salud' })).status, 200);
+    o = await org();
+    assert.ok(!o.camposPorOpcion.salud.some((c) => c.clave === acreedor.clave));
+    assert.ok(o.camposPorOpcion.deudas.some((c) => c.clave === acreedor.clave));
+    assert.ok(o.camposPorOpcion.donativos.some((c) => c.clave === acreedor.clave));
+    // con casillas propias en todos los apartados, el QR del móvil sigue cabiendo
+    assert.strictEqual((await post('/api/campos/copiar', { opcion: 'deudas', a: Object.keys(C.OPCIONES).filter((x) => x !== 'deudas') })).status, 200);
+    assert.strictEqual((await (await post('/api/emparejar')).json()).aviso, '');
 
     // si deja de ser Documentación… en una empresa no puede: sigue siendo Documentación
     assert.strictEqual((await post('/api/documento/' + escritura.id + '/tipo', { tipo: 'ticket' })).status, 200);

@@ -321,19 +321,29 @@
     </div>
     <label class="marca"><input type="checkbox" id="campo-requerida"> Hay que rellenarla para poder guardar un documento</label>
     <p class="error" id="campo-error" role="alert"></p>
-    <div class="fila entre">
-      <button class="boton suave" id="campo-borrar" type="button">Quitar casilla</button>
-      <div class="fila">
-        <button class="boton suave" id="campo-cancelar" type="button">Cancelar</button>
-        <button class="boton principal" id="campo-guardar" type="button">Guardar</button>
-      </div>
+    <div class="fila derecha">
+      <button class="boton suave" id="campo-cancelar" type="button">Cancelar</button>
+      <button class="boton principal" id="campo-guardar" type="button">Guardar</button>
+    </div>
+  </dialog>
+
+  <!-- Ventana: copiar las casillas de un apartado a otros -->
+  <dialog id="dialogo-copiar">
+    <h2 id="copiar-titulo"></h2>
+    <p>Marca a qué apartados quieres copiarlas. Las casillas que tengan ahora se sustituyen por estas.</p>
+    <div id="copiar-lista"></div>
+    <p class="nota">Lo que ya has escrito en los documentos no se borra.</p>
+    <p class="error" id="copiar-error" role="alert"></p>
+    <div class="fila derecha">
+      <button class="boton suave" id="copiar-cancelar" type="button">Cancelar</button>
+      <button class="boton principal" id="copiar-aceptar" type="button">Copiar</button>
     </div>
   </dialog>
 
   <!-- Ventana: proyectos, casillas del formulario y listas de opciones -->
   <dialog id="dialogo-organizar" class="ancho">
     <h2>Casillas y listas</h2>
-    <p class="aviso">Los cambios se guardan solos.</p>
+    <p class="nota">Aquí decides qué datos rellenas cuando subes un documento. Los cambios se guardan solos.</p>
 
     <div hidden>
     <h3>Proyectos o empresas</h3>
@@ -345,25 +355,38 @@
     </div>
     </div>
 
-    <h3>Listas de opciones</h3>
-    <p class="nota">Listas que puedes usar en cualquier casilla: tarjetas, proveedores… Se crean una vez y se reutilizan.</p>
-    <div id="org-listas"></div>
-    <div class="fila nuevo">
-      <input type="text" id="nueva-lista" maxlength="60" placeholder="Nombre de la lista nueva (p. ej. Proveedores)">
-      <button class="boton" type="button" id="anadir-lista">Añadir lista</button>
-    </div>
+    <section class="paso">
+      <h3><span class="num">1</span>Elige un apartado</h3>
+      <div class="paso-cuerpo">
+        <p class="nota">Cada apartado tiene sus propias casillas. Pulsa uno para ver las suyas y cambiarlas.</p>
+        <div class="campos-areas" id="campos-areas"></div>
+      </div>
+    </section>
 
-    <h3>Casillas del formulario</h3>
-    <p class="nota">Son las casillas que rellenas en cada documento. El móvil enseña las mismas. Arrastra ⠿ para cambiar el orden y pulsa «Cambiar» para modificar una casilla.</p>
-    <div class="fila formulario-de">
-      <label class="bloque">Formulario de
-        <select id="campos-de"></select>
-      </label>
-      <button class="boton suave" type="button" id="campos-volver" hidden>Volver al formulario general</button>
-    </div>
-    <p class="nota" id="campos-de-nota"></p>
-    <ul class="casillas" id="org-campos"></ul>
-    <button class="boton" type="button" id="anadir-campo">Añadir casilla</button>
+    <section class="paso" id="paso-casillas">
+      <h3><span class="num">2</span><span id="campos-titulo"></span></h3>
+      <div class="paso-cuerpo">
+        <p class="nota">Esto es lo que rellenas al subir un documento a <strong id="campos-nombre"></strong>. Lo que cambies aquí no afecta a los demás apartados.</p>
+        <ul class="casillas" id="org-campos"></ul>
+        <p class="nota">Arrastra ⠿ para cambiar el orden. «Cambiar» sirve para ponerle otro nombre, elegir qué se escribe en ella o hacerla obligatoria.</p>
+        <div class="fila entre">
+          <button class="boton principal" type="button" id="anadir-campo">+ Añadir casilla</button>
+          <button class="boton" type="button" id="campos-copiar">Copiar estas casillas a otros apartados…</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="paso listas">
+      <h3><span class="num">3</span>Listas para elegir</h3>
+      <div class="paso-cuerpo">
+        <p class="nota">Una lista evita escribir siempre lo mismo: creas las opciones una vez y luego las eliges en un desplegable. Por ejemplo, la casilla «Método de pago» usa la lista «Métodos de pago». Las listas valen para todos los apartados.</p>
+        <div id="org-listas"></div>
+        <div class="fila nuevo">
+          <input type="text" id="nueva-lista" maxlength="60" placeholder="Nombre de la lista nueva (p. ej. Proveedores)">
+          <button class="boton" type="button" id="anadir-lista">+ Crear lista</button>
+        </div>
+      </div>
+    </section>
 
     <p class="error" id="organizar-error" role="alert"></p>
     <div class="fila derecha"><button class="boton principal" id="cerrar-organizar" type="button">Hecho</button></div>

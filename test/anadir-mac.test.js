@@ -83,17 +83,30 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     // 5b) Casillas y listas: un formulario propio para Deudas, con una casilla más
     await pc.click('#boton-organizar');
     await pc.waitForSelector('#dialogo-organizar[open]');
-    await pc.selectOption('#campos-de', 'deudas');
-    assert.match(await pc.textContent('#campos-de-nota'), /Usa el formulario general/);
+    // se abre en el apartado que se estaba viendo (Salud); se elige Deudas
+    assert.strictEqual(await pc.textContent('#campos-titulo'), 'Casillas de: Salud');
+    assert.strictEqual(await pc.$$eval('#campos-areas .chip', (c) => c.length), 14);
+    await pc.click('#campos-areas .chip:text-is("Deudas")');
+    assert.strictEqual(await pc.textContent('#campos-titulo'), 'Casillas de: Deudas');
     await pc.click('#anadir-campo');
     await pc.fill('#campo-nombre', 'Acreedor');
     await pc.click('#campo-guardar');
     await pc.waitForSelector('#dialogo-campo', { state: 'hidden' });
     await pc.waitForFunction(() => document.getElementById('org-campos').textContent.includes('Acreedor'));
-    assert.match(await pc.textContent('#campos-de-nota'), /propio formulario/);
-    // el general no cambia
-    await pc.selectOption('#campos-de', '');
+    // los demás apartados no cambian
+    await pc.click('#campos-areas .chip:text-is("Salud")');
     assert.ok(!(await pc.textContent('#org-campos')).includes('Acreedor'));
+    // copiar las de Deudas a Donativos, y borrar allí una casilla
+    await pc.click('#campos-areas .chip:text-is("Deudas")');
+    await pc.click('#campos-copiar');
+    await pc.check('#copiar-lista input[value="donativos"]');
+    await pc.click('#copiar-aceptar');
+    await pc.waitForSelector('#dialogo-copiar', { state: 'hidden' });
+    await pc.click('#campos-areas .chip:text-is("Donativos")');
+    assert.ok((await pc.textContent('#org-campos')).includes('Acreedor'));
+    pc.once('dialog', (d) => d.accept());
+    await pc.click('#org-campos li:has-text("Acreedor") button:text-is("Borrar")');
+    await pc.waitForFunction(() => !document.getElementById('org-campos').textContent.includes('Acreedor'));
     await pc.click('#cerrar-organizar');
     // en Deudas sale la casilla; en Salud, no
     await pc.click('.area-personal .chip:text-is("Deudas")');
@@ -104,7 +117,7 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     await pc.click('.area-personal .chip:text-is("Salud")');
     await pc.click('#panel-bloques .bloque-tarjeta:has(.bloque-nombre:text-is("Médico"))');
     await subir('receta-otra', async () => {
-      assert.strictEqual(await pc.$('#ac-x-acreedor'), null, 'Salud usa el formulario general');
+      assert.strictEqual(await pc.$('#ac-x-acreedor'), null, 'Salud no tiene la casilla de Deudas');
     });
 
     // 6) Organización financiera cuentas bancarias: una cuenta (con su número entero) con una tarjeta de pago
