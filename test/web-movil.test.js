@@ -114,7 +114,10 @@ test('app del móvil en internet: QR, guardar sin conexión e importar desde Pro
     await movil.setInputFiles('#entrada-camara', { name: 'foto.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(foto) });
     await movil.waitForSelector('#vista-revisar:not([hidden])');
     await movil.click('#ruta-areas .chip:has-text("Presupuestos mensuales")');
-    await movil.selectOption('#ruta-apartados select', 'gasolina');
+    // apartado nuevo creado en el móvil: llega al ordenador con el documento
+    await movil.click('#ruta-apartados .nuevo-ruta');
+    await movil.fill('#ruta-apartados .form-nuevo input', 'Gimnasio');
+    await movil.click('#ruta-apartados .crear');
     assert.ok(!(await movil.isVisible('#tipos')));
     assert.deepStrictEqual(await movil.$$eval('#lista-campos input, #lista-campos select, #lista-campos textarea', (x) => x.map((e) => e.id)), ['c-titulo']);
     await movil.click('#guardar');
@@ -131,8 +134,10 @@ test('app del móvil en internet: QR, guardar sin conexión e importar desde Pro
     assert.strictEqual((await (await post('/api/importar-proton')).json()).importados, 1);
     const docs2 = (await (await fetch(s.origenPanel + '/api/documentos', { headers: cab })).json()).documentos;
     const pres = docs2.find((d) => d.ruta && d.ruta.opcion === 'presupuestos');
-    assert.deepStrictEqual([pres.tipo, pres.ruta.partes], ['documentacion', ['gasolina']]);
-    assert.match(pres.nombre, /^Presupuesto Gasolina /);
+    const arbolPres = (await (await fetch(s.origenPanel + '/api/estado', { headers: cab })).json()).organizacion.proyectos[0].arboles.presupuestos;
+    assert.deepStrictEqual(arbolPres.map((n) => n.nombre), ['Gimnasio']);
+    assert.deepStrictEqual([pres.tipo, pres.ruta.partes], ['documentacion', [arbolPres[0].id]]);
+    assert.match(pres.nombre, /^Presupuesto Gimnasio /);
     assert.deepStrictEqual(errores, []);
   } finally {
     await navegador.close();

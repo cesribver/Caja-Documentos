@@ -383,7 +383,7 @@
     pintarRuta();
     // si la opción elegida tiene otro formulario, se cambia (lo escrito se conserva)
     if (camposPintados && campos() !== camposPintados) pintarCampos();
-    // Presupuestos mensuales: solo se sube el archivo (y, si quieres, su nombre)
+    // Presupuestos mensuales: se sube el archivo, con su nombre y las casillas que se hayan añadido
     var sin = !!actual.ruta && CAT.sinFormulario(actual.ruta.opcion);
     $('zona-tipo').hidden = sin;
     $('campos').querySelector('summary').hidden = sin;
@@ -495,7 +495,7 @@
       }
       cont.appendChild(l);
       // + para crear al mismo nivel (empresa, apartado…), como en el ordenador
-      if (!esLados && ((nivel === 0 && opR.libre) || (padre && padre.admiteHijos))) cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, nivel), padre));
+      if (!esLados && ((nivel === 0 && CAT.admiteEnRaiz(actual.ruta.opcion)) || (padre && padre.admiteHijos))) cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, nivel), padre));
       var elegido = nodos.filter(function (n) { return n.id === actual.ruta.partes[nivel]; })[0];
       if (!elegido) break;
       // billetera: su dirección, para copiarla o compartirla
@@ -578,6 +578,7 @@
       if (!x) return { error: 'No se encuentra dónde crearlo.' };
       lista = x.hijos = x.hijos || [];
     }
+    if (!rutaPadre.length && op.ampliable && op.apartados.some(function (a) { return a.nombre.toLowerCase() === nombre.toLowerCase(); })) return { error: 'Ya hay uno con ese nombre.' };
     if (lista.some(function (n) { return !n.fijo && n.nombre.toLowerCase() === nombre.toLowerCase(); })) return { error: 'Ya hay uno con ese nombre.' };
     var nuevo = { id: 'n' + idAleatorio().slice(0, 12), nombre: nombre, hijos: [], nuevo: true };
     if (campoNombre) { nuevo.datos = {}; nuevo.datos[campoNombre.clave] = nombre; }

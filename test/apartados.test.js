@@ -25,6 +25,11 @@ test('catálogo: áreas, opciones y apartados como en el plan', () => {
   // Presupuestos mensuales: solo se sube el archivo, sea cual sea el tipo; siempre es Documentación
   assert.deepStrictEqual(Object.keys(C.OPCIONES).filter(C.sinFormulario), require('../public/shared/campos.js').SIN_FORMULARIO);
   assert.ok(C.admiteTipo('presupuestos', 'ticket'));
+  // y a sus apartados fijos se les suman los propios
+  const conPropio = { arboles: { presupuestos: [{ id: 'g1', nombre: 'Gimnasio', hijos: [] }] } };
+  assert.deepStrictEqual(C.arbol('presupuestos', conPropio).slice(-2).map((n) => [n.nombre, n.propio, n.colgable, n.admiteHijos]), [['Efectivo', false, true, false], ['Gimnasio', true, true, false]]);
+  assert.ok(C.rutaValida(conPropio, { opcion: 'presupuestos', partes: ['g1'] }));
+  assert.ok(!C.admiteEnRaiz('salud'));
   assert.strictEqual(C.encajar({}, { opcion: 'presupuestos', partes: ['gasolina'] }, 'ticket').tipo, 'documentacion');
   assert.strictEqual(C.encajar({}, { opcion: 'proyectos', partes: ['x'] }, 'ticket').tipo, 'documentacion');
   assert.strictEqual(C.encajar({}, { opcion: 'salud', partes: ['medico'] }, 'documentacion').tipo, 'otro');
@@ -166,6 +171,8 @@ test('API: cuentas con tarjetas, empresas, billeteras, proyectos y borrar con co
     // una opción de documentación parte del formulario corto
     await post('/api/campos', { etiqueta: 'Notario', tipo: 'texto', opcion: 'asesorias' });
     assert.deepStrictEqual((await org()).camposPorOpcion.asesorias.map((c) => c.clave), ['titulo', 'caduca', 'notas', 'x-notario']);
+    await post('/api/campos', { etiqueta: 'Límite', tipo: 'euros', opcion: 'presupuestos' });
+    assert.deepStrictEqual((await org()).camposPorOpcion.presupuestos.map((c) => c.clave), ['titulo', 'x-limite']);
     // copiar las casillas de Deudas a Salud y Donativos: iguales, pero independientes
     assert.strictEqual((await post('/api/campos/copiar', { opcion: 'deudas', a: [] })).status, 400);
     assert.strictEqual((await post('/api/campos/copiar', { opcion: 'deudas', a: ['no-existe'] })).status, 400);
@@ -178,8 +185,7 @@ test('API: cuentas con tarjetas, empresas, billeteras, proyectos y borrar con co
     assert.ok(o.camposPorOpcion.deudas.some((c) => c.clave === acreedor.clave));
     assert.ok(o.camposPorOpcion.donativos.some((c) => c.clave === acreedor.clave));
     // con casillas propias en todos los apartados, el QR del móvil sigue cabiendo
-    assert.strictEqual((await post('/api/campos/copiar', { opcion: 'deudas', a: Object.keys(C.OPCIONES).filter((x) => x !== 'deudas' && !C.sinFormulario(x)) })).status, 200);
-    assert.strictEqual((await post('/api/campos/copiar', { opcion: 'deudas', a: ['presupuestos'] })).status, 400, 'Presupuestos no tiene casillas');
+    assert.strictEqual((await post('/api/campos/copiar', { opcion: 'deudas', a: Object.keys(C.OPCIONES).filter((x) => x !== 'deudas') })).status, 200);
     assert.strictEqual((await (await post('/api/emparejar')).json()).aviso, '');
 
     // si deja de ser Documentación… en una empresa no puede: sigue siendo Documentación

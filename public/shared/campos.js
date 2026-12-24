@@ -37,7 +37,7 @@
     { clave: 'caduca', etiqueta: 'Caduca el', tipo: 'fecha', obligatoria: false },
     { clave: 'notas', etiqueta: 'Notas', tipo: 'textoLargo', obligatoria: false }
   ];
-  // Opciones donde solo se sube el archivo (las «sinFormulario» del catálogo): únicamente su nombre.
+  // Opciones donde solo se sube el archivo (las «sinFormulario» del catálogo): de partida, únicamente su nombre.
   var SIN_FORMULARIO = ['presupuestos'];
   var CAMPOS_NOMBRE = [{ clave: 'titulo', etiqueta: 'Nombre', tipo: 'texto', obligatoria: false }];
   /** Las casillas que lleva un documento según su tipo. */
@@ -47,9 +47,9 @@
    * (org.camposPorOpcion[opcion]); si no, el general (o el corto, si es Documentación).
    */
   function deOpcion(org, opcion, tipo) {
-    if (SIN_FORMULARIO.indexOf(opcion) >= 0) return CAMPOS_NOMBRE;
     var propios = org && org.camposPorOpcion && opcion && org.camposPorOpcion[opcion];
     if (propios && propios.length) return propios;
+    if (SIN_FORMULARIO.indexOf(opcion) >= 0) return CAMPOS_NOMBRE;
     return para(tipo, org && org.campos);
   }
 

@@ -63,8 +63,9 @@
         ]
       })
     },
-    // solo se sube el presupuesto a su apartado: sin formulario (nombre y fecha) y sin preguntar qué es
-    'presupuestos': { nombre: 'Presupuestos mensuales', color: '#B5832A', soloDocumentos: true, sinFormulario: true, apartados: lista(['Servicios públicos', 'Servicios administrativos', 'Ocio', 'Gasolina', 'Mascotas', 'Teléfonos móviles', 'Internet', 'Salud', 'Educación', 'Efectivo']) },
+    // se sube el presupuesto a su apartado, sin preguntar qué es: nombre y fecha, más las casillas que
+    // añada el usuario. ampliable: a los apartados fijos se les suman los que cree él
+    'presupuestos': { nombre: 'Presupuestos mensuales', color: '#B5832A', soloDocumentos: true, sinFormulario: true, ampliable: true, apartados: lista(['Servicios públicos', 'Servicios administrativos', 'Ocio', 'Gasolina', 'Mascotas', 'Teléfonos móviles', 'Internet', 'Salud', 'Educación', 'Efectivo']) },
     'org-financiera': {
       nombre: 'Organización financiera cuentas bancarias', titulo: 'Cuentas bancarias', color: '#5E8A1A', libre: true, bloque: 'cuenta', tarjetas: true,
       ladosPrimerNivel: lista(['Ingresos', 'Gastos']),
@@ -105,13 +106,15 @@
   function soloDocumentos(opcion) { return !!(OPCIONES[opcion] && OPCIONES[opcion].soloDocumentos); }
   /** ¿Puede ir un documento de este tipo en esta opción? (Documentación ⇔ opciones de documentación) */
   function admiteTipo(opcion, tipo) { return sinFormulario(opcion) || soloDocumentos(opcion) === (tipo === TIPO_DOC); }
-  /** Opciones donde solo se sube el archivo (Presupuestos mensuales): ni formulario ni «¿Qué es?». */
+  /** Opciones donde solo se sube el archivo (Presupuestos mensuales): sin «¿Qué es?» y, de partida, solo con su nombre. */
   function sinFormulario(opcion) { return !!(OPCIONES[opcion] && OPCIONES[opcion].sinFormulario); }
 
+  /** ¿Se pueden crear en el primer nivel? (opciones libres, y las fijas ampliables como Presupuestos mensuales) */
+  function admiteEnRaiz(opcion) { var op = OPCIONES[opcion]; return !!(op && (op.libre || op.ampliable)); }
   /** ¿Se pueden crear apartados propios en esta opción (en ella o dentro de un apartado fijo abierto)? */
   function admitePropios(opcion) {
     var op = OPCIONES[opcion];
-    return !!(op && (op.libre || (op.apartados || []).some(function (a) { return a.abierto; })));
+    return !!(op && (admiteEnRaiz(opcion) || (op.apartados || []).some(function (a) { return a.abierto; })));
   }
   function nombreTipo(opcion, tipo) {
     var op = OPCIONES[opcion], t = op && op.tipos && op.tipos.filter(function (x) { return x.id === tipo; })[0];
@@ -155,6 +158,7 @@
         return f;
       });
       if (op.lados) return op.lados.map(function (l) { return copiaFija(l, false, fijos); });
+      if (op.ampliable) return fijos.concat(convertir(guardado.filter(function (g) { return !g.fijo; }), 1, 1));
       return fijos;
     }
     return convertir(guardado, 1, op.niveles || NIVELES_PROPIOS, !!op.ladosPrimerNivel, op.camposBloque);
@@ -235,5 +239,5 @@
     return true;
   }
 
-  return { AREAS: AREAS, OPCIONES: OPCIONES, TIPO_DOC: TIPO_DOC, soloDocumentos: soloDocumentos, sinFormulario: sinFormulario, admiteTipo: admiteTipo, opcionesPara: opcionesPara, arbolPara: arbolPara, encajar: encajar, camposDeBloque: camposDeBloque, bloqueDe: bloqueDe, oculto: oculto, etiqueta: etiqueta, NIVELES_PROPIOS: NIVELES_PROPIOS, areaDe: areaDe, admitePropios: admitePropios, nombreTipo: nombreTipo, arbol: arbol, camino: camino, rutaValida: rutaValida, nombres: nombres, dentroDe: dentroDe };
+  return { AREAS: AREAS, OPCIONES: OPCIONES, TIPO_DOC: TIPO_DOC, soloDocumentos: soloDocumentos, sinFormulario: sinFormulario, admiteEnRaiz: admiteEnRaiz, admiteTipo: admiteTipo, opcionesPara: opcionesPara, arbolPara: arbolPara, encajar: encajar, camposDeBloque: camposDeBloque, bloqueDe: bloqueDe, oculto: oculto, etiqueta: etiqueta, NIVELES_PROPIOS: NIVELES_PROPIOS, areaDe: areaDe, admitePropios: admitePropios, nombreTipo: nombreTipo, arbol: arbol, camino: camino, rutaValida: rutaValida, nombres: nombres, dentroDe: dentroDe };
 });

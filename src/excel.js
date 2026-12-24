@@ -97,7 +97,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
   const esDoc = (d) => d.tipo === Catalogo.TIPO_DOC;
   const orden = todos.filter((d) => !esDoc(d)); // gastos
   const documentacion = todos.filter(esDoc);
-  const camposDoc = unir(Campos.CAMPOS_DOC, ...Object.keys(propios).filter((o) => Catalogo.soloDocumentos(o) && !Catalogo.sinFormulario(o)).map((o) => propios[o]));
+  const camposDoc = unir(Campos.CAMPOS_DOC, ...Object.keys(propios).filter((o) => Catalogo.soloDocumentos(o)).map((o) => propios[o]));
   // Ya no hay proyectos: la organización tiene uno solo (el principal) con los apartados
   const p = (org.proyectos && org.proyectos[0]) || { id: undefined, nombre: '', carpeta: '' };
 

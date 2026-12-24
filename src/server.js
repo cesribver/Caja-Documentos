@@ -282,7 +282,11 @@ async function crearServidores(opciones) {
     let lista = p.arboles[ruta.opcion], cambio = false;
     const partes = [];
     let segs = nombres.slice(0, 8);
-    if (!op.libre) {
+    if (op.ampliable) {
+      // Presupuestos mensuales: si es uno de los fijos (o se llama igual), ese; si no, uno propio
+      const s0 = segs[0] || {}, fijo = op.apartados.find((a) => a.id === s0.id || a.nombre.toLowerCase() === String(s0.nombre || '').trim().toLowerCase());
+      if (fijo) return { opcion: ruta.opcion, partes: [fijo.id] };
+    } else if (!op.libre) {
       // Billeteras cripto, Proyectos…: lo creado en el móvil va dentro de su apartado fijo
       const fijo = (op.apartados || []).find((a) => a.abierto && segs[0] && a.id === segs[0].id);
       if (!fijo) return null;
@@ -662,6 +666,8 @@ async function crearServidores(opciones) {
     // Casillas del formulario (las mismas en el ordenador y en el móvil).
     if (!o.campos) { o.campos = Campos.camposIniciales(); cambio = true; }
     if (!o.camposPorOpcion || typeof o.camposPorOpcion !== 'object') { o.camposPorOpcion = {}; cambio = true; } // formularios propios de cada opción
+    // Presupuestos mensuales ya no usa el formulario de los gastos: si se había personalizado entonces, se quita (una vez)
+    if (!o.presupuestosSinGastos) { if ((o.camposPorOpcion.presupuestos || []).every((c) => c.clave !== 'titulo')) delete o.camposPorOpcion.presupuestos; o.presupuestosSinGastos = true; cambio = true; }
     // Opciones abiertas y apartados propios de cada proyecto (Personal / Empresarial).
     for (const p of o.proyectos) {
       if (!Array.isArray(p.abiertas)) { p.abiertas = []; cambio = true; }
@@ -1057,7 +1063,7 @@ async function crearServidores(opciones) {
       const partes = Array.isArray(b.ruta) ? b.ruta.map(String) : [];
       const vista = Catalogo.camino(Catalogo.arbol(b.opcion, p), partes);
       if (vista.length !== partes.length) return responder(res, 404, { error: 'Ese apartado ya no existe' });
-      if (!op.libre && !partes.length) return responder(res, 400, { error: 'En esta opción los apartados son fijos' });
+      if (!Catalogo.admiteEnRaiz(b.opcion) && !partes.length) return responder(res, 400, { error: 'En esta opción los apartados son fijos' });
       const raiz = (p.arboles[b.opcion] = Array.isArray(p.arboles[b.opcion]) ? p.arboles[b.opcion] : []);
       // tipo del bloque (SL, Holding…; Inmobiliaria, Capital…)
       const tipoValido = (t) => op.tipos && op.tipos.some((x) => x.id === t);
@@ -1092,7 +1098,9 @@ async function crearServidores(opciones) {
         const c = campos && campos.find((x) => x.nombre);
         return String(c && d ? d[c.clave] || '' : b.nombre || '').trim().slice(0, 60);
       };
-      const repetido = (lista, candidato, excepto) => lista.some((x) => x !== excepto && !x.fijo && Catalogo.etiqueta(x).toLowerCase() === Catalogo.etiqueta(candidato).toLowerCase());
+      // (en Presupuestos mensuales tampoco puede llamarse como uno de los fijos)
+      const fijosRaiz = op.ampliable ? op.apartados : [];
+      const repetido = (lista, candidato, excepto) => (lista === raiz && fijosRaiz.some((x) => x.nombre.toLowerCase() === candidato.nombre.toLowerCase())) || lista.some((x) => x !== excepto && !x.fijo && Catalogo.etiqueta(x).toLowerCase() === Catalogo.etiqueta(candidato).toLowerCase());
       if (m[2] === 'apartados') { // crear dentro de «ruta» (vacía = primer nivel)
         const padre = vista[vista.length - 1];
         if (padre && !padre.admiteHijos) return responder(res, 400, { error: 'No se pueden crear más niveles aquí' });
@@ -1292,11 +1300,11 @@ async function crearServidores(opciones) {
     const formulario = (opcion, crear) => {
       const o = organizacion();
       if (!opcion) return { lista: o.campos, poner: (l) => { o.campos = l; } };
-      if (!Catalogo.OPCIONES[opcion] || Catalogo.sinFormulario(opcion)) return null;
+      if (!Object.hasOwn(Catalogo.OPCIONES, opcion)) return null;
       o.camposPorOpcion = o.camposPorOpcion || {};
       if (!o.camposPorOpcion[opcion]) {
-        if (!crear) return { lista: Campos.deOpcion(o, opcion, Catalogo.soloDocumentos(opcion) ? Catalogo.TIPO_DOC : null), poner: () => {} };
-        const base = Catalogo.soloDocumentos(opcion) ? Campos.CAMPOS_DOC : o.campos;
+        const base = Campos.deOpcion(o, opcion, Catalogo.soloDocumentos(opcion) ? Catalogo.TIPO_DOC : null);
+        if (!crear) return { lista: base, poner: () => {} };
         o.camposPorOpcion[opcion] = JSON.parse(JSON.stringify(base));
       }
       return { lista: o.camposPorOpcion[opcion], poner: (l) => { o.camposPorOpcion[opcion] = l; } };
@@ -1306,7 +1314,7 @@ async function crearServidores(opciones) {
       const { opcion, a } = await leerJSON(req);
       const f = opcion && formulario(opcion, false);
       const destinos = Array.isArray(a) ? a.filter((x) => x !== opcion) : [];
-      if (!f || !destinos.length || !destinos.every((x) => Object.hasOwn(Catalogo.OPCIONES, x) && !Catalogo.sinFormulario(x))) return responder(res, 400, { error: 'Elige a qué apartados copiarlas' });
+      if (!f || !destinos.length || !destinos.every((x) => Object.hasOwn(Catalogo.OPCIONES, x))) return responder(res, 400, { error: 'Elige a qué apartados copiarlas' });
       const o = organizacion();
       for (const d of destinos) o.camposPorOpcion[d] = JSON.parse(JSON.stringify(f.lista));
       vault.guardar(); cacheDatos.clear(); marcarCambio();

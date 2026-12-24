@@ -102,7 +102,15 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     await pc.waitForSelector('#dialogo-organizar[open]');
     // se abre en el apartado que se estaba viendo (Salud); se elige Deudas
     assert.strictEqual(await pc.textContent('#campos-titulo'), 'Casillas de: Salud');
-    assert.strictEqual(await pc.$$eval('#campos-areas .chip', (c) => c.length), 13); // Presupuestos mensuales no tiene casillas
+    assert.strictEqual(await pc.$$eval('#campos-areas .chip', (c) => c.length), 14);
+    // Presupuestos mensuales: sale con su única casilla (Nombre) y se le añade otra
+    await pc.click('#campos-areas .chip:text-is("Presupuestos mensuales")');
+    assert.deepStrictEqual(await pc.$$eval('#org-campos .nombre', (x) => x.map((e) => e.textContent)), ['Nombre']);
+    await pc.click('#anadir-campo');
+    await pc.fill('#campo-nombre', 'Límite');
+    await pc.click('#campo-guardar');
+    await pc.waitForSelector('#dialogo-campo', { state: 'hidden' });
+    await pc.waitForFunction(() => document.getElementById('org-campos').textContent.includes('Límite'));
     await pc.click('#campos-areas .chip:text-is("Deudas")');
     assert.strictEqual(await pc.textContent('#campos-titulo'), 'Casillas de: Deudas');
     await pc.click('#anadir-campo');
@@ -125,6 +133,21 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
     await pc.click('#org-campos li:has-text("Acreedor") button:text-is("Borrar")');
     await pc.waitForFunction(() => !document.getElementById('org-campos').textContent.includes('Acreedor'));
     await pc.click('#cerrar-organizar');
+    // Presupuestos mensuales: apartado nuevo con el + (no puede llamarse como uno que ya hay) y su casilla al subir
+    await pc.click('.area-personal .chip:text-is("Presupuestos mensuales")');
+    await pc.click('#panel-bloques .bloque-mas');
+    await pc.fill('#apartado-nombre', 'gasolina');
+    await pc.click('#apartado-aceptar');
+    await pc.waitForFunction(() => /Ya hay uno/.test(document.getElementById('apartado-error').textContent));
+    await pc.fill('#apartado-nombre', 'Gimnasio');
+    await pc.click('#apartado-aceptar');
+    await pc.waitForSelector('#dialogo-apartado', { state: 'hidden' });
+    await pc.click('#panel-bloques .bloque-nombre:text-is("Gimnasio")');
+    assert.strictEqual(await pc.$$eval('#panel-bloques .bloque-tarjeta', (x) => x.length), 11);
+    await subir('presupuesto-gimnasio', async () => {
+      assert.strictEqual(await pc.inputValue('#ac-titulo'), 'presupuesto-gimnasio');
+      await pc.fill('#ac-x-limite', '50');
+    });
     // en Deudas sale la casilla; en Salud, no
     await pc.click('.area-personal .chip:text-is("Deudas")');
     await pc.click('#panel-bloques .bloque-tarjeta:has(.bloque-nombre:text-is("Financieras"))');

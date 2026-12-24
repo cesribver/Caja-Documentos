@@ -426,7 +426,8 @@
     } else if (op.libre) {
       zona.appendChild(fila(nodos, masGrande('Añadir ' + unNuevo(), function () { abrirApartado('nuevo', [], null); })));
     } else {
-      zona.appendChild(fila(nodos)); // apartados fijos (Salud › Médico, Dental…)
+      // apartados fijos (Salud › Médico, Dental…); con + si además se pueden añadir (Presupuestos mensuales)
+      zona.appendChild(fila(nodos, CAT.admiteEnRaiz(opcion) ? masGrande('Añadir un apartado', function () { abrirApartado('nuevo', [], null); }) : null));
     }
     if (!nodos.length && op.libre) {
       var v = document.createElement('p'); v.className = 'pista';
@@ -1029,8 +1030,9 @@
     ponerValores(lista, 'c-', datosValores, faltan);
     var esDoc = $('d-tipo').value === CAT.TIPO_DOC, sin = CAT.sinFormulario(r && r.opcion);
     $('d-tipo').parentNode.hidden = sin;
-    $('d-nombre').parentNode.hidden = sin; // el nombre ya es su única casilla
-    if (sin && !$('c-titulo').value) $('c-titulo').value = $('d-nombre').value || (docAbierto && docAbierto.nombre) || '';
+    var conTitulo = sin && !!$('c-titulo');
+    $('d-nombre').parentNode.hidden = conTitulo; // ya está en su casilla «Nombre»
+    if (conTitulo && !$('c-titulo').value) $('c-titulo').value = $('d-nombre').value || (docAbierto && docAbierto.nombre) || '';
     $('dialogo-datos').querySelector('.adjuntos h3').textContent = esDoc ? '📎 Más archivos de este documento' : '📎 Otros documentos de este gasto';
   }
   $('d-tipo').addEventListener('change', function () {
@@ -1405,11 +1407,11 @@
     var lista = estado.listaAnadir = camposDe(estado.tipoAnadir, r && r.opcion);
     construirCampos('anadir-campos', 'ac-', 'anadir-error', lista);
     ponerValores(lista, 'ac-', valores || {});
-    // Presupuestos mensuales: solo el archivo, con su nombre ya puesto
+    // Presupuestos mensuales: el archivo, con su nombre ya puesto (y las casillas que haya añadido el usuario)
     var sin = CAT.sinFormulario(r && r.opcion);
     $('anadir-zona-tipos').hidden = sin;
     $('anadir-campos').previousElementSibling.hidden = sin;
-    if (sin && !$('ac-titulo').value && estado.archivos.length === 1) $('ac-titulo').value = estado.archivos[0].name.replace(/\.[^.]+$/, '');
+    if (sin && $('ac-titulo') && !$('ac-titulo').value && estado.archivos.length === 1) $('ac-titulo').value = estado.archivos[0].name.replace(/\.[^.]+$/, '');
     estado.camposAnadir = true;
   }
 
@@ -1639,7 +1641,6 @@
       var h = document.createElement('h3'); h.textContent = a.nombre; caja.appendChild(h);
       var chips = document.createElement('div'); chips.className = 'chips';
       a.opciones.forEach(function (id) {
-        if (CAT.sinFormulario(id)) return; // no tiene casillas que cambiar
         var b = document.createElement('button'), elegida = id === estado.formularioDe;
         b.type = 'button'; b.className = 'chip' + (elegida ? ' elegida' : ''); b.dataset.opcion = id;
         b.setAttribute('aria-pressed', String(elegida));
@@ -1670,7 +1671,7 @@
       var h = document.createElement('h3'); h.textContent = a.nombre; cont.appendChild(h);
       var grupo = document.createElement('div'); grupo.className = 'copiar-grupo'; cont.appendChild(grupo);
       a.opciones.forEach(function (id) {
-        if (id === estado.formularioDe || CAT.sinFormulario(id)) return;
+        if (id === estado.formularioDe) return;
         var l = document.createElement('label'); l.className = 'marca';
         var i = document.createElement('input'); i.type = 'checkbox'; i.value = id;
         l.appendChild(i); l.appendChild(document.createTextNode(' ' + CAT.OPCIONES[id].nombre));
@@ -1820,7 +1821,7 @@
   $('boton-organizar').addEventListener('click', function () {
     $('organizar-error').textContent = '';
     // se abre en el apartado que se está viendo
-    if (estado.sel && CAT.OPCIONES[estado.sel.opcion] && !CAT.sinFormulario(estado.sel.opcion)) estado.formularioDe = estado.sel.opcion;
+    if (estado.sel && CAT.OPCIONES[estado.sel.opcion]) estado.formularioDe = estado.sel.opcion;
     pintarOrganizar();
     $('dialogo-organizar').showModal();
     $('dialogo-organizar').scrollTop = 0;
