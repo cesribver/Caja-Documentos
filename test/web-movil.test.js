@@ -138,6 +138,18 @@ test('app del móvil en internet: QR, guardar sin conexión e importar desde Pro
     assert.deepStrictEqual(arbolPres.map((n) => n.nombre), ['Gimnasio']);
     assert.deepStrictEqual([pres.tipo, pres.ruta.partes], ['documentacion', [arbolPres[0].id]]);
     assert.match(pres.nombre, /^Presupuesto Gimnasio /);
+
+    // Donativos: sin los dos documentos obligatorios no se puede guardar
+    await movil.setInputFiles('#entrada-camara', { name: 'foto.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(foto) });
+    await movil.waitForSelector('#vista-revisar:not([hidden])');
+    await movil.click('#ruta-areas .chip:has-text("Donativos")');
+    await movil.click('#tipos .tipo >> nth=0');
+    assert.ok(await movil.isDisabled('#guardar'));
+    for (const n of ['DUE DILIGENCE', 'DESCARGO DE RESPONSABILIDAD']) {
+      await movil.setInputFiles('.requerido[data-nombre="' + n + '"] input', { name: 'x.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 ' + n) });
+      await movil.waitForSelector('.requerido[data-nombre="' + n + '"] button:has-text("Subido")');
+    }
+    assert.ok(!(await movil.isDisabled('#guardar')));
     assert.deepStrictEqual(errores, []);
   } finally {
     await navegador.close();
