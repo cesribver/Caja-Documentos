@@ -14,6 +14,7 @@ const Campos = require('../public/shared/campos.js');
 const Catalogo = require('../public/shared/catalogo.js');
 
 const NOMBRE = 'Resumen de documentos.xlsx';
+const NOMBRE_EXPORTADO = '0 ÍNDICE.xlsx'; // el 0 lo deja el primero de la carpeta
 const ENLACE = 'caja-documentos://ver/';
 const EUROS = '#,##0.00 "€"';
 const PORCENTAJE = '0.##" %"';
@@ -62,9 +63,25 @@ function columnaDe(c) {
   return col;
 }
 
+/** Orden de la app: opción del catálogo y luego cada apartado en el orden en que aparece. */
+function ordenRuta(d, p) {
+  if (!d.ruta || !Catalogo.OPCIONES[d.ruta.opcion]) return '9';
+  const ar = Catalogo.areaDe(d.ruta.opcion);
+  let nodos = Catalogo.arbol(d.ruta.opcion, p);
+  const trozos = [String(Catalogo.AREAS.indexOf(ar)), String(ar.opciones.indexOf(d.ruta.opcion)).padStart(2, '0')];
+  for (const id of d.ruta.partes || []) {
+    const i = nodos.findIndex((n) => n.id === id);
+    trozos.push(String(i < 0 ? 999 : i).padStart(3, '0'));
+    nodos = i < 0 ? [] : nodos[i].hijos || [];
+  }
+  return trozos.join('.');
+}
+
 /**
  * enlace: texto al que se añade el id, o función (documento) -> enlace.
- * extra.exportado: Excel de una copia sin cifrar (los enlaces abren los PDF de al lado).
+ * extra.exportado: Excel de una copia sin cifrar, el índice para un gestor o un auditor. Lleva
+ * { info (id -> num, archivo, otros), pendientes, archivos, aUrl, partes, periodo }: cada fila tiene el número
+ * de la gestión y un enlace a cada uno de sus documentos.
  */
 async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, extra = {}) {
   const org = organizacion || { proyectos: [], pagos: [], categorias: [] };
@@ -101,22 +118,13 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
   // Ya no hay proyectos: la organización tiene uno solo (el principal) con los apartados
   const p = (org.proyectos && org.proyectos[0]) || { id: undefined, nombre: '', carpeta: '' };
 
+  const exp = extra.exportado || null;
+  // En la copia exportada, lo primero es la explicación y lo que hay que revisar
+  const nota = exp ? libro.addWorksheet('Léeme') : null;
+  const revisar = exp ? libro.addWorksheet('Pendiente de revisar') : null;
   const resumen = libro.addWorksheet('Resumen'); // primero, para que se vea al abrir
-  const usados = new Set(['resumen', 'léeme']);
+  const usados = new Set(['resumen', 'léeme', 'pendiente de revisar']);
 
-  // Orden de la app: opción del catálogo y luego cada apartado en el orden en que aparece
-  const ordenRuta = (d) => {
-    if (!d.ruta || !Catalogo.OPCIONES[d.ruta.opcion]) return '9';
-    const ar = Catalogo.areaDe(d.ruta.opcion);
-    let nodos = Catalogo.arbol(d.ruta.opcion, p);
-    const trozos = [String(Catalogo.AREAS.indexOf(ar)), String(ar.opciones.indexOf(d.ruta.opcion)).padStart(2, '0')];
-    for (const id of d.ruta.partes || []) {
-      const i = nodos.findIndex((n) => n.id === id);
-      trozos.push(String(i < 0 ? 999 : i).padStart(3, '0'));
-      nodos = i < 0 ? [] : nodos[i].hijos || [];
-    }
-    return trozos.join('.');
-  };
   const columnas = [
     { header: 'Documento', key: 'ver', width: 11 },
     { header: 'Fecha', key: 'fecha', width: 12, style: { numFmt: 'dd/mm/yyyy' } },
@@ -128,7 +136,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
     { header: 'Subapartado', key: 'subapartado', width: 28 },
     ...campos.map(columnaDe),
     { header: 'Datos', key: 'estado', width: 24 },
-    { header: 'Otros documentos', key: 'extra', width: 11 },
+    ...(exp ? [] : [{ header: 'Otros documentos', key: 'extra', width: 11 }]),
     { header: 'Llegó desde', key: 'origen', width: 12 },
     { header: 'Añadido el', key: 'anadido', width: 17, style: { numFmt: 'dd/mm/yyyy hh:mm' } },
     { header: extra.exportado ? 'Archivo' : 'Archivo (cifrado)', key: 'archivo', width: 40 }
@@ -159,33 +167,55 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
       extra: nExtra || null,
       origen: d.origen === 'movil' ? 'Móvil' : 'Ordenador',
       anadido: d.anadido ? horaLocal(new Date(d.anadido)) : null,
-      archivo: extra.archivoDe ? extra.archivoDe(d) : d.archivo || [p.carpeta, d.anio, d.trimestre, d.id + '.caja'].filter(Boolean).join('/')
+      archivo: d.archivo || [p.carpeta, d.anio, d.trimestre, d.id + '.caja'].filter(Boolean).join('/')
     };
     for (const c of campos) fila['c_' + c.clave] = valorDe(c, valores[c.clave]);
+    ponerExportado(fila, d);
     const r = hoja.addRow(fila);
-    r.getCell('ver').font = { color: { argb: 'FF1F5FBF' }, underline: true };
+    enlacesAzules(r, d);
     if (d.ia && d.ia.faltan && d.ia.faltan.length && !d.revisado) r.getCell('estado').font = { color: { argb: 'FFC0392B' }, bold: true };
   };
-  const nuevaHoja = (nombre, cols = columnas) => {
+  // Copia exportada: delante el número y, tras el subapartado, una columna por cada otro documento
+  const conOtros = (cols, docs) => {
+    if (!exp) return cols;
+    const max = Math.max(0, ...docs.map((d) => exp.info.get(d.id).otros.length));
+    const otras = Array.from({ length: max }, (_, i) => ({ header: max > 1 ? 'Otro documento ' + (i + 1) : 'Otro documento', key: 'otro' + i, width: 32 }));
+    const donde = cols.findIndex((c) => c.key === 'subapartado') + 1;
+    return [{ header: 'Nº', key: 'num', width: 7 }, ...cols.slice(0, donde), ...otras, ...cols.slice(donde)];
+  };
+  const AZUL = { color: { argb: 'FF1F5FBF' }, underline: true };
+  const ponerExportado = (fila, d) => {
+    if (!exp) return;
+    const x = exp.info.get(d.id);
+    fila.num = x.num; fila.archivo = x.archivo.split(path.sep).join('/');
+    x.otros.forEach((o, i) => { fila['otro' + i] = { text: '📄 ' + o.nombre, hyperlink: exp.aUrl(o.archivo) }; });
+  };
+  const enlacesAzules = (r, d) => {
+    if (!exp || exp.info.get(d.id).archivo) r.getCell('ver').font = AZUL;
+    if (exp) { r.getCell('num').font = { bold: true }; exp.info.get(d.id).otros.forEach((o, i) => { r.getCell('otro' + i).font = AZUL; }); }
+  };
+  const nuevaHoja = (nombre, docs, cols = columnas) => {
+    cols = conOtros(cols, docs);
     const hoja = libro.addWorksheet(nombreHoja(nombre, usados));
     hoja.columns = cols;
     cabecera(hoja);
-    hoja.views = [{ state: 'frozen', ySplit: 1 }];
+    hoja.views = [exp ? { state: 'frozen', ySplit: 1, xSplit: 2 } : { state: 'frozen', ySplit: 1 }];
     hoja.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
     return hoja;
   };
   const enlaceVer = (d) => {
+    if (exp) return exp.info.get(d.id).archivo ? { text: '📄 Ver', hyperlink: enlace(d) } : 'No se abre';
     const nExtra = (d.adjuntos || []).length;
     return { text: nExtra ? '📄 Ver (' + (nExtra + 1) + ')' : '📄 Ver', hyperlink: typeof enlace === 'function' ? enlace(d) : enlace + d.id };
   };
 
   // Personal y Empresarial: una franja de color por opción y otra por apartado (cuenta, inversión…)
   for (const area of Catalogo.AREAS) {
-    const hoja = nuevaHoja(area.nombre);
     const docs = orden.filter((d) => d.ruta && Catalogo.areaDe(d.ruta.opcion) === area)
-      .map((d) => ({ d, k: ordenRuta(d) }))
+      .map((d) => ({ d, k: ordenRuta(d, p) }))
       .sort((x, y) => x.k.localeCompare(y.k)) // estable: dentro de cada apartado, por fecha
       .map((x) => x.d);
+    const hoja = nuevaHoja(area.nombre, docs);
     if (!docs.length) { hoja.addRow(['Todavía no hay documentos en ' + area.nombre + '.']).font = { italic: true, color: { argb: 'FF666666' } }; continue; }
     let opcion = null, apartado = null;
     for (const d of docs) {
@@ -201,11 +231,11 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
   }
   // Sin clasificar: solo si queda alguno sin colocar
   const sueltos = orden.filter((d) => !d.ruta || !Catalogo.areaDe(d.ruta.opcion));
-  if (sueltos.length) { const hoja = nuevaHoja('Sin clasificar'); for (const d of sueltos) filaDoc(hoja, d); }
+  if (sueltos.length) { const hoja = nuevaHoja('Sin clasificar', sueltos); for (const d of sueltos) filaDoc(hoja, d); }
 
   // Documentación: lo que no es un gasto (contratos, escrituras…), ordenado igual, con su formulario corto
   {
-    const hoja = nuevaHoja('Documentación', [
+    const hoja = nuevaHoja('Documentación', documentacion, [
       { header: 'Documento', key: 'ver', width: 11 },
       { header: 'Fecha', key: 'fecha', width: 12, style: { numFmt: 'dd/mm/yyyy' } },
       { header: 'Área', key: 'area', width: 13 },
@@ -213,12 +243,12 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
       { header: 'Apartado', key: 'apartado', width: 26 },
       { header: 'Subapartado', key: 'subapartado', width: 26 },
       ...camposDoc.map(columnaDe),
-      { header: 'Otros archivos', key: 'extra', width: 11 },
+      ...(exp ? [] : [{ header: 'Otros archivos', key: 'extra', width: 11 }]),
       { header: 'Llegó desde', key: 'origen', width: 12 },
       { header: 'Añadido el', key: 'anadido', width: 17, style: { numFmt: 'dd/mm/yyyy hh:mm' } },
       { header: extra.exportado ? 'Archivo' : 'Archivo (cifrado)', key: 'archivo', width: 40 }
     ]);
-    const lista = documentacion.map((d) => ({ d, k: ordenRuta(d) })).sort((x, y) => x.k.localeCompare(y.k)).map((x) => x.d);
+    const lista = documentacion.map((d) => ({ d, k: ordenRuta(d, p) })).sort((x, y) => x.k.localeCompare(y.k)).map((x) => x.d);
     if (!lista.length) hoja.addRow(['Todavía no hay documentación.']).font = { italic: true, color: { argb: 'FF666666' } };
     let opcion, apartado;
     for (const d of lista) {
@@ -240,12 +270,13 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
         extra: (d.adjuntos || []).length || null,
         origen: d.origen === 'movil' ? 'Móvil' : 'Ordenador',
         anadido: d.anadido ? horaLocal(new Date(d.anadido)) : null,
-        archivo: extra.archivoDe ? extra.archivoDe(d) : d.archivo || [p.carpeta, d.anio, d.trimestre, d.id + '.caja'].filter(Boolean).join('/')
+        archivo: d.archivo || [p.carpeta, d.anio, d.trimestre, d.id + '.caja'].filter(Boolean).join('/')
       };
       for (const c of camposDoc) fila['c_' + c.clave] = valorDe(c, valores[c.clave]);
       if (!fila.c_titulo) fila.c_titulo = d.nombre || '';
+      ponerExportado(fila, d);
       const r = hoja.addRow(fila);
-      r.getCell('ver').font = { color: { argb: 'FF1F5FBF' }, underline: true };
+      enlacesAzules(r, d);
       if (valores.caduca && valores.caduca < new Date().toISOString().slice(0, 10)) r.getCell('c_caduca').font = { color: { argb: 'FFC0392B' }, bold: true };
     }
   }
@@ -301,7 +332,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
         if (d.ruta.partes[i] === op.ladosPrimerNivel[0].id) g.a += imp; else g.b += imp;
       }
     }
-    const k = ordenRuta(d);
+    const k = ordenRuta(d, p);
     sumar(porOpcion, k.split('.').slice(0, 2).join('.'), { area: ar ? ar.nombre : 'Sin clasificar', opcion: nr[0] || '' }, d);
     if (nr.length > 1) sumar(porApartado, k, { area: ar.nombre, opcion: nr[0], apartado: nr.slice(1).join(' › ') }, d);
     for (const k of camposLista) {
@@ -342,15 +373,54 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
   resumen.addRow([]);
   resumen.addRow(['El IVA se calcula con "Importe total" menos "Importe sin IVA" cuando están los dos.']).font = { italic: true, color: { argb: 'FF666666' } };
 
-  const nota = libro.addWorksheet('Léeme');
-  nota.getColumn(1).width = 100;
-  (extra.exportado ? [
-    'Copia exportada desde DocuBox el ' + new Date().toLocaleString('es-ES') + '.',
-    'Las hojas "Personal" y "Empresarial" tienen los gastos ordenados como en la app: por opción y apartado. "Documentación" tiene contratos, escrituras… "Resumen" tiene los totales.',
-    'Pulsa «📄 Ver» en una fila para abrir el documento. Los documentos están en las carpetas de al lado de este Excel, ordenados por opción, apartado, año y trimestre.',
-    'Cada gasto tiene su carpeta: «1 Datos del formulario.pdf» con todo lo que se rellenó, y después el documento y sus otros documentos.',
-    'Estos archivos NO están cifrados: cualquiera que tenga esta carpeta puede verlos.'
-  ] : [
+  if (exp) {
+    // ----- Léeme: qué hay en esta copia y cómo encontrar un documento -----
+    const totalGastos = redondear([...porOpcion.values()].reduce((t, g) => t + g.total, 0));
+    const [anioP, trimP] = String(exp.periodo || '').split('-');
+    nota.columns = [{ width: 30 }, { width: 95 }];
+    const titulo = (t, tam = 13) => { const r = nota.addRow([t]); r.font = { bold: true, size: tam }; return r; };
+    const dato = (a, b, fmt) => {
+      const r = nota.addRow([a, b]);
+      r.getCell(1).font = { bold: true }; r.getCell(1).alignment = { vertical: 'top' };
+      r.getCell(2).alignment = { horizontal: 'left', vertical: 'top', wrapText: true };
+      if (fmt) r.getCell(2).numFmt = fmt;
+      return r;
+    };
+    titulo('Documentos exportados desde DocuBox', 16);
+    nota.addRow([]);
+    titulo('Qué hay en esta copia');
+    dato('Exportado el', new Date().toLocaleString('es-ES'));
+    dato('Periodo', !anioP ? 'Todo' : trimP ? anioP + ' · trimestre ' + (TRIMESTRES[trimP] || trimP) : 'Año ' + anioP + ' completo');
+    dato('Partes', exp.partes.join(', '));
+    dato('Gestiones', documentos.length);
+    dato('Archivos en las carpetas', exp.archivos);
+    dato('Total de los importes', totalGastos, EUROS);
+    const pend = dato('Pendiente de revisar', exp.pendientes.length ? exp.pendientes.length + (exp.pendientes.length === 1 ? ' aviso' : ' avisos') + ': mira la hoja «Pendiente de revisar».' : 'Nada');
+    if (exp.pendientes.length) pend.getCell(2).font = { bold: true, color: { argb: 'FFC0392B' } };
+    nota.addRow([]);
+    titulo('Cómo encontrar un documento');
+    dato('Desde este Excel', 'Busca la gestión en su hoja y pulsa «📄 Ver». Si tiene más documentos, cada uno tiene su enlace en la misma fila.');
+    dato('Desde las carpetas', 'Entra en PERSONAL o EMPRESARIAL y luego en su apartado. El nombre de cada archivo empieza por el número de la gestión: es el mismo de la columna «Nº» de este Excel.');
+    dato('Varios documentos', 'Todos los documentos de una gestión empiezan por el mismo número.');
+    nota.addRow([]);
+    titulo('Qué hay en cada hoja');
+    dato('Pendiente de revisar', 'Documentos obligatorios que faltan y archivos que no se han podido abrir.');
+    dato('Resumen', 'Totales por apartado, cuenta, inversión y trimestre.');
+    dato('Personal y Empresarial', 'Las gestiones con importe: una fila cada una, con todos los datos que se rellenaron.');
+    if (sueltos.length) dato('Sin clasificar', 'Gestiones que todavía no se han colocado en ningún apartado.');
+    dato('Documentación', 'Contratos, escrituras, presupuestos y otros documentos que no son un gasto. No cuentan en los totales.');
+    nota.addRow([]);
+    dato('Importante', 'Los números valen solo para esta copia: en otra exportación pueden cambiar. Los enlaces funcionan mientras este Excel esté junto a sus carpetas. Estos archivos no están cifrados: cualquiera que tenga la carpeta puede verlos.');
+
+    revisar.columns = [{ header: 'Nº', width: 7 }, { header: 'Dónde está', width: 55 }, { header: 'Gestión', width: 40 }, { header: 'Qué hay que revisar', width: 70 }];
+    cabecera(revisar);
+    revisar.views = [{ state: 'frozen', ySplit: 1 }];
+    for (const x of exp.pendientes) revisar.addRow([x.num, x.donde, x.documento, x.que]);
+    if (!exp.pendientes.length) revisar.addRow(['', 'Nada pendiente: están todos los documentos obligatorios y se han abierto todos los archivos.']);
+  } else {
+    const leeme = libro.addWorksheet('Léeme');
+    leeme.getColumn(1).width = 100;
+    [
     'Este Excel lo rellena DocuBox automáticamente cada vez que guardas un documento.',
     'Está ordenado como la app: la hoja "Personal" y la hoja "Empresarial", con una franja de color por cada opción y otra por cada apartado (cuenta, inversión…).',
     'Si algún documento aún no tiene opción, sale en la hoja "Sin clasificar".',
@@ -362,13 +432,14 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
     'Para ver un documento, pulsa «📄 Ver» en su fila: se abre directamente (DocuBox tiene que estar abierto, y te pide la contraseña si hace falta).',
     'El enlace «📄 Ver» funciona en el ordenador donde está DocuBox, con la app abierta (también desde la web de Proton Drive en ese ordenador). Desde el móvil u otro ordenador no se puede abrir: los documentos solo se abren con tu llave.',
     'Actualizado el ' + new Date().toLocaleString('es-ES')
-  ]).forEach((t) => nota.addRow([t]));
+    ].forEach((t) => leeme.addRow([t]));
+  }
 
-  const destino = path.join(carpeta, NOMBRE);
+  const destino = path.join(carpeta, exp ? NOMBRE_EXPORTADO : NOMBRE);
   const tmp = path.join(carpeta, '~' + NOMBRE + '.tmp');
   await libro.xlsx.writeFile(tmp);
   fs.renameSync(tmp, destino); // falla si el Excel está abierto en Windows: se reintenta después
   return destino;
 }
 
-module.exports = { crearExcel, NOMBRE, nombreHoja, ENLACE };
+module.exports = { crearExcel, ordenRuta, NOMBRE, NOMBRE_EXPORTADO, nombreHoja, ENLACE };

@@ -275,18 +275,16 @@ test('flujo completo en el navegador', { skip: !chromium, timeout: 240000 }, asy
     const destinoExport = fs.mkdtempSync(path.join(os.tmpdir(), 'caja-export-'));
     const exp = await (await fetch(`${s.origenPanel}/api/exportar`, { method: 'POST', headers: { 'X-Caja-Llave': llave, 'Content-Type': 'application/json' }, body: JSON.stringify({ destino: destinoExport }) })).json();
     assert.ok(exp.documentos >= 2, JSON.stringify(exp));
-    const libroExp = new ExcelJS.Workbook(); await libroExp.xlsx.readFile(path.join(exp.carpeta, 'Resumen de documentos.xlsx'));
-    let enlaceExp = null;
-    libroExp.getWorksheet('Sin clasificar').eachRow((f) => { if (f.getCell(9).value === 'Ferretería López') enlaceExp = f.getCell(1).value; });
-    const archivoExp = path.join(exp.carpeta, ...decodeURIComponent(enlaceExp.hyperlink).split('/'));
-    assert.ok(fs.existsSync(archivoExp), 'el enlace del Excel exportado apunta al PDF: ' + enlaceExp.hyperlink);
-    assert.strictEqual(fs.readFileSync(archivoExp).subarray(0, 4).toString(), '%PDF', 'el PDF no está cifrado');
-    const carpetaGasto = fs.readdirSync(path.dirname(archivoExp)).sort();
-    assert.strictEqual(carpetaGasto.length, 4, 'la ficha, la factura y sus 2 documentos más: ' + carpetaGasto.join(', '));
-    assert.strictEqual(carpetaGasto[0], '1 Datos del formulario.pdf');
-    const ficha = fs.readFileSync(path.join(path.dirname(archivoExp), carpetaGasto[0])).toString('latin1');
-    assert.match(ficha, /Ferreter\\355a L\\363pez/, 'la ficha lleva los datos del formulario');
-    assert.match(ficha, /Visa BBVA/);
+    const libroExp = new ExcelJS.Workbook(); await libroExp.xlsx.readFile(path.join(exp.carpeta, '0 ÍNDICE.xlsx'));
+    let filaExp = null;
+    libroExp.getWorksheet('Sin clasificar').eachRow((f) => { if (f.values.includes('Ferretería López')) filaExp = f; });
+    const enlacesExp = filaExp.values.filter((v) => v && v.hyperlink).map((v) => path.join(exp.carpeta, ...decodeURIComponent(v.hyperlink).split('/')));
+    assert.strictEqual(enlacesExp.length, 3, 'la factura y sus 2 documentos más, cada uno con su enlace');
+    for (const a of enlacesExp) {
+      assert.ok(fs.existsSync(a), 'el enlace apunta a un archivo: ' + a);
+      assert.ok(path.basename(a).startsWith(filaExp.getCell(1).value + ' - '), 'empieza por el número de su fila: ' + a);
+    }
+    assert.strictEqual(fs.readFileSync(enlacesExp[0]).subarray(0, 4).toString(), '%PDF', 'el PDF no está cifrado');
     const textoResumen = [];
     libro.getWorksheet('Resumen').eachRow((f) => textoResumen.push(f.values.slice(1).join('|')));
     assert.ok(textoResumen.some((t) => t.startsWith('Visa BBVA||1|0|0|121')), textoResumen.join('\n'));

@@ -17,8 +17,7 @@ const crypto = require('crypto');
 const QRCode = require('qrcode');
 const zlib = require('zlib');
 const { Vault } = require('./vault');
-const { crearExcel, NOMBRE: NOMBRE_EXCEL } = require('./excel');
-const { crearFicha } = require('./ficha');
+const { crearExcel, ordenRuta, NOMBRE: NOMBRE_EXCEL } = require('./excel');
 const IA = require('./ia');
 const Formato = require('../public/shared/caja-formato.js');
 const Campos = require('../public/shared/campos.js');
@@ -515,12 +514,22 @@ async function crearServidores(opciones) {
   const EXTENSIONES = { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic' };
   const sinBarras = (t) => String(t || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
 
-  /** Copia sin cifrar: los documentos como archivos normales y un Excel que los abre. */
+  /**
+   * Copia sin cifrar, pensada para que la entienda un gestor o un auditor: PERSONAL y EMPRESARIAL, dentro
+   * una carpeta por opción y, en ella, los documentos juntos. Cada gestión tiene un número, que es el mismo
+   * en el Excel («0 ÍNDICE») y al principio del nombre de todos sus documentos.
+   */
   async function exportarSinCifrar(destino, { areas, periodo } = {}) {
-    const elegidos = documentos().filter((d) => !d.danado)
+    const enPeriodo = (d) => !periodo || periodo === d.anio || periodo === d.anio + '-' + d.trimestre;
+    const p = principal();
+    const todos = documentos().filter(enPeriodo);
+    // en el mismo orden que la app y, dentro de cada apartado, por fecha
+    const elegidos = todos.filter((d) => !d.danado)
       .filter((d) => !Array.isArray(areas) || !areas.length || (d.ruta ? areas.includes(Catalogo.areaDe(d.ruta.opcion).id) : areas.includes('sin')))
-      .filter((d) => !periodo || periodo === d.anio || periodo === d.anio + '-' + d.trimestre);
-    const hoy = new Date().toISOString().slice(0, 10);
+      .map((d) => ({ d, k: ordenRuta(d, p) }))
+      .sort((a, b) => a.k.localeCompare(b.k) || (a.d.fecha || '').localeCompare(b.d.fecha || '') || (a.d.anadido || '').localeCompare(b.d.anadido || ''))
+      .map((x) => x.d);
+    const ahora = new Date(), hoy = [ahora.getFullYear(), String(ahora.getMonth() + 1).padStart(2, '0'), String(ahora.getDate()).padStart(2, '0')].join('-');
     let salida = path.join(destino, 'DocuBox exportado ' + hoy), n = 2;
     while (fs.existsSync(salida)) salida = path.join(destino, 'DocuBox exportado ' + hoy + ' (' + n++ + ')');
     fs.mkdirSync(salida, { recursive: true });
@@ -532,63 +541,54 @@ async function crearServidores(opciones) {
       usados.add(r.toLowerCase());
       return r;
     };
-    const archivos = new Map();
-    const campos = camposDe();
-    const fechaEs = (f) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
-    const numero = (n, dec) => n.toLocaleString('es-ES', { minimumFractionDigits: dec, maximumFractionDigits: dec === 0 ? 4 : dec });
-    const mostrarValor = (c, v) => {
-      if (v === undefined || v === null || v === '') return '';
-      if (c.tipo === 'euros') return typeof v === 'number' ? numero(v, 2) + ' €' : String(v);
-      if (c.tipo === 'porcentaje') return typeof v === 'number' ? numero(v, 0) + ' %' : String(v);
-      if (c.tipo === 'numero') return typeof v === 'number' ? numero(v, 0) : String(v);
-      if (c.tipo === 'fecha') return fechaEs(v) || String(v);
-      if (c.tipo === 'lista') { const l = listaPorId(c.lista); const o = l && (l.opciones || []).find((x) => x.id === v); return o ? o.nombre + (o.ultimos4 ? ' ····' + o.ultimos4 : '') : '(borrado)'; }
-      return String(v);
-    };
-    for (const d of elegidos) {
-      const r = rutaDe(d.id); if (!r) continue;
-      const p = proyectoDe(d.proyecto);
-      const titulo = sinBarras([d.fecha, (d.campos && (d.campos.titulo || d.campos.proveedor || d.campos.concepto)) || d.nombre].filter(Boolean).join(' ')).slice(0, 90) || d.id;
-      // Una carpeta por gasto: la ficha con los datos y sus documentos.
-      const sitio = Catalogo.nombres(p, d.ruta).map((x) => sinBarras(x).slice(0, 60)).filter(Boolean);
-      const dirRel = libre(path.join(...(sitio.length ? sitio : ['Sin clasificar']), String(d.anio || ''), String(d.trimestre || ''), titulo));
-      const dir = path.join(salida, dirRel);
-      fs.mkdirSync(dir, { recursive: true });
-      const nombreArchivo = (n, nombre, mime) => {
-        const ext = EXTENSIONES[mime] || path.extname(nombre || '') || '';
-        const base = sinBarras(path.basename(nombre || '', path.extname(nombre || ''))).slice(0, 70) || 'Documento';
-        return n + ' ' + base + ext;
-      };
-      const { datos, contenido } = leerDocumento(r);
-      const principal = nombreArchivo(2, datos.nombre || titulo, datos.mime);
-      fs.writeFileSync(path.join(dir, principal), contenido);
-      archivos.set(d.id, path.join(dirRel, principal));
-      const nombres = [principal];
-      (d.adjuntos || []).forEach((a, i) => {
-        try {
-          const x = leerDocumento(path.join(dirAdjuntos(r), a.id + '.caja'));
-          const n = nombreArchivo(i + 3, x.datos.nombre, x.datos.mime);
-          fs.writeFileSync(path.join(dir, n), x.contenido);
-          nombres.push(n);
-        } catch { /* documento dañado: se salta */ }
-      });
-      const suyos = Campos.deOpcion(organizacion(), d.ruta && d.ruta.opcion, d.tipo);
-      const valores = Campos.limpiar(d.campos, suyos);
-      const filas = [
-        ['Dónde va', d.ruta ? (Catalogo.areaDe(d.ruta.opcion).nombre + ' › ' + Catalogo.nombres(p, d.ruta).join(' › ')) : 'Sin clasificar'],
-        ['Fecha', fechaEs(d.fecha)],
-        ['Tipo', Formato.TIPOS[d.tipo] || 'Otro'],
-        ...suyos.map((c) => [c.etiqueta, mostrarValor(c, valores[c.clave])]),
-        ['Llegó desde', d.origen === 'movil' ? 'Móvil' : 'Ordenador'],
-        ['Añadido el', d.anadido ? new Date(d.anadido).toLocaleString('es-ES') : ''],
-        ['Documentos', nombres.join('\n')]
-      ];
-      fs.writeFileSync(path.join(dir, '1 Datos del formulario.pdf'), crearFicha('Datos del documento', filas, 'Exportado desde DocuBox el ' + new Date().toLocaleString('es-ES') + '.'));
-    }
+    const trozo = (t, max) => sinBarras(t).slice(0, max).replace(/[. ]+$/, ''); // Windows no admite un punto al final
+    const sinExt = (t) => String(t || '').replace(/\.(pdf|jpe?g|png|webp|heic)$/i, '');
+    const extension = (x) => EXTENSIONES[x.mime] || path.extname(x.nombre || '') || '';
+    const cifras = Math.max(3, String(elegidos.length).length);
     const aUrl = (rel) => rel.split(path.sep).map(encodeURIComponent).join('/');
-    const exportados = elegidos.filter((d) => archivos.has(d.id));
-    await crearExcel(exportados, salida, orgExcel(), (d) => aUrl(archivos.get(d.id)), { exportado: true, archivoDe: (d) => archivos.get(d.id).split(path.sep).join('/') });
-    return { carpeta: salida, documentos: exportados.length };
+    const info = new Map(); // id -> { num, archivo, otros: [{ nombre, archivo }] }
+    const pendientes = [];
+    let archivos = 0;
+    elegidos.forEach((d, i) => {
+      const num = String(i + 1).padStart(cifras, '0');
+      const r = rutaDe(d.id);
+      const nombres = Catalogo.nombres(p, d.ruta);
+      const donde = d.ruta ? [Catalogo.areaDe(d.ruta.opcion).nombre, ...nombres].join(' › ') : 'Sin clasificar';
+      const carpetaRel = d.ruta ? path.join(Catalogo.areaDe(d.ruta.opcion).nombre.toUpperCase(), trozo(nombres[0], 60)) : 'Sin clasificar';
+      const c = d.campos || {};
+      const queEs = trozo(sinExt(c.titulo || c.proveedor || c.concepto || d.nombre).replace(/\s*\d{1,2}\/\d{1,2}\/\d{4}$/, ''), 60) || Formato.TIPOS[d.tipo] || 'Documento';
+      const base = [num, ...nombres.slice(1).map((x) => trozo(x, 40)), d.fecha, queEs].filter(Boolean).join(' - ');
+      const uno = { num, archivo: '', otros: [] };
+      info.set(d.id, uno);
+      const falta = (que) => pendientes.push({ num, donde, documento: queEs, que });
+      const escribir = (rutaCaja, nombre) => {
+        const x = leerDocumento(rutaCaja);
+        const rel = libre(path.join(carpetaRel, nombre + extension(x.datos)));
+        fs.mkdirSync(path.join(salida, carpetaRel), { recursive: true });
+        fs.writeFileSync(path.join(salida, rel), x.contenido);
+        archivos += 1;
+        return rel;
+      };
+      let contenido = true;
+      try { if (!r) throw new Error('no está'); leerDocumento(r); } catch { contenido = false; }
+      if (contenido) uno.archivo = escribir(r, base); else falta('El documento no se ha podido abrir y no está en esta copia.');
+      for (const a of d.adjuntos || []) {
+        const nombre = trozo(sinExt(a.nombre), 60) || 'Otro documento';
+        const caja = r && path.join(dirAdjuntos(r), a.id + '.caja');
+        let bien = !a.danado;
+        try { if (bien) leerDocumento(caja); } catch { bien = false; }
+        if (bien) uno.otros.push({ nombre, archivo: escribir(caja, num + ' - ' + nombre) });
+        else falta('«' + nombre + '» no se ha podido abrir y no está en esta copia.');
+      }
+      for (const obligatorio of Catalogo.requeridos(d.ruta && d.ruta.opcion)) {
+        if (!(d.adjuntos || []).some((a) => !a.danado && sinExt(a.nombre) === obligatorio)) falta('Falta ' + obligatorio + '.');
+      }
+    });
+    // de estos no se sabe ni dónde iban: se avisa siempre
+    for (const d of todos.filter((x) => x.danado)) pendientes.push({ num: '', donde: 'No se sabe', documento: d.archivo, que: 'Archivo dañado: no se ha podido abrir y no está en esta copia.' });
+    const partes = Catalogo.AREAS.map((a) => [a.id, a.nombre]).concat([['sin', 'Sin clasificar']]).filter(([id]) => !Array.isArray(areas) || !areas.length || areas.includes(id)).map((x) => x[1]);
+    await crearExcel(elegidos, salida, orgExcel(), (d) => aUrl(info.get(d.id).archivo), { exportado: { info, pendientes, archivos, aUrl, partes, periodo: periodo || '' } });
+    return { carpeta: salida, documentos: elegidos.length, archivos, pendientes: pendientes.length };
   }
 
   function documentos() {
