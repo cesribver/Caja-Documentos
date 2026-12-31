@@ -80,9 +80,13 @@ test('API: cuentas con tarjetas, empresas, billeteras, proyectos y borrar con co
     const p = (await org()).proyectos[0];
     const base = '/api/proyectos/' + p.id + '/apartados';
 
-    // Salud: apartados fijos
+    // Salud: además de los fijos se pueden añadir apartados (sin repetir nombre)
     assert.strictEqual((await post('/api/proyectos/' + p.id + '/abrir', { opcion: 'salud' })).status, 200);
-    assert.strictEqual((await post(base, { opcion: 'salud', nombre: 'Otro' })).status, 400);
+    assert.strictEqual((await post(base, { opcion: 'salud', nombre: 'médico' })).status, 400);
+    assert.strictEqual((await post(base, { opcion: 'salud', nombre: 'Óptica' })).status, 200);
+    // Donativos: se añaden dentro de ofrecidos o recibidos, no sueltos
+    assert.strictEqual((await post(base, { opcion: 'donativos', nombre: 'Parroquia' })).status, 400);
+    assert.strictEqual((await post(base, { opcion: 'donativos', ruta: ['donativos-recibidos'], nombre: 'Parroquia' })).status, 200);
 
     // ---- Organización financiera: cuentas bancarias ----
     assert.strictEqual((await post(base, { opcion: 'org-financiera', datos: { pais: 'España' } })).status, 400, 'hace falta el banco');
