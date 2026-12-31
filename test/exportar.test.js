@@ -55,6 +55,6 @@ test('exportar: dos carpetas, un número por gestión y avisos de lo que falta',
     assert.strictEqual(avisos.length, 3); assert.match(avisos[2][1], /dañado/);
     const leeme = {};
     libro.getWorksheet('Léeme').eachRow((f) => { if (f.getCell(2).value !== null) leeme[f.getCell(1).value] = f.getCell(2).value; });
-    assert.deepStrictEqual([leeme.Periodo, leeme.Gestiones, leeme['Archivos en las carpetas'], leeme['Total de los importes']], ['Todo', 5, 7, 170]);
+    assert.deepStrictEqual([leeme.Periodo, leeme.Gestiones, leeme['Archivos en las carpetas'], leeme['Suma de los importes']], ['Todo', 5, 7, 170]);
   } finally { await s.cerrar(); }
 });

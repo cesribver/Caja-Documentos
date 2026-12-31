@@ -394,7 +394,8 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
     dato('Partes', exp.partes.join(', '));
     dato('Gestiones', documentos.length);
     dato('Archivos en las carpetas', exp.archivos);
-    dato('Total de los importes', totalGastos, EUROS);
+    dato('Suma de los importes', totalGastos, EUROS);
+    dato('', 'Suma ingresos y gastos juntos. Por separado están en la hoja «Resumen».').getCell(2).font = { italic: true, color: { argb: 'FF666666' } };
     const pend = dato('Pendiente de revisar', exp.pendientes.length ? exp.pendientes.length + (exp.pendientes.length === 1 ? ' aviso' : ' avisos') + ': mira la hoja «Pendiente de revisar».' : 'Nada');
     if (exp.pendientes.length) pend.getCell(2).font = { bold: true, color: { argb: 'FFC0392B' } };
     nota.addRow([]);
@@ -415,7 +416,7 @@ async function crearExcel(documentos, carpeta, organizacion, enlace = ENLACE, ex
     revisar.columns = [{ header: 'Nº', width: 7 }, { header: 'Dónde está', width: 55 }, { header: 'Gestión', width: 40 }, { header: 'Qué hay que revisar', width: 70 }];
     cabecera(revisar);
     revisar.views = [{ state: 'frozen', ySplit: 1 }];
-    for (const x of exp.pendientes) revisar.addRow([x.num, x.donde, x.documento, x.que]);
+    for (const x of exp.pendientes) revisar.addRow([x.num, x.donde, x.documento, x.que]).alignment = { vertical: 'top', wrapText: true };
     if (!exp.pendientes.length) revisar.addRow(['', 'Nada pendiente: están todos los documentos obligatorios y se han abierto todos los archivos.']);
   } else {
     const leeme = libro.addWorksheet('Léeme');
