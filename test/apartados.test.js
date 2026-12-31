@@ -29,7 +29,20 @@ test('catálogo: áreas, opciones y apartados como en el plan', () => {
   const conPropio = { arboles: { presupuestos: [{ id: 'g1', nombre: 'Gimnasio', hijos: [] }] } };
   assert.deepStrictEqual(C.arbol('presupuestos', conPropio).slice(-2).map((n) => [n.nombre, n.propio, n.colgable, n.admiteHijos]), [['Efectivo', false, true, false], ['Gimnasio', true, true, false]]);
   assert.ok(C.rutaValida(conPropio, { opcion: 'presupuestos', partes: ['g1'] }));
-  assert.ok(!C.admiteEnRaiz('salud'));
+  // todos los apartados admiten añadir más
+  Object.keys(C.OPCIONES).forEach((o) => assert.ok(C.admitePropios(o), o));
+  const mas = { arboles: {
+    salud: [{ id: 's1', nombre: 'Óptica', hijos: [] }],
+    donativos: [{ id: 'donativos-ofrecidos', fijo: true, hijos: [{ id: 'd1', nombre: 'Parroquia', hijos: [] }] }],
+    proyectos: [{ id: 'p1', nombre: 'Viajes', hijos: [] }]
+  } };
+  assert.ok(C.rutaValida(mas, { opcion: 'salud', partes: ['s1'] }));
+  assert.ok(C.rutaValida(mas, { opcion: 'donativos', partes: ['donativos-ofrecidos', 'd1'] }));
+  assert.strictEqual(C.rutaValida(mas, { opcion: 'donativos', partes: ['donativos-recibidos', 'd1'] }), null);
+  assert.strictEqual(C.bloqueDe('proyectos', mas, ['p1']), 'proyecto');
+  assert.deepStrictEqual(C.requeridos('donativos'), ['DUE DILIGENCE', 'DESCARGO DE RESPONSABILIDAD']);
+  assert.deepStrictEqual(C.requeridos('inversiones'), C.requeridos('donativos'));
+  assert.deepStrictEqual(C.requeridos('salud'), []);
   assert.strictEqual(C.encajar({}, { opcion: 'presupuestos', partes: ['gasolina'] }, 'ticket').tipo, 'documentacion');
   assert.strictEqual(C.encajar({}, { opcion: 'proyectos', partes: ['x'] }, 'ticket').tipo, 'documentacion');
   assert.strictEqual(C.encajar({}, { opcion: 'salud', partes: ['medico'] }, 'documentacion').tipo, 'otro');

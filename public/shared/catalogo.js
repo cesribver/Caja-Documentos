@@ -45,13 +45,13 @@
   ];
 
   var OPCIONES = {
-    'deudas': { nombre: 'Deudas', color: '#D1453B', apartados: lista(['Financieras', 'Personales', 'Del alma']) },
-    'compras': { nombre: 'Compras personales', color: '#E08A1E', apartados: lista(['Vivienda', 'Medios de transporte', 'Vestuario', 'Mobiliario', 'Hobbies y deportes', 'Accesorios de lujo', 'Ocio']) },
-    'salud': { nombre: 'Salud', color: '#1F9D6B', apartados: lista(['Médico', 'Dental', 'Terapéutico', 'Estético', 'Mental']) },
-    'educacion': { nombre: 'Educación', color: '#2F6FD6', apartados: lista(['Personal', 'Familia']) },
-    'reparto': { nombre: '% Repartición de bienes', color: '#8B4FD1', apartados: lista(['Hijos', 'Familia']) },
+    'deudas': { nombre: 'Deudas', color: '#D1453B', ampliable: true, apartados: lista(['Financieras', 'Personales', 'Del alma']) },
+    'compras': { nombre: 'Compras personales', color: '#E08A1E', ampliable: true, apartados: lista(['Vivienda', 'Medios de transporte', 'Vestuario', 'Mobiliario', 'Hobbies y deportes', 'Accesorios de lujo', 'Ocio']) },
+    'salud': { nombre: 'Salud', color: '#1F9D6B', ampliable: true, apartados: lista(['Médico', 'Dental', 'Terapéutico', 'Estético', 'Mental']) },
+    'educacion': { nombre: 'Educación', color: '#2F6FD6', ampliable: true, apartados: lista(['Personal', 'Familia']) },
+    'reparto': { nombre: '% Repartición de bienes', color: '#8B4FD1', ampliable: true, apartados: lista(['Hijos', 'Familia']) },
     'doc-personal': {
-      nombre: 'Documentación importante', color: '#6B5B4B', soloDocumentos: true,
+      nombre: 'Documentación importante', color: '#6B5B4B', soloDocumentos: true, ampliable: true,
       apartados: con(lista(['Antecedentes', 'Pasaporte compulsado', 'DNI compulsado', 'Carnet de conducir', 'Billeteras cripto', 'Información personal']), 'billeteras-cripto', {
         abierto: true, bloque: 'billetera', niveles: 1,
         camposBloque: [
@@ -86,13 +86,14 @@
       ]
     },
     'doc-empresarial': { nombre: 'Documentación importante', color: '#4E5D6C', libre: true, bloque: 'apartado', soloDocumentos: true },
-    'donativos': { nombre: 'Donativos', color: '#D6407A', lados: lista(['Donativos ofrecidos', 'Donativos recibidos']), apartados: lista(['Fundaciones/organizaciones', 'Familia/amigos', 'Persona con necesidad', 'Becas']) },
-    'inversiones': { nombre: 'Inversiones', color: '#0E8C8C', libre: true, bloque: 'inversión', tipos: lista(['Inmobiliaria/bienes raíces', 'Capital', 'Medios de transporte', 'Minerales', 'Tecnología', 'Commodities', 'Fiducias', 'Plataformas de alto rendimiento', 'Joyería y arte', 'Cuidado del medio']), ladosPrimerNivel: lista(['Inversión', 'Beneficio']) },
+    'donativos': { nombre: 'Donativos', color: '#D6407A', ampliable: true, requeridos: ['DUE DILIGENCE', 'DESCARGO DE RESPONSABILIDAD'], lados: lista(['Donativos ofrecidos', 'Donativos recibidos']), apartados: lista(['Fundaciones/organizaciones', 'Familia/amigos', 'Persona con necesidad', 'Becas']) },
+    'inversiones': { nombre: 'Inversiones', color: '#0E8C8C', libre: true, requeridos: ['DUE DILIGENCE', 'DESCARGO DE RESPONSABILIDAD'], bloque: 'inversión', tipos: lista(['Inmobiliaria/bienes raíces', 'Capital', 'Medios de transporte', 'Minerales', 'Tecnología', 'Commodities', 'Fiducias', 'Plataformas de alto rendimiento', 'Joyería y arte', 'Cuidado del medio']), ladosPrimerNivel: lista(['Inversión', 'Beneficio']) },
     'proyectos': {
-      nombre: 'Proyectos', color: '#A0652E', soloDocumentos: true,
+      nombre: 'Proyectos', color: '#A0652E', soloDocumentos: true, ampliable: true,
+      propios: { bloque: 'proyecto' }, // en los apartados que añada el usuario también se crean proyectos
       apartados: lista(['Personales/futuros', 'Info y directrices de proyectos/paquetes']).map(function (a) { return Object.assign(a, { abierto: true, bloque: 'proyecto', niveles: 3 }); })
     },
-    'asesorias': { nombre: 'Asesorías', color: '#7A4E8C', soloDocumentos: true, apartados: lista(['Legal', 'Financiera', 'Comercial', 'Administrativa']) }
+    'asesorias': { nombre: 'Asesorías', color: '#7A4E8C', soloDocumentos: true, ampliable: true, apartados: lista(['Legal', 'Financiera', 'Comercial', 'Administrativa']) }
   };
 
   var NIVELES_PROPIOS = 3; // niveles de apartados que crea el usuario (sin contar Ingresos/Gastos)
@@ -110,11 +111,13 @@
   function sinFormulario(opcion) { return !!(OPCIONES[opcion] && OPCIONES[opcion].sinFormulario); }
 
   /** ¿Se pueden crear en el primer nivel? (opciones libres, y las fijas ampliables como Presupuestos mensuales) */
-  function admiteEnRaiz(opcion) { var op = OPCIONES[opcion]; return !!(op && (op.libre || op.ampliable)); }
+  function admiteEnRaiz(opcion) { var op = OPCIONES[opcion]; return !!(op && (op.libre || (op.ampliable && !op.lados))); }
+  /** Archivos obligatorios de cada gestión en esta opción (Donativos e Inversiones). */
+  function requeridos(opcion) { return (OPCIONES[opcion] && OPCIONES[opcion].requeridos) || []; }
   /** ¿Se pueden crear apartados propios en esta opción (en ella o dentro de un apartado fijo abierto)? */
   function admitePropios(opcion) {
     var op = OPCIONES[opcion];
-    return !!(op && (admiteEnRaiz(opcion) || (op.apartados || []).some(function (a) { return a.abierto; })));
+    return !!(op && (admiteEnRaiz(opcion) || op.ampliable || (op.apartados || []).some(function (a) { return a.abierto; })));
   }
   function nombreTipo(opcion, tipo) {
     var op = OPCIONES[opcion], t = op && op.tipos && op.tipos.filter(function (x) { return x.id === tipo; })[0];
@@ -150,16 +153,27 @@
       });
     };
     if (!op.libre) {
-      var fijos = op.apartados.map(function (a) {
-        if (!a.abierto) return copiaFija(a, true);
-        var suyo = guardado.filter(function (g) { return g.id === a.id; })[0];
-        var f = copiaFija(a, false, convertir((suyo && suyo.hijos) || [], 1, a.niveles || NIVELES_PROPIOS, false, a.camposBloque));
-        f.admiteHijos = true; f.abierto = true; f.bloqueHijos = a.bloque; f.camposHijos = a.camposBloque || null;
+      // los apartados fijos más los que haya creado el usuario («guardados» = lo que hay ahí)
+      var apartadosDe = function (guardados) {
+        var fijos = op.apartados.map(function (a) {
+          if (!a.abierto) return copiaFija(a, true);
+          var suyo = guardados.filter(function (g) { return g.id === a.id; })[0];
+          var f = copiaFija(a, false, convertir((suyo && suyo.hijos) || [], 1, a.niveles || NIVELES_PROPIOS, false, a.camposBloque));
+          f.admiteHijos = true; f.abierto = true; f.bloqueHijos = a.bloque; f.camposHijos = a.camposBloque || null;
+          return f;
+        });
+        if (!op.ampliable) return fijos;
+        var propios = guardados.filter(function (g) { return !g.fijo; });
+        return fijos.concat(convertir(propios, 1, op.propios ? NIVELES_PROPIOS : 1).map(function (n) { if (op.propios) n.bloqueHijos = op.propios.bloque; return n; }));
+      };
+      // Donativos ofrecidos / recibidos: cada lado con los fijos y los suyos propios
+      if (op.lados) return op.lados.map(function (l) {
+        var suyo = guardado.filter(function (g) { return g.id === l.id; })[0];
+        var f = copiaFija(l, false, apartadosDe((suyo && suyo.hijos) || []));
+        f.admiteHijos = !!op.ampliable;
         return f;
       });
-      if (op.lados) return op.lados.map(function (l) { return copiaFija(l, false, fijos); });
-      if (op.ampliable) return fijos.concat(convertir(guardado.filter(function (g) { return !g.fijo; }), 1, 1));
-      return fijos;
+      return apartadosDe(guardado);
     }
     return convertir(guardado, 1, op.niveles || NIVELES_PROPIOS, !!op.ladosPrimerNivel, op.camposBloque);
   }
@@ -184,6 +198,7 @@
     if (partes.length === 1 && !op.libre) {
       var a = (op.apartados || []).filter(function (x) { return x.id === partes[0]; })[0];
       if (a && a.abierto) return a.bloque;
+      if (!a && op.propios) return op.propios.bloque;
     }
     return 'apartado';
   }
@@ -239,5 +254,5 @@
     return true;
   }
 
-  return { AREAS: AREAS, OPCIONES: OPCIONES, TIPO_DOC: TIPO_DOC, soloDocumentos: soloDocumentos, sinFormulario: sinFormulario, admiteEnRaiz: admiteEnRaiz, admiteTipo: admiteTipo, opcionesPara: opcionesPara, arbolPara: arbolPara, encajar: encajar, camposDeBloque: camposDeBloque, bloqueDe: bloqueDe, oculto: oculto, etiqueta: etiqueta, NIVELES_PROPIOS: NIVELES_PROPIOS, areaDe: areaDe, admitePropios: admitePropios, nombreTipo: nombreTipo, arbol: arbol, camino: camino, rutaValida: rutaValida, nombres: nombres, dentroDe: dentroDe };
+  return { AREAS: AREAS, OPCIONES: OPCIONES, TIPO_DOC: TIPO_DOC, soloDocumentos: soloDocumentos, sinFormulario: sinFormulario, admiteEnRaiz: admiteEnRaiz, requeridos: requeridos, admiteTipo: admiteTipo, opcionesPara: opcionesPara, arbolPara: arbolPara, encajar: encajar, camposDeBloque: camposDeBloque, bloqueDe: bloqueDe, oculto: oculto, etiqueta: etiqueta, NIVELES_PROPIOS: NIVELES_PROPIOS, areaDe: areaDe, admitePropios: admitePropios, nombreTipo: nombreTipo, arbol: arbol, camino: camino, rutaValida: rutaValida, nombres: nombres, dentroDe: dentroDe };
 });

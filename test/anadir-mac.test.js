@@ -148,6 +148,24 @@ test('Mac: lo que añades en un apartado se ve al momento', { skip: !chromium, t
       assert.strictEqual(await pc.inputValue('#ac-titulo'), 'presupuesto-gimnasio');
       await pc.fill('#ac-x-limite', '50');
     });
+    // Donativos: apartado nuevo con + y gestión que no se guarda sin sus dos documentos
+    await pc.click('.area-empresarial .chip:text-is("Donativos")');
+    await pc.click('#panel-bloques .bloque-tarjeta:has(.bloque-nombre:text-is("Donativos ofrecidos")) .apartado-mas');
+    await pc.fill('#apartado-nombre', 'Becas');
+    await pc.click('#apartado-aceptar');
+    await pc.waitForFunction(() => /Ya hay uno/.test(document.getElementById('apartado-error').textContent));
+    await pc.fill('#apartado-nombre', 'Parroquia');
+    await pc.click('#apartado-aceptar');
+    await pc.waitForSelector('#dialogo-apartado', { state: 'hidden' });
+    await pc.click('#panel-bloques .apartado-chip:text-is("Parroquia")');
+    await subir('donativo', async () => {
+      await pc.click('#anadir-guardar');
+      assert.match(await pc.textContent('#anadir-error'), /DUE DILIGENCE, DESCARGO DE RESPONSABILIDAD/);
+      for (const n of ['DUE DILIGENCE', 'DESCARGO DE RESPONSABILIDAD']) {
+        await pc.setInputFiles('#anadir-requeridos .requerido[data-nombre="' + n + '"] input', { name: 'x.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 ' + n) });
+      }
+    });
+    await pc.waitForFunction(() => /📎/.test(document.body.textContent));
     // en Deudas sale la casilla; en Salud, no
     await pc.click('.area-personal .chip:text-is("Deudas")');
     await pc.click('#panel-bloques .bloque-tarjeta:has(.bloque-nombre:text-is("Financieras"))');

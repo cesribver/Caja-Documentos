@@ -282,19 +282,25 @@ async function crearServidores(opciones) {
     let lista = p.arboles[ruta.opcion], cambio = false;
     const partes = [];
     let segs = nombres.slice(0, 8);
-    if (op.ampliable) {
-      // Presupuestos mensuales: si es uno de los fijos (o se llama igual), ese; si no, uno propio
+    if (!op.libre) {
+      const entrar = (id) => {
+        let g = lista.find((x) => x.id === id);
+        if (!g) { g = { id, fijo: true, hijos: [] }; lista.push(g); cambio = true; }
+        partes.push(id);
+        lista = g.hijos = g.hijos || [];
+        segs = segs.slice(1);
+      };
+      if (op.lados) { // Donativos: primero ofrecidos o recibidos
+        const lado = op.lados.find((l) => segs[0] && l.id === segs[0].id);
+        if (!lado) return null;
+        entrar(lado.id);
+      }
+      // si es uno de los fijos (o se llama igual), ese; si no, uno creado por el usuario
       const s0 = segs[0] || {}, fijo = op.apartados.find((a) => a.id === s0.id || a.nombre.toLowerCase() === String(s0.nombre || '').trim().toLowerCase());
-      if (fijo) return { opcion: ruta.opcion, partes: [fijo.id] };
-    } else if (!op.libre) {
+      if (fijo && !fijo.abierto) return { opcion: ruta.opcion, partes: [...partes, fijo.id] };
       // Billeteras cripto, Proyectos…: lo creado en el móvil va dentro de su apartado fijo
-      const fijo = (op.apartados || []).find((a) => a.abierto && segs[0] && a.id === segs[0].id);
-      if (!fijo) return null;
-      let guardado = lista.find((x) => x.id === fijo.id);
-      if (!guardado) { guardado = { id: fijo.id, fijo: true, hijos: [] }; lista.push(guardado); cambio = true; }
-      partes.push(fijo.id);
-      lista = guardado.hijos = guardado.hijos || [];
-      segs = segs.slice(1);
+      if (fijo) entrar(fijo.id);
+      else if (!op.ampliable) return null;
     }
     for (const [i, seg] of segs.entries()) {
       const nombre = String((seg && seg.nombre) || '').trim().slice(0, 60);
@@ -1072,7 +1078,7 @@ async function crearServidores(opciones) {
       const guardados = []; let nivel = raiz;
       for (const [i, id] of partes.entries()) {
         let n = nivel.find((x) => x.id === id);
-        if (!n && i === 0 && !op.libre && vista[0].abierto) { n = { id, fijo: true, hijos: [] }; nivel.push(n); }
+        if (!n && i === 0 && !op.libre && (vista[0].abierto || op.lados)) { n = { id, fijo: true, hijos: [] }; nivel.push(n); }
         if (!n) return responder(res, 400, { error: 'Este apartado no se puede cambiar' });
         guardados.push(n); nivel = n.hijos = n.hijos || [];
       }
@@ -1098,9 +1104,10 @@ async function crearServidores(opciones) {
         const c = campos && campos.find((x) => x.nombre);
         return String(c && d ? d[c.clave] || '' : b.nombre || '').trim().slice(0, 60);
       };
-      // (en Presupuestos mensuales tampoco puede llamarse como uno de los fijos)
-      const fijosRaiz = op.ampliable ? op.apartados : [];
-      const repetido = (lista, candidato, excepto) => (lista === raiz && fijosRaiz.some((x) => x.nombre.toLowerCase() === candidato.nombre.toLowerCase())) || lista.some((x) => x !== excepto && !x.fijo && Catalogo.etiqueta(x).toLowerCase() === Catalogo.etiqueta(candidato).toLowerCase());
+      // tampoco puede llamarse como uno de los fijos que tiene al lado
+      const junto = op.lados ? padrePartes.length === 1 : !padrePartes.length;
+      const fijosAqui = op.ampliable && junto ? op.apartados : [];
+      const repetido = (lista, candidato, excepto) => (fijosAqui.some((x) => x.nombre.toLowerCase() === candidato.nombre.toLowerCase())) || lista.some((x) => x !== excepto && !x.fijo && Catalogo.etiqueta(x).toLowerCase() === Catalogo.etiqueta(candidato).toLowerCase());
       if (m[2] === 'apartados') { // crear dentro de «ruta» (vacía = primer nivel)
         const padre = vista[vista.length - 1];
         if (padre && !padre.admiteHijos) return responder(res, 400, { error: 'No se pueden crear más niveles aquí' });

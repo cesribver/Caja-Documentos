@@ -396,3 +396,9 @@ a.boton { text-decoration: none; display: inline-block; }
 @media (max-width: 720px) { .campos-areas { grid-template-columns: 1fr; } }
 #copiar-lista .copiar-grupo { display: grid; grid-template-columns: 1fr 1fr; gap: .1rem 1rem; }
 #copiar-lista .marca { display: block; }
+
+/* Documentos obligatorios (Donativos e Inversiones) */
+.requeridos { margin: 1rem 0; padding: .8rem 1rem; border: 1.5px solid #c9c2b3; border-radius: 12px; }
+.requeridos[hidden] { display: none; }
+.requeridos h3 { margin: 0 0 .5rem; font-size: 1rem; }
+.requerido { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; margin: .5rem 0; }

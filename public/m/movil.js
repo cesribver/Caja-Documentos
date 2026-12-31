@@ -172,7 +172,7 @@
 
   function empezar() {
     var ultimo = localStorage.getItem('caja-ultimo-proyecto');
-    actual = { paginas: [], pdf: null, tipo: null, proyecto: null, extra: [] };
+    actual = { paginas: [], pdf: null, tipo: null, proyecto: null, extra: [], requeridos: {} };
     pintarExtra();
     if (org.proyectos.length === 1) actual.proyecto = org.proyectos[0].id;
     else if (org.proyectos.some(function (p) { return p.id === ultimo; })) actual.proyecto = ultimo;
@@ -368,6 +368,32 @@
     }, Promise.resolve()).then(pintarExtra).catch(function (e) { $('error-revisar').textContent = e.message; });
   }
 
+  // Donativos e Inversiones: cada gestión lleva sus documentos obligatorios
+  function obligatorios() { return actual.ruta ? CAT.requeridos(actual.ruta.opcion) : []; }
+  function pintarRequeridos() {
+    var nombres = obligatorios(), cont = $('lista-requeridos'); cont.textContent = '';
+    $('zona-requeridos').hidden = !nombres.length;
+    nombres.forEach(function (nombre) {
+      var x = actual.requeridos[nombre];
+      var caja = document.createElement('div'); caja.className = 'requerido'; caja.dataset.nombre = nombre;
+      var t = document.createElement('strong'); t.textContent = nombre; caja.appendChild(t);
+      var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*,application/pdf'; i.hidden = true;
+      i.addEventListener('change', function () { var a = this.files[0]; this.value = ''; if (a) recibirRequerido(nombre, a); });
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'boton secundario';
+      b.textContent = x ? '✓ Subido · cambiar' : '📎 Subir ' + nombre;
+      b.addEventListener('click', function () { i.click(); });
+      caja.appendChild(b); caja.appendChild(i); cont.appendChild(caja);
+    });
+    return nombres.filter(function (n) { return !actual.requeridos[n]; });
+  }
+  function recibirRequerido(nombre, archivo) {
+    var doc = actual;
+    var listo = archivo.type === 'application/pdf'
+      ? archivo.arrayBuffer().then(function (b) { return { nombre: nombre + '.pdf', mime: 'application/pdf', bytes: new Uint8Array(b) }; })
+      : fotoAJpeg(archivo).then(function (f) { URL.revokeObjectURL(f.vista); return { nombre: nombre + '.jpg', mime: 'image/jpeg', bytes: f.bytes }; });
+    listo.then(function (x) { doc.requeridos[nombre] = x; pintarTipos(); }).catch(function (e) { $('error-revisar').textContent = e.message; });
+  }
+
   var sinAntes = false;
   function pintarTipos() {
     var zona = $('proyectos'); zona.textContent = '';
@@ -402,11 +428,13 @@
       });
       cont.appendChild(b);
     });
-    var faltaProyecto = false;
+    var faltaProyecto = false, faltaDoc = false;
     var faltaApartado = actual.ruta && (!CAT.rutaValida(proyectoActual(), actual.ruta) || (actual.tipo && !CAT.admiteTipo(actual.ruta.opcion, actual.tipo)));
     var listo = !faltaProyecto && !faltaApartado && (actual.tipo || sin || modo === 'ia');
+    var faltan = pintarRequeridos();
+    if (listo && faltan.length) listo = false, faltaDoc = true;
     $('guardar').disabled = !listo;
-    $('guardar').textContent = listo ? 'Guardar' : faltaProyecto ? 'Elige el proyecto para guardar' : faltaApartado ? 'Elige el apartado para guardar' : 'Elige qué es para guardar';
+    $('guardar').textContent = listo ? 'Guardar' : faltaDoc ? 'Sube los dos documentos obligatorios para guardar' : faltaProyecto ? 'Elige el proyecto para guardar' : faltaApartado ? 'Elige el apartado para guardar' : 'Elige qué es para guardar';
   }
 
   // ----- ¿Dónde va? Opción (Personal / Empresarial) y apartados -----
@@ -495,7 +523,7 @@
       }
       cont.appendChild(l);
       // + para crear al mismo nivel (empresa, apartado…), como en el ordenador
-      if (!esLados && ((nivel === 0 && CAT.admiteEnRaiz(actual.ruta.opcion)) || (padre && padre.admiteHijos))) cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, nivel), padre));
+      if ((!esLados || (op.lados && nivel === 1)) && ((nivel === 0 && CAT.admiteEnRaiz(actual.ruta.opcion)) || (padre && padre.admiteHijos))) cont.appendChild(botonNuevoRuta(actual.ruta.partes.slice(0, nivel), padre));
       var elegido = nodos.filter(function (n) { return n.id === actual.ruta.partes[nivel]; })[0];
       if (!elegido) break;
       // billetera: su dirección, para copiarla o compartirla
@@ -578,7 +606,7 @@
       if (!x) return { error: 'No se encuentra dónde crearlo.' };
       lista = x.hijos = x.hijos || [];
     }
-    if (!rutaPadre.length && op.ampliable && op.apartados.some(function (a) { return a.nombre.toLowerCase() === nombre.toLowerCase(); })) return { error: 'Ya hay uno con ese nombre.' };
+    if (op.ampliable && rutaPadre.length === (op.lados ? 1 : 0) && op.apartados.some(function (a) { return a.nombre.toLowerCase() === nombre.toLowerCase(); })) return { error: 'Ya hay uno con ese nombre.' };
     if (lista.some(function (n) { return !n.fijo && n.nombre.toLowerCase() === nombre.toLowerCase(); })) return { error: 'Ya hay uno con ese nombre.' };
     var nuevo = { id: 'n' + idAleatorio().slice(0, 12), nombre: nombre, hijos: [], nuevo: true };
     if (campoNombre) { nuevo.datos = {}; nuevo.datos[campoNombre.clave] = nombre; }
@@ -614,6 +642,10 @@
       $('error-revisar').textContent = 'Falta rellenar: ' + faltan.map(function (k) { return k.etiqueta; }).join(', ') + '.';
       return;
     }
+    var sinSubir = obligatorios().filter(function (n) { return !actual.requeridos[n]; });
+    if (sinSubir.length) { $('error-revisar').textContent = 'Falta subir: ' + sinSubir.join(', ') + '.'; return; }
+    // lo que va con el documento: los obligatorios y los demás
+    var extras = obligatorios().map(function (n) { return actual.requeridos[n]; }).concat(actual.extra);
     $('error-revisar').textContent = '';
     var boton = $('guardar'); boton.disabled = true; boton.textContent = 'Guardando…';
     try {
@@ -639,18 +671,18 @@
       var proyecto = org.proyectos.filter(function (p) { return p.id === actual.proyecto; })[0];
       if (rutaGuardar()) etiqueta = CAT.nombres(proyectoActual(), rutaGuardar()).join(' › ') + ' · ' + etiqueta;
       var clave = WEB ? null : F.deBase64Url(conexion.clave);
-      var adjuntos = WEB ? [] : actual.extra.map(function (x) {
+      var adjuntos = WEB ? [] : extras.map(function (x) {
         return { id: idAleatorio(), caja: F.crearCaja({ nombre: x.nombre, mime: x.mime, origen: 'movil', anadido: new Date().toISOString() }, x.bytes, clave) };
       });
-      if (actual.extra.length) etiqueta += ' · 📎 ' + (actual.extra.length + 1);
+      if (extras.length) etiqueta += ' · 📎 ' + (extras.length + 1);
       var idEnvio = idAleatorio();
       // PDF con los datos dentro, listo para «Enviar a Proton Drive» (el ordenador los lee al importarlo).
-      var meta = { v: 1, id: idEnvio, fecha: fecha, proyecto: actual.proyecto || '', ruta: rutaGuardar(), rutaNombres: nombresRuta(rutaGuardar()), tipo: tipo, nombre: nombre, campos: campos || {}, extras: actual.extra.length, nuevas: opcionesNuevas(campos) };
+      var meta = { v: 1, id: idEnvio, fecha: fecha, proyecto: actual.proyecto || '', ruta: rutaGuardar(), rutaNombres: nombresRuta(rutaGuardar()), tipo: tipo, nombre: nombre, campos: campos || {}, extras: extras.length, nuevas: opcionesNuevas(campos) };
       var pdfProton = actual.pdf ? (ponerDatosEnPdf(actual.pdf.bytes, meta) || actual.pdf.bytes) : fotosAPdf(actual.paginas, meta);
       var proton = {
         nombre: nombreSeguro(etiquetaBase + ' ' + idEnvio.slice(0, 6)) + '.pdf',
         pdf: pdfProton,
-        extras: actual.extra.map(function (x) { return { nombre: x.nombre, mime: x.mime, bytes: x.bytes }; })
+        extras: extras.map(function (x) { return { nombre: x.nombre, mime: x.mime, bytes: x.bytes }; })
       };
       var envio = { id: idEnvio, carpeta: F.carpetaDe(fecha), proyecto: actual.proyecto || '', caja: caja, adjuntos: adjuntos, proton: proton, etiqueta: etiqueta, creado: Date.now(), estado: 'pendiente' };
     } catch (e) {
