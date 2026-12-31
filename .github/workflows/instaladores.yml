@@ -24,13 +24,13 @@ jobs:
       - run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
       - run: npm test
 
-  instalador:
+  mac: # en Linux: GitHub se queda a menudo sin Macs libres
     needs: pruebas
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-15-intel]  # el Intel crea los dos instaladores (Apple e Intel)
-    runs-on: ${{ matrix.os }}
+    uses: ./.github/workflows/mac-respaldo.yml
+
+  windows:
+    needs: pruebas
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,32 +39,21 @@ jobs:
       - name: Probar la lectura rápida con el lector de texto del sistema
         run: node test/ocr-sistema.js
       - name: Crear instalador (sin firmar)
-        run: npx electron-builder --publish never ${{ startsWith(matrix.os, 'macos') && '--mac --x64 --arm64' || '--win' }}
+        run: npx electron-builder --publish never --win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-          # Firma ad-hoc (sin certificado ni secretos): también en las propuestas de cambios.
-          CSC_FOR_PULL_REQUEST: 'true'
-      - name: Comprobar la firma del Mac
-        if: startsWith(matrix.os, 'macos')
-        run: |
-          for app in dist/mac*/*.app; do
-            codesign --verify --deep --strict --verbose=2 "$app"
-            codesign -dv "$app" 2>&1 | grep -E 'Signature=adhoc|Identifier'
-          done
       - name: Abrir el programa y pulsar un enlace «Ver» del Excel
         run: node test/arranque.js
         timeout-minutes: 3
       - uses: actions/upload-artifact@v4
         with:
-          name: DocuBox-${{ runner.os }}
-          path: |
-            dist/*.exe
-            dist/*.dmg
+          name: DocuBox-Windows
+          path: dist/*.exe
           if-no-files-found: error
 
   # Página de descarga pública (sin cuenta de GitHub): solo al publicar una versión (etiqueta v…)
   publicar:
-    needs: instalador
+    needs: [mac, windows]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.version != ''
     runs-on: ubuntu-latest
     permissions:
@@ -73,7 +62,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: instaladores, merge-multiple: true }
-      - run: ls -la instaladores
+      - run: ls -la instaladores && test -f instaladores/DocuBox-Mac-arm64.dmg -a -f instaladores/DocuBox-Mac-x64.dmg -a -f instaladores/DocuBox-Windows.exe -a -f docs/DocuBox-Guia-de-uso.pdf
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.version != '' && format('v{0}', inputs.version) || github.ref_name }}
@@ -84,6 +73,7 @@ jobs:
             instaladores/*.dmg
             instaladores/*.exe
             docs/DocuBox-Guia-de-instalacion.pdf
+            docs/DocuBox-Guia-de-uso.pdf
           body: |
             ## Descargar DocuBox
 
@@ -97,4 +87,10 @@ jobs:
 
             Pulsa el nombre de tu archivo y se descargará en tu carpeta **Downloads**.
 
-            📘 **Guía de instalación (PDF, 2 páginas):** [DocuBox-Guia-de-instalacion.pdf](https://github.com/${{ github.repository }}/releases/latest/download/DocuBox-Guia-de-instalacion.pdf)
+            **En el iPhone o Android** no se descarga nada desde aquí: el móvil se conecta desde DocuBox en el ordenador, con un código QR. Lo explica la guía de instalación.
+
+            ## Guías
+
+            📘 [Guía de instalación (PDF)](https://github.com/${{ github.repository }}/releases/latest/download/DocuBox-Guia-de-instalacion.pdf)
+
+            📗 [Guía de uso (PDF)](https://github.com/${{ github.repository }}/releases/latest/download/DocuBox-Guia-de-uso.pdf)

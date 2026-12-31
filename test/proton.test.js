@@ -78,6 +78,13 @@ test('DocuBox encuentra Proton Drive solo, sin configurar nada', async () => {
     assert.ok(fs.existsSync(path.join(proton, 'DocuBox')), 'crea la carpeta DocuBox en Proton Drive');
     fs.writeFileSync(path.join(proton, 'DocuBox', 'Dos.pdf'), fotosAPdf([{ bytes: JPEG, ancho: 10, alto: 10 }], { v: 1, id: 'e'.repeat(32), fecha: '2026-12-02', tipo: 'factura', nombre: 'Dos', campos: {} }));
     assert.strictEqual((await (await post('/api/importar-proton')).json()).importados, 1);
+    // y en una carpeta dentro de DocuBox (DocuBox › docs movil), sin tocar lo que no sea suyo
+    const dentro = path.join(proton, 'DocuBox', 'docs movil');
+    fs.mkdirSync(dentro);
+    fs.writeFileSync(path.join(dentro, 'ajeno.pdf'), '%PDF-1.4 otro');
+    fs.writeFileSync(path.join(dentro, 'Tres.pdf'), fotosAPdf([{ bytes: JPEG, ancho: 10, alto: 10 }], { v: 1, id: 'f'.repeat(32), fecha: '2026-12-03', tipo: 'factura', nombre: 'Tres', campos: {} }));
+    assert.strictEqual((await (await post('/api/importar-proton')).json()).importados, 1);
+    assert.deepStrictEqual(fs.readdirSync(dentro), ['ajeno.pdf']);
   } finally {
     await s.cerrar();
   }

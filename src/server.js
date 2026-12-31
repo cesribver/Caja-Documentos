@@ -251,18 +251,27 @@ async function crearServidores(opciones) {
   // cifrados en su proyecto y se borra el PDF de la carpeta de Proton Drive (ya está en DocuBox).
   const MAX_ENTRADA = 60 * 1024 * 1024;
   // Dónde se buscan los PDF que llegan del móvil. Si eliges una carpeta, solo esa.
-  // Si no, la raíz de cada Proton Drive de este ordenador y su carpeta «DocuBox» (se crea si no existe).
+  // Si no, la raíz de cada Proton Drive de este ordenador y su carpeta «DocuBox» (se crea si no existe),
+  // con las carpetas que haya dentro de ella. Solo se recogen los PDF hechos con la app del móvil.
   // (Es independiente de dónde se guarda la copia del Excel.)
   function carpetaEntrada() { return (vault.datos && vault.datos.carpetaEntrada) || ''; }
+  async function conSubcarpetas(dir, nivel = 0) {
+    if (nivel >= 3) return [dir];
+    let dentro = [];
+    try { dentro = (await fsp.readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory() && !e.name.startsWith('.')); } catch { /* sin permiso: se avisa al leerla */ }
+    const salida = [dir];
+    for (const e of dentro) salida.push(...await conSubcarpetas(path.join(dir, e.name), nivel + 1));
+    return salida;
+  }
   async function carpetasDeEntrada(nubes) {
     const lista = [];
-    if (carpetaEntrada()) lista.push(carpetaEntrada());
+    if (carpetaEntrada()) lista.push(...(path.basename(carpetaEntrada()) === 'DocuBox' ? await conSubcarpetas(carpetaEntrada()) : [carpetaEntrada()]));
     else {
       for (const n of nubes || await carpetasNube(opciones.casa)) {
         if (!n.nombre.startsWith('Proton')) continue;
         const docubox = path.join(n.ruta, 'DocuBox');
         try { await fsp.mkdir(docubox, { recursive: true }); } catch { /* sin permiso: solo la raíz */ }
-        lista.push(n.ruta, docubox);
+        lista.push(n.ruta, ...await conSubcarpetas(docubox));
       }
     }
     const vistas = new Set(), salida = [];

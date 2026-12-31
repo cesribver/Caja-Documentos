@@ -1314,12 +1314,17 @@
     var s = Math.round((Date.now() - t) / 1000);
     return s < 60 ? 'hace ' + Math.max(s, 1) + ' s' : s < 3600 ? 'hace ' + Math.round(s / 60) + ' min' : new Date(t).toLocaleTimeString('es-ES');
   }
+  // Las carpetas de dentro de «DocuBox» también se miran: en la pantalla basta con decirlo, sin la lista entera
+  function carpetasVistas(lista) {
+    var esDentro = function (c) { return lista.some(function (o) { return /[\\/]DocuBox$/.test(o) && c !== o && (c.indexOf(o + '/') === 0 || c.indexOf(o + '\\') === 0); }); };
+    return lista.filter(function (c) { return !esDentro(c); }).map(function (c) { return c + (lista.some(function (x) { return x !== c && esDentro(x) && x.indexOf(c) === 0 && /[\\/]DocuBox$/.test(c); }) ? ' (y las carpetas de dentro)' : ''); });
+  }
   function pintarProton(p) {
     if (!p) return;
     var t = 'Proton Drive: ';
     if (!p.revisado) t += 'todavía no se ha revisado.';
     else if (!p.carpetas.length) t += 'no se encuentra en este ordenador.';
-    else t += 'revisado ' + haceCuanto(p.revisado) + ' en ' + p.carpetas.join(' y ') + '.';
+    else t += 'revisado ' + haceCuanto(p.revisado) + ' en ' + carpetasVistas(p.carpetas).join(' y ') + '.';
     if (p.importados) t += ' Recogidos desde que abriste DocuBox: ' + p.importados + ' (el último ' + haceCuanto(p.ultimoImportado) + ').';
     $('proton-estado').textContent = t + (p.elegida ? ' (carpeta elegida por ti)' : '');
     $('proton-automatico').hidden = !p.elegida;
