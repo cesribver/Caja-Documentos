@@ -1,0 +1,93 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>DocuBox · Guía de instalación</title><style>@page { size: A4; margin: 15mm 17mm 14mm; }
+* { box-sizing: border-box; }
+body { font-family: "Inter", "Helvetica Neue", Arial, sans-serif; color: #1F2A37; font-size: 11pt; line-height: 1.45; margin: 0; }
+header { display: flex; align-items: center; gap: 14px; border-bottom: 1px solid #E3DED3; padding-bottom: 10px; margin-bottom: 12px; }
+header img { width: 48px; height: 48px; }
+h1 { font-size: 21pt; margin: 0; font-weight: 600; letter-spacing: -.02em; }
+header p { margin: 2px 0 0; color: #6B7280; }
+h2 { font-size: 14pt; margin: 17px 0 5px; font-weight: 600; display: flex; align-items: center; gap: 10px; break-after: avoid; }
+h2 span { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: #2E4A42; color: #fff; font-size: 11pt; flex: none; }
+h3 { font-size: 11.5pt; margin: 11px 0 3px; font-weight: 600; break-after: avoid; }
+p { margin: 5px 0; } ol, ul { margin: 3px 0 3px 1em; padding-left: 1em; } li { margin: 4px 0; }
+.caja { background: #F4F1EA; border: 1px solid #E3DED3; border-radius: 10px; padding: 9px 14px; margin: 10px 0; break-inside: avoid; }
+.aviso { background: #FBF6EA; border-color: #E5D3A8; }
+b { font-weight: 600; } a { color: #2E4A42; font-weight: 600; }
+.nota { color: #5B6472; font-size: 11pt; }
+section { break-inside: avoid; } section.larga { break-inside: auto; }
+.salto { break-before: page; }
+.lado { display: grid; grid-template-columns: 1fr var(--w, 74mm); gap: 8mm; align-items: start; }
+figure { margin: 6px 0; } figure img, .lado img { width: 100%; display: block; border: 1px solid #DAD4C8; border-radius: 8px; }
+figure.recorte { overflow: hidden; border: 1px solid #DAD4C8; border-radius: 8px; } figure.recorte img { border: 0; border-radius: 0; }
+table { border-collapse: collapse; width: 100%; margin: 6px 0; } td, th { text-align: left; vertical-align: top; padding: 6px 9px; border-bottom: 1px solid #E3DED3; } th { font-weight: 600; background: #F4F1EA; }
+pre { font-family: Menlo, "DejaVu Sans Mono", monospace; font-size: 9.5pt; line-height: 1.5; background: #F4F1EA; border: 1px solid #E3DED3; border-radius: 8px; padding: 9px 12px; margin: 7px 0; break-inside: avoid; }
+</style></head><body><header><img src="icono.svg" alt=""><div><h1>DocuBox</h1><p>Guía de instalación · versión 1.2</p></div></header>
+<p><b>DocuBox</b> es una app para guardar y ordenar tus documentos. Se instala en el <b>ordenador</b> (Mac o Windows) y, si quieres, también se usa desde el <b>móvil</b> (iPhone o Android).</p>
+<div class="caja"><b>Qué pasos necesitas</b>
+<ul><li><b>Solo el ordenador:</b> pasos 1 y 2.</li><li><b>Ordenador y móvil:</b> todos. Además necesitas una cuenta de <b>Proton</b>, que se crea en <a href="https://proton.me/drive">proton.me/drive</a>: por ahí viajan los documentos del móvil al ordenador.</li></ul></div>
+
+<section class="larga"><h2><span>1</span>Instala DocuBox en el ordenador</h2>
+<p>En el ordenador, abre la página de descarga: <a href="https://github.com/cesribver/Caja-Documentos/releases/latest">github.com/cesribver/Caja-Documentos/releases/latest</a></p>
+<section><h3>Mac</h3>
+<ol>
+<li>Mira qué Mac tienes: menú Apple (arriba a la izquierda) → <b>Acerca de este Mac</b> (About This Mac).
+<ul><li>Si pone <b>Chip Apple M…</b>, descarga <b>DocuBox-Mac-arm64.dmg</b>.</li><li>Si pone <b>Intel</b>, descarga <b>DocuBox-Mac-x64.dmg</b>.</li></ul></li>
+<li>Abre el archivo desde la carpeta <b>Descargas</b> (Downloads).</li>
+<li>Se abre una ventana: arrastra el icono de <b>DocuBox</b> encima de <b>Applications</b>.</li>
+<li>Abre DocuBox desde la carpeta <b>Aplicaciones</b> (Applications). La primera vez, el Mac avisa de que no puede comprobar la app: pulsa <b>Hecho</b> (Done).</li>
+<li>Ve a <b>Ajustes del Sistema → Privacidad y seguridad</b> (System Settings → Privacy &amp; Security), baja hasta el final y pulsa <b>Abrir igualmente</b> (Open Anyway). Solo hay que hacerlo una vez.</li>
+</ol></section>
+<section><h3>Windows</h3>
+<ol>
+<li>Descarga <b>DocuBox-Windows.exe</b> y ábrelo desde la carpeta <b>Descargas</b> (Downloads).</li>
+<li>Si sale un aviso azul, pulsa <b>Más información</b> (More info) y después <b>Ejecutar de todas formas</b> (Run anyway).</li>
+<li>DocuBox se instala solo y deja un icono en el escritorio. Si Windows pregunta por la red, pulsa <b>Permitir</b> (Allow).</li>
+</ol></section>
+<p class="nota">Los avisos salen porque DocuBox no está registrada en Apple ni en Microsoft. Descárgala siempre desde la página de arriba.</p>
+</section>
+
+<section><h2><span>2</span>Crea tu contraseña</h2>
+<ol>
+<li>Al abrir DocuBox por primera vez, elige una <b>contraseña</b> de 8 letras o números como mínimo y pulsa <b>Crear mi caja</b>.</li>
+<li>Sale tu <b>hoja de rescate</b>, con un código. Pulsa <b>Imprimir la hoja</b> o apunta el código, y guárdalo en un sitio seguro.</li>
+</ol>
+<div class="caja aviso"><b>Muy importante:</b> si olvidas la contraseña, el código de esa hoja es la única forma de entrar. Si pierdes los dos, nadie puede recuperar tus documentos.</div>
+<p>Ya puedes usar DocuBox en el ordenador. Si no vas a usar el móvil, has terminado.</p>
+</section>
+
+<section><h2><span>3</span>Instala Proton Drive</h2>
+<ol>
+<li><b>En el ordenador:</b> descárgalo de <a href="https://proton.me/drive/download">proton.me/drive/download</a>, instálalo, ábrelo e inicia sesión.</li>
+<li><b>En el móvil:</b> instala <b>Proton Drive</b> desde la App Store o Google Play e inicia sesión con <b>la misma cuenta</b>.</li>
+<li>Abre DocuBox en el ordenador. Si pregunta si puede acceder a Proton Drive, pulsa <b>Permitir</b> (Allow). DocuBox crea sola una carpeta llamada <b>DocuBox</b> en tu Proton Drive.</li>
+</ol></section>
+
+<section><h2><span>4</span>Pon DocuBox en el móvil</h2>
+<p>En el móvil no se descarga nada de una tienda: se conecta con un código.</p>
+<ol>
+<li>En el ordenador, pulsa <b>Conectar el móvil</b>. Sale un código QR.</li>
+<li>Abre la <b>cámara</b> del móvil, apunta al código y toca el enlace que aparece.</li>
+<li>Pon el icono en la pantalla de inicio:
+<ul><li><b>iPhone:</b> botón <b>Compartir</b> → <b>Añadir a pantalla de inicio</b> (Add to Home Screen) → <b>Añadir</b>.</li><li><b>Android:</b> menú <b>⋮</b> → <b>Añadir a pantalla de inicio</b> (Add to Home screen) → <b>Añadir</b>.</li></ul></li>
+<li>Abre DocuBox desde ese icono. A partir de ahí funciona en cualquier sitio, también sin internet.</li>
+</ol></section>
+
+<section><h2>Comprueba que todo funciona</h2>
+<ol><li>En el móvil, pulsa <b>Hacer foto</b>, elige dónde va y pulsa <b>Guardar</b>.</li>
+<li>Pulsa <b>Enviar a Proton Drive</b>, elige <b>Proton Drive</b> y guárdalo en la carpeta <b>DocuBox</b>.</li>
+<li>Con DocuBox abierto en el ordenador, el documento aparece solo cuando Proton Drive termina de sincronizar.</li></ol>
+</section>
+
+<section><h2>Si ya tenías DocuBox: cómo actualizar</h2>
+<ol><li>Cierra DocuBox en el ordenador e instala la versión nueva como en el paso 1. Si el Mac pregunta, pulsa <b>Reemplazar</b> (Replace). Tus documentos y tu contraseña no cambian.</li>
+<li>En el móvil, envía primero lo que tengas pendiente. Después borra el icono y repite el paso 4.</li></ol></section>
+
+<section><h2>Si algo no va</h2>
+<table>
+<tr><th style="width:42%">Qué pasa</th><th>Qué hacer</th></tr>
+<tr><td>El ordenador no recoge lo que envío desde el móvil</td><td>Comprueba que lo has guardado en la carpeta <b>DocuBox</b> de Proton Drive, que Proton Drive está abierto en el ordenador y que DocuBox está abierto con tu contraseña. Si sale un texto en rojo abajo del todo en DocuBox, sigue lo que dice.</td></tr>
+<tr><td>El Mac no deja a DocuBox ver Proton Drive</td><td><b>Ajustes del Sistema → Privacidad y seguridad → Archivos y carpetas</b> (Files and Folders): activa DocuBox. Cierra y vuelve a abrir DocuBox.</td></tr>
+<tr><td>El móvil no tiene mis apartados nuevos</td><td>Vuelve a escanear el código QR (paso 4).</td></tr>
+</table></section>
+
+<p>Ahora sigue con la <b>Guía de uso</b>: <a href="https://github.com/cesribver/Caja-Documentos/releases/latest/download/DocuBox-Guia-de-uso.pdf">descargar la guía de uso</a>.</p>
+</body></html>

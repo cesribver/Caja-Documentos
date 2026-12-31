@@ -1,0 +1,115 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>DocuBox · Guía de uso</title><style>@page { size: A4; margin: 15mm 17mm 14mm; }
+* { box-sizing: border-box; }
+body { font-family: "Inter", "Helvetica Neue", Arial, sans-serif; color: #1F2A37; font-size: 11pt; line-height: 1.45; margin: 0; }
+header { display: flex; align-items: center; gap: 14px; border-bottom: 1px solid #E3DED3; padding-bottom: 10px; margin-bottom: 12px; }
+header img { width: 48px; height: 48px; }
+h1 { font-size: 21pt; margin: 0; font-weight: 600; letter-spacing: -.02em; }
+header p { margin: 2px 0 0; color: #6B7280; }
+h2 { font-size: 14pt; margin: 17px 0 5px; font-weight: 600; display: flex; align-items: center; gap: 10px; break-after: avoid; }
+h2 span { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: #2E4A42; color: #fff; font-size: 11pt; flex: none; }
+h3 { font-size: 11.5pt; margin: 11px 0 3px; font-weight: 600; break-after: avoid; }
+p { margin: 5px 0; } ol, ul { margin: 3px 0 3px 1em; padding-left: 1em; } li { margin: 4px 0; }
+.caja { background: #F4F1EA; border: 1px solid #E3DED3; border-radius: 10px; padding: 9px 14px; margin: 10px 0; break-inside: avoid; }
+.aviso { background: #FBF6EA; border-color: #E5D3A8; }
+b { font-weight: 600; } a { color: #2E4A42; font-weight: 600; }
+.nota { color: #5B6472; font-size: 11pt; }
+section { break-inside: avoid; } section.larga { break-inside: auto; }
+.salto { break-before: page; }
+.lado { display: grid; grid-template-columns: 1fr var(--w, 72mm); gap: 8mm; align-items: start; }
+figure { margin: 6px 0; } figure img, .lado img { width: 100%; display: block; border: 1px solid #DAD4C8; border-radius: 8px; }
+figure.recorte { overflow: hidden; border: 1px solid #DAD4C8; border-radius: 8px; } figure.recorte img { border: 0; border-radius: 0; }
+table { border-collapse: collapse; width: 100%; margin: 6px 0; } td, th { text-align: left; vertical-align: top; padding: 6px 9px; border-bottom: 1px solid #E3DED3; } th { font-weight: 600; background: #F4F1EA; }
+pre { font-family: Menlo, "DejaVu Sans Mono", monospace; font-size: 9.5pt; line-height: 1.5; background: #F4F1EA; border: 1px solid #E3DED3; border-radius: 8px; padding: 9px 12px; margin: 7px 0; break-inside: avoid; }
+</style></head><body><header><img src="icono.svg" alt=""><div><h1>DocuBox</h1><p>Guía de uso · versión 1.2</p></div></header>
+<p>DocuBox guarda tus documentos <b>cifrados en tu ordenador</b> y los ordena por apartados. Esta guía explica lo que harás cada día. Si aún no la has instalado, empieza por la <a href="https://github.com/cesribver/Caja-Documentos/releases/latest/download/DocuBox-Guia-de-instalacion.pdf">Guía de instalación</a>.</p>
+
+<section><h2><span>1</span>Cómo está organizada</h2>
+<p>Todo va en dos partes: <b>Personal</b> y <b>Empresarial</b>. Cada botón de color es un apartado. Pulsa uno y verás lo que tiene dentro.</p>
+<figure class="recorte" style="height:146mm"><img src="img/salud.png"></figure>
+<p class="nota">En la imagen: Salud › Médico, con dos facturas guardadas.</p></section>
+
+<section><h2><span>2</span>Subir un documento desde el ordenador</h2>
+<div class="lado"><div>
+<ol>
+<li>Pulsa el apartado donde va, por ejemplo <b>Salud</b>, y después <b>Médico</b>.</li>
+<li>Pulsa <b>Añadir documento</b> y elige un PDF o una imagen de tu ordenador.</li>
+<li>Indica <b>qué es</b>: factura, ticket, documentación u otro.</li>
+<li>Rellena los datos que quieras y comprueba la <b>fecha del documento</b>.</li>
+<li>Pulsa <b>Guardar</b>. Sale en la lista al momento.</li>
+</ol>
+<p><b>¿Varios archivos a la vez?</b> DocuBox pregunta si son del mismo gasto. Si lo son, se guardan juntos.</p>
+<p><b>El archivo original</b> se queda donde estaba. DocuBox guarda su propia copia cifrada.</p>
+</div><img src="img/anadir.png"></div></section>
+
+<section><h2><span>3</span>Subir un documento desde el móvil</h2>
+<div class="lado" style="--w:84mm"><div>
+<ol>
+<li>Pulsa <b>Hacer foto</b>, o <b>Elegir una foto o un PDF del móvil</b>.</li>
+<li>Indica <b>qué es</b> y <b>dónde va</b>.</li>
+<li>Si quieres, abre <b>Rellenar los datos</b>.</li>
+<li>Pulsa <b>Guardar</b>.</li>
+<li>Pulsa <b>Enviar a Proton Drive</b>, elige <b>Proton Drive</b> y la carpeta <b>DocuBox</b>.</li>
+</ol>
+<p>Cuando abras DocuBox en el ordenador, lo recoge solo y lo coloca en su sitio.</p>
+<p>Puedes hacer fotos <b>sin internet</b> y enviarlas más tarde.</p>
+</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:4mm;align-items:start"><img src="img/m-revisar.png"><img src="img/m-guardado.png"></div></div>
+<div class="caja">Cuando el ordenador recoge un documento, <b>se borra de Proton Drive</b>: ya está guardado y cifrado en tu ordenador. Desde el móvil no se pueden ver los documentos ya recogidos.</div></section>
+
+<section><h2><span>4</span>Ver, cambiar o quitar un documento</h2>
+<p>En la lista, cada documento tiene tres botones:</p>
+<ul><li><b>Ver:</b> lo abre.</li>
+<li><b>Datos:</b> cambia sus datos o su apartado, y añade otros documentos suyos (un contrato, un justificante…).</li>
+<li><b>Quitar:</b> lo saca de la lista y lo mueve a la carpeta <b>Papelera</b>, dentro de tu carpeta DocuBox.</li></ul>
+<p>Encima de la lista puedes elegir el <b>año</b> y el <b>tipo</b> de documento.</p></section>
+
+<section><h2><span>5</span>Crear tus propios apartados</h2>
+<p>Pulsa el botón <b>+</b> que hay en cada apartado y ponle nombre. En <b>Donativos</b>, el + está dentro de «Donativos ofrecidos» y de «Donativos recibidos». En Empresarial, con el + creas también tus <b>cuentas bancarias</b>, <b>empresas</b>, <b>inversiones</b> y <b>proyectos</b>.</p>
+<p>Desde el móvil también se pueden crear, y llegan al ordenador con el documento. Si borras un apartado que tiene documentos, DocuBox te pide la contraseña.</p></section>
+
+<section><h2><span>6</span>Donativos e Inversiones: dos documentos obligatorios</h2>
+<p>Además del documento de la gestión, hay que subir <b>DUE DILIGENCE</b> y <b>DESCARGO DE RESPONSABILIDAD</b>. Sin los dos no se puede guardar.</p>
+<figure class="recorte" style="width:120mm;height:43mm;margin:6px auto"><img src="img/donativo-pie.png"></figure></section>
+
+<section><h2><span>7</span>Presupuestos mensuales</h2>
+<p>Sirve para guardar el presupuesto que ya has hecho: entra en su apartado (Gasolina, Internet…), pulsa <b>Añadir documento</b> y guarda. No cuenta en los totales de gastos.</p></section>
+
+<section><h2><span>8</span>Elegir qué datos rellenas</h2>
+<div class="lado" style="--w:88mm"><div>
+<ol><li>Pulsa <b>Casillas y listas</b>.</li>
+<li>Elige un apartado.</li>
+<li>Con <b>+ Añadir casilla</b> pones una nueva. Con <b>Cambiar</b> y <b>Borrar</b> arreglas las que hay.</li>
+<li><b>Copiar estas casillas a otros apartados…</b> evita repetir el trabajo.</li>
+<li>En <b>Listas para elegir</b> pones tus opciones, como los métodos de pago.</li></ol>
+<p>Cada apartado tiene sus propias casillas. Los cambios se guardan solos.</p>
+</div><figure class="recorte" style="height:88mm;margin:0"><img src="img/casillas-panel.png"></figure></div>
+<div class="caja aviso"><b>Si usas el móvil:</b> después de cambiar apartados, casillas o listas en el ordenador, pulsa <b>Conectar el móvil</b> y vuelve a escanear el código. Después borra el icono antiguo y pon el nuevo. Antes, envía lo que tengas pendiente en el móvil.</div></section>
+
+<section><h2><span>9</span>El Excel</h2>
+<p>DocuBox crea un Excel con todos tus documentos y lo actualiza solo. Pulsa <b>Abrir el Excel</b> para verlo. Tiene una hoja de Resumen con los totales, una de Personal, una de Empresarial y una de Documentación.</p>
+<ul><li>Pulsa <b>📄 Ver</b> en una fila para abrir el documento. Funciona en tu ordenador, con DocuBox abierto.</li>
+<li>No escribas en ese Excel: tus cambios se perderían cuando se actualice.</li>
+<li>Para tener una copia en la nube, baja al final de la pantalla y pulsa <b>Guardar una copia del Excel en Proton Drive u otra nube</b>.</li>
+<li>El Excel no está cifrado: lleva los datos (nombres, fechas, importes), pero no los documentos.</li></ul></section>
+
+<section><h2><span>10</span>Enviar tus documentos a un gestor o auditor</h2>
+<p>Pulsa <b>Exportar sin cifrar</b>, elige qué partes y qué periodo quieres, y dónde guardarlo. DocuBox crea una carpeta como esta:</p>
+<pre>0 ÍNDICE.xlsx
+PERSONAL
+   Salud
+      001 - Médico - 2026-12-18 - Clínica Sol.pdf
+EMPRESARIAL
+   Donativos
+      002 - Donativos ofrecidos - Becas - 2026-12-20 - Ana.pdf
+      002 - DESCARGO DE RESPONSABILIDAD.pdf
+      002 - DUE DILIGENCE.pdf</pre>
+<ul><li>Empieza por <b>0 ÍNDICE.xlsx</b>: explica qué hay y enlaza cada documento.</li>
+<li>El número del Excel es el mismo que lleva el nombre del archivo.</li>
+<li>La hoja <b>Pendiente de revisar</b> avisa de lo que falta.</li></ul>
+<div class="caja aviso">Esa carpeta <b>no está protegida</b>: cualquiera que la tenga puede abrir los documentos. Envíala solo a quien deba verla y bórrala cuando ya no la necesites.</div></section>
+
+<section><h2><span>11</span>Contraseña y copia de seguridad</h2>
+<ul><li><b>Cerrar:</b> pulsa <b>Cerrar</b>, arriba a la derecha, cuando termines. Para volver a entrar hace falta la contraseña.</li>
+<li><b>Si la olvidas:</b> pulsa <b>He olvidado mi contraseña</b> y escribe el código de tu hoja de rescate.</li>
+<li><b>Copia de seguridad:</b> tus documentos están <b>solo en tu ordenador</b>. Copia de vez en cuando la carpeta <b>DocuBox</b>, que está en <b>Documentos</b> (Documents), a un disco externo o USB. Los documentos de esa copia siguen cifrados.</li>
+<li>No cambies ni borres a mano nada dentro de esa carpeta.</li></ul></section>
+</body></html>

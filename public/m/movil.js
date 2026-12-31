@@ -899,7 +899,7 @@
 
   if (WEB) {
     $('ayuda-pendiente').innerHTML = '<strong>Falta enviarlo a Proton Drive</strong>: está guardado en este móvil. Pulsa <strong>«Enviar a Proton Drive»</strong>, elige Proton Drive y la carpeta <strong>DocuBox</strong>. Tu ordenador lo recogerá solo cuando abras DocuBox.';
-    $('recien-conectado').textContent = '¡Listo! Ya tienes los proyectos y las casillas de tu ordenador.';
+    $('recien-conectado').textContent = '¡Listo! Ya tienes los apartados y las casillas de tu ordenador.';
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
   }
 
