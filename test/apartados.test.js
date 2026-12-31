@@ -137,7 +137,7 @@ test('API: cuentas con tarjetas, empresas, billeteras, proyectos y borrar con co
     assert.strictEqual((await docs()).find((d) => d.nombre === 'receta.pdf').tipo, 'otro');
 
     // ---- Documentación importante (Personal): billeteras cripto dentro de su apartado ----
-    assert.strictEqual((await post(base, { opcion: 'doc-personal', nombre: 'Otro' })).status, 400, 'los apartados son fijos');
+    assert.strictEqual((await post(base, { opcion: 'doc-personal', nombre: 'antecedentes' })).status, 400, 'ya existe');
     assert.strictEqual((await post(base, { opcion: 'doc-personal', ruta: ['dni-compulsado'], nombre: 'Otro' })).status, 400, 'en el DNI no se crea nada');
     const qr = 'data:image/png;base64,iVBORw0KGgo=';
     const wallet = await (await post(base, { opcion: 'doc-personal', ruta: ['billeteras-cripto'], datos: { marca: 'Ledger', moneda: 'BTC', red: 'Bitcoin', direccion: 'bc1qxyz', qr } })).json();
